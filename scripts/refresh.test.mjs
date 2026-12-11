@@ -43,6 +43,21 @@ function fixture(names = [], extra = {}){
 const streakFunctions = ['habitStreakHistory','computeStreakForHabit','computeBestStreakCached'];
 const daily = {id:'read',name:'Lecture',startDate:'2026-09-01',mode:'weekly',daysOfWeek:[0,1,2,3,4,5,6]};
 
+test('flagging and unflagging a task updates its badge without reordering the list', async () => {
+    const refreshed = [];
+    let saves = 0;
+    const {context:c} = fixture(['setTaskImportant'], {
+        syncRenderedTaskState:task => refreshed.push(task.important),
+        persistDebounced:() => { saves++; }
+    });
+    const task = { id:'child',kind:'task',parentId:'parent',important:false };
+    await c.setTaskImportant(task, true);
+    await c.setTaskImportant(task, false);
+    assert.deepEqual(refreshed,[true,false]);
+    assert.equal(saves,2);
+    assert.equal(task.parentId,'parent');
+});
+
 test('one continuous hold and drag closes a single selection after a drop', () => {
     const surfaceEvents = new Map(), pointerEvents = new Map(), committed = [];
     const surface = {

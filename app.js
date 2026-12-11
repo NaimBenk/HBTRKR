@@ -1227,9 +1227,7 @@ async function moveTaskWithinDay(task, direction){
 async function setTaskImportant(task, important){
     if(task.kind === 'separator') return;
     task.important = important;
-    if(important) moveTaskToDayIndex(task, 0);
     syncRenderedTaskState(task);
-    reorderRenderedTaskRows(task.date);
     persistDebounced();
 }
 
