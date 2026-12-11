@@ -43,6 +43,34 @@ function fixture(names = [], extra = {}){
 const streakFunctions = ['habitStreakHistory','computeStreakForHabit','computeBestStreakCached'];
 const daily = {id:'read',name:'Lecture',startDate:'2026-09-01',mode:'weekly',daysOfWeek:[0,1,2,3,4,5,6]};
 
+test('one continuous hold and drag closes a single selection after a drop', () => {
+    const surfaceEvents = new Map(), pointerEvents = new Map(), committed = [];
+    const surface = {
+        addEventListener:(type, cb) => surfaceEvents.set(type, cb),
+        removeEventListener(){}, setPointerCapture(){}, style:{}
+    };
+    const row = {...node(),isConnected:true};
+    const task = { id:'one',date:'2026-09-12' };
+    const {context:c,timers} = fixture(['bindTaskPointerGestures'], {
+        navigator:{}, taskSelection:null, taskDrag:null,
+        isTaskInSelection:() => c.taskSelection?.ids.has(task.id),
+        toggleTaskSelection:() => { c.taskSelection = { ids:new Set([task.id]) }; },
+        suppressTaskClick(){}, releaseTaskClickSuppression(){}, positionTaskDrag(){},
+        beginTaskDrag:() => { c.taskDrag = { row,plan:{ date:task.date } }; },
+        endTaskDrag:() => { c.taskDrag = null; },
+        commitTaskDrop:(date, plan, closeSelection) => committed.push({date,closeSelection})
+    });
+    c.window.addEventListener = (type, cb) => pointerEvents.set(type, cb);
+    c.window.removeEventListener = type => pointerEvents.delete(type);
+    c.bindTaskPointerGestures({ row,activationElement:surface,revealElement:{getBoundingClientRect:()=>({width:200})},task });
+    const point = { pointerId:1, pointerType:'mouse', isPrimary:true, button:0, clientX:100, clientY:100, preventDefault(){} };
+    surfaceEvents.get('pointerdown')(point);
+    timers[0].callback();
+    pointerEvents.get('pointermove')({...point,clientY:130});
+    pointerEvents.get('pointerup')({...point,clientY:130});
+    assert.deepEqual(committed,[{date:task.date,closeSelection:true}]);
+});
+
 test('streak cache preserves weekly/interval/monthly/rest/archive semantics and arbitrary date order',()=>{
     const {context:c} = fixture(streakFunctions);
     for(const habit of [daily,{...daily,daysOfWeek:[1,3,5]},

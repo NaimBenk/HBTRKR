@@ -36,31 +36,41 @@ export function duplicateTaskGroup(tasks, ids, date, makeId){
     }));
 }
 
-export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = false } = {}){
+export function parseTaskLines(text){
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    if(lines.length > 1 && lines.at(-1) === '') lines.pop();
+    return lines.map(line => {
+        const name = line.trim().replace(/[ \t]+/g, ' ');
+        if(name.startsWith('-')) return { kind:'separator', name:name.slice(1).trim() };
+        return { kind:name ? 'task' : 'separator', name };
+    });
+}
+
+export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = false, destination = null } = {}){
     const moving = selectedTaskGroup(tasks, ids);
     const movingIds = new Set(moving.map(task => task.id));
-    const remaining = tasks.filter(task => !movingIds.has(task.id));
+    const remaining = destination ?? tasks.filter(task => !movingIds.has(task.id));
     const anchor = remaining.find(task => task.id === anchorId);
-    if(!moving.length || !anchor) return null;
+    if(!moving.length || (!anchor && !(destination && !remaining.length))) return null;
 
     let parentId;
     let lineTask = anchor;
     if(indent){
-        if(before || anchor.kind === 'separator'
+        if(before || !anchor || anchor.kind === 'separator'
             || moving.some(task => task.kind === 'separator' || movingIds.has(task.parentId))) return null;
         parentId = anchor.parentId || anchor.id;
-    } else {
+    } else if(anchor){
         const rootId = anchor.parentId || anchor.id;
         lineTask = before ? remaining.find(task => task.id === rootId)
             : remaining.findLast(task => task.id === rootId || task.parentId === rootId);
     }
 
-    const insertion = remaining.indexOf(lineTask) + (before ? 0 : 1);
+    const insertion = lineTask ? remaining.indexOf(lineTask) + (before ? 0 : 1) : 0;
     const moved = moving.map(task => ({
         task, parentId:movingIds.has(task.parentId) ? task.parentId : parentId
     }));
     return {
         order:[...remaining.slice(0, insertion), ...moving, ...remaining.slice(insertion)].map(task => task.id),
-        moved, lineId:lineTask.id, before, indent
+        moved, lineId:lineTask?.id, before, indent
     };
 }

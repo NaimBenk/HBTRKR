@@ -1,7 +1,7 @@
 import { SyncClient } from './src/sync-client.mjs?v=20260909-2';
 import { SYNC_DOCUMENT, SYNC_VERSION, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
-import { duplicateTaskGroup, groupTaskRows, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 
 let initializeApp;
 let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction;
@@ -1290,12 +1290,13 @@ function findTaskNameConflict(name, dateKey, excludedTask = null){
 }
 
 async function renameTask(task){
-    if(!task || task.kind === 'separator') return false;
+    if(!task?.name) return false;
+    const isTitle = task.kind === 'separator';
     const proposed = await requestTextInput({
-        title:'Renommer la tâche',
-        description:'Le nom doit rester unique pour cette journée.',
+        title:isTitle ? 'Renommer le titre' : 'Renommer la tâche',
+        description:isTitle ? '' : 'Le nom doit rester unique pour cette journée.',
         value:task.name,
-        placeholder:'Nom de la tâche',
+        placeholder:isTitle ? 'Titre' : 'Nom de la tâche',
         confirmLabel:'Enregistrer'
     });
     if(proposed === null) return false;
@@ -1303,14 +1304,14 @@ async function renameTask(task){
     if(!task){ showToast('Cette tâche a été supprimée sur un autre appareil.', 'error'); return false; }
     const nextName = proposed.trim().replace(/\s+/g, ' ');
     if(!nextName || nextName === task.name) return false;
-    if(findTaskNameConflict(nextName, task.date, task)){
+    if(!isTitle && findTaskNameConflict(nextName, task.date, task)){
         showToast('Cette tâche existe déjà pour cette journée.', 'error');
         return false;
     }
     task.name = nextName;
     syncRenderedTaskState(task);
     persistDebounced(0);
-    showToast('Tâche renommée.');
+    showToast(isTitle ? 'Titre renommé.' : 'Tâche renommée.');
     return true;
 }
 
@@ -1379,7 +1380,7 @@ function refreshTaskSelection(){
     if(taskSelection){
         const { ids } = taskSelection;
         const single = ids.size === 1 ? byId.get(ids.values().next().value) : null;
-        taskSelectionBar.querySelector('[data-selection-rename]').disabled = single?.kind !== 'task';
+        taskSelectionBar.querySelector('[data-selection-rename]').disabled = !single?.name;
     }
     document.querySelectorAll('[data-task-id]').forEach(row => {
         const task = byId.get(row.dataset.taskId);
@@ -1413,7 +1414,8 @@ function beginTaskDrag(row, task, startX){
     badge.textContent = moving.length === 1 ? (task.name || 'Séparation') : `${moving.length} éléments`;
     document.body.append(badge);
     for(const id of ids) rows.get(id)?.classList.add('is-task-drag-source');
-    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, indentThreshold:list.matches('.compact-task-list') ? 16 : 24 };
+    const calendar = list.closest('.compact-calendar-wrap');
+    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, calendar, date:task.date };
 }
 
 function positionTaskDrag(x, y){
@@ -1424,30 +1426,49 @@ function positionTaskDrag(x, y){
     drag.y = y;
     drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badge.offsetWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
     drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    drag.day?.classList.remove('is-task-drop-day');
     drag.line = null;
+    drag.day = null;
     drag.plan = null;
-    const bounds = drag.list.getBoundingClientRect();
-    if(x < bounds.left - 10 || x > bounds.right + 10 || y < bounds.top - 12 || y > bounds.bottom + 12) return;
+    if(!drag.frame) drag.frame = requestAnimationFrame(scrollDuringTaskDrag);
 
+    const day = drag.calendar && document.elementFromPoint(x, y)?.closest('.compact-day[data-date-key]');
+    if(drag.calendar && (!day || !drag.calendar.contains(day))) return;
+    const date = day?.dataset.dateKey || drag.date;
+    const crossDay = date !== drag.date;
+    const list = day ? day.querySelector('.compact-task-list') : drag.list;
+    if(!list) return;
+    if(!day){
+        const bounds = list.getBoundingClientRect();
+        if(x < bounds.left - 10 || x > bounds.right + 10 || y < bounds.top - 12 || y > bounds.bottom + 12) return;
+    }
+
+    const rows = crossDay ? Array.from(list.children) : drag.rows.values();
     let anchor = null;
     let before = true;
-    for(const [id, row] of drag.rows){
-        if(drag.ids.has(id)) continue;
+    for(const row of rows){
+        if(drag.ids.has(row.dataset.taskId)) continue;
         const bounds = row.getBoundingClientRect();
-        if(!anchor) anchor = id;
+        if(!anchor) anchor = row;
         if(y < bounds.top + bounds.height / 2) break;
-        anchor = id;
+        anchor = row;
         before = false;
     }
-    const indent = !before && x - drag.startX >= drag.indentThreshold;
-    const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor, { before, indent });
-    if(plan){
-        drag.plan = plan;
-        drag.line = drag.rows.get(plan.lineId);
+    const indent = !crossDay && !before && x - drag.startX >= (day ? 16 : 24);
+    const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor?.dataset.taskId, {
+        before, indent, destination:crossDay ? tasksForDate(date) : null
+    });
+    if(!plan) return;
+    drag.plan = { ...plan, date };
+    if(crossDay){
+        drag.day = day;
+        day.classList.add('is-task-drop-day');
+    }
+    drag.line = crossDay ? Array.from(list.children).find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
+    if(drag.line){
         drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
         drag.line.classList.toggle('task-drop-indent', plan.indent);
     }
-    if(!drag.frame) drag.frame = requestAnimationFrame(scrollDuringTaskDrag);
 }
 
 function scrollDuringTaskDrag(){
@@ -1456,16 +1477,25 @@ function scrollDuringTaskDrag(){
     drag.frame = 0;
     const scroller = document.scrollingElement;
     const delta = drag.y < 42 ? -8 : drag.y > window.innerHeight - 42 ? 8 : 0;
-    if(!delta) return;
     const before = scroller.scrollTop;
-    window.scrollBy({ top:delta, behavior:'instant' });
-    if(scroller.scrollTop !== before) positionTaskDrag(drag.x, drag.y);
+    if(delta) window.scrollBy({ top:delta, behavior:'instant' });
+    const wrap = drag.calendar;
+    const left = wrap?.scrollLeft;
+    if(wrap){
+        const bounds = wrap.getBoundingClientRect();
+        if(drag.y >= bounds.top && drag.y <= bounds.bottom && drag.x >= bounds.left - 10 && drag.x <= bounds.right + 10){
+            const dx = drag.x < bounds.left + 28 ? -8 : drag.x > bounds.right - 28 ? 8 : 0;
+            if(dx) wrap.scrollLeft += dx;
+        }
+    }
+    if(scroller.scrollTop !== before || wrap?.scrollLeft !== left) positionTaskDrag(drag.x, drag.y);
 }
 
 function endTaskDrag(){
     if(!taskDrag) return;
     cancelAnimationFrame(taskDrag.frame);
     taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    taskDrag.day?.classList.remove('is-task-drop-day');
     taskDrag.rows.forEach(row => row.classList.remove('is-task-drag-source'));
     taskDrag.badge.remove();
     taskDrag = null;
@@ -1476,13 +1506,25 @@ function setTaskParent(task, parentId){
     else delete task.parentId;
 }
 
-function commitTaskDrop(dateKey, plan){
+function commitTaskDrop(dateKey, plan, closeSelection){
     const tasks = tasksForDate(dateKey);
-    if(plan.moved.every(({ task, parentId }) => task.parentId === parentId)
+    const crossDay = plan.date !== dateKey;
+    if(!crossDay && plan.moved.every(({ task, parentId }) => task.parentId === parentId)
         && plan.order.every((id, index) => id === tasks[index]?.id)) return;
-    plan.moved.forEach(({ task, parentId }) => setTaskParent(task, parentId));
-    applyDayTaskOrder(dateKey, plan.order);
+    for(const { task, parentId } of plan.moved){
+        task.date = plan.date;
+        setTaskParent(task, parentId);
+        if(crossDay){
+            // A manually rescheduled legacy copy is independent of the old automatic report.
+            task.rolloverFromId = null;
+            task.rolloverRootId = null;
+        }
+    }
+    applyDayTaskOrder(plan.date, plan.order);
+    if(closeSelection) clearTaskSelection();
+    else if(crossDay) taskSelection.date = plan.date;
     rerenderTaskViews(dateKey);
+    if(crossDay) rerenderTaskViews(plan.date);
     persistDebounced(0);
 }
 
@@ -1519,8 +1561,12 @@ document.addEventListener('keydown', event => {
 function syncRenderedTaskState(task){
     renderedTaskRows(task.id).forEach(row => {
         row.classList.toggle('is-important', task.important);
-        const button = row.querySelector('.mobile-task-button, .compact-task');
+        const button = row.querySelector('button');
         if(!button) return;
+        if(task.kind === 'separator'){
+            if(task.name) setTaskTitle(button, task.name);
+            return;
+        }
         button.classList.toggle('is-important', task.important);
         setTaskButtonContent(button, task);
         button.dataset.status = normalizeTaskStatus(task.status);
@@ -1572,7 +1618,7 @@ async function deleteTaskDirect(task){
     rerenderTaskViews(taskDate);
     if(taskSelection) refreshTaskSelection();
     persistDebounced();
-    showToast(task.kind === 'separator' ? 'Séparation supprimée.' : 'Tâche supprimée.');
+    showToast(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.');
 }
 
 function reorderRowAtPointer(row, container, rowSelector, clientY){
@@ -1694,10 +1740,11 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         if(taskDrag?.row === row || pointerState.selecting){
             if(taskDrag?.row === row) positionTaskDrag(event.clientX, event.clientY);
             const plan = taskDrag?.row === row ? taskDrag.plan : null;
+            const closeSelection = pointerState.selecting && taskSelection?.ids.size === 1;
             endTaskDrag();
             releaseTaskClickSuppression(row);
             clearGesture();
-            if(plan) commitTaskDrop(task.date, plan);
+            if(plan) commitTaskDrop(task.date, plan, closeSelection);
             return;
         }
         if(pointerState.swiping){
@@ -1784,6 +1831,14 @@ function bindTaskKeyboardShortcuts(button, task){
 }
 
 
+function setTaskTitle(button, name){
+    const text = document.createElement('strong');
+    text.className = 'task-section-title';
+    text.textContent = name;
+    button.replaceChildren(document.createElement('span'), text, document.createElement('span'));
+    button.setAttribute('aria-label', `Titre ${name}. Maintenir pour sélectionner.`);
+}
+
 function bindTaskRow(row, task, shell, button){
     row.dataset.taskId = task.id;
     row.classList.toggle('is-subtask', Boolean(task.parentId));
@@ -1793,6 +1848,9 @@ function bindTaskRow(row, task, shell, button){
         button.dataset.status = task.status;
         button.classList.toggle('is-important', task.important);
         button.setAttribute('aria-label', `${task.name}, ${taskStatusLabel[task.status]}. Maintenir pour sélectionner.`);
+    } else if(task.name){
+        setTaskTitle(button, task.name);
+        row.classList.add('task-section-row');
     } else {
         button.setAttribute('aria-label', 'Séparation. Maintenir pour sélectionner.');
         button.innerHTML = '<span></span><span></span>';
@@ -1835,43 +1893,34 @@ async function addCompactTask(dateKey){
     const dateLabel = parseDateKey(dateKey).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
     const rawTasks = await requestTextInput({
         title: 'Ajouter des tâches',
-        description: `${dateLabel} · une ligne = une tâche, une ligne vide = une séparation.`,
-        placeholder: 'Acheter les courses\nAppeler le garage\n\nPréparer la réunion',
+        description: `${dateLabel} · une tâche par ligne. Ligne vide pour une séparation, « - » en début de ligne pour un titre.`,
+        placeholder: '- Courses\nAcheter du pain\n\n- Travail\nPréparer la réunion',
         confirmLabel: 'Ajouter la liste',
         multiline: true
     });
     if(rawTasks === null) return;
-    const normalizedText = rawTasks.replace(/\r\n?/g, '\n');
-    const lines = normalizedText.split('\n');
-    if(lines.length > 1 && normalizedText.endsWith('\n')) lines.pop();
-    let addedTasks = 0;
-    let addedSeparators = 0;
+    const added = { task:0, title:0, separator:0 };
     let skippedDuplicates = 0;
-    lines.forEach(line => {
-        const name = line.trim().replace(/[ \t]+/g, ' ');
-        if(!name){
-            data.tasks.push({ id: makeTaskId(), name: '', date: dateKey, kind: 'separator', status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
-            addedSeparators++;
-            return;
-        }
-        if(findTaskNameConflict(name, dateKey)){
+    for(const { kind, name } of parseTaskLines(rawTasks)){
+        if(kind === 'task' && findTaskNameConflict(name, dateKey)){
             skippedDuplicates++;
-            return;
+            continue;
         }
-        data.tasks.push({ id: makeTaskId(), name, date: dateKey, kind: 'task', status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
-        addedTasks++;
-    });
-    if(!addedTasks && !addedSeparators){
+        data.tasks.push({ id: makeTaskId(), name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
+        added[kind === 'separator' && name ? 'title' : kind]++;
+    }
+    if(!added.task && !added.title && !added.separator){
         showToast('Toutes ces tâches existent déjà pour cette journée.', 'error');
         return;
     }
     rerenderTaskViews(dateKey);
     persistDebounced();
     const summary = [
-        addedTasks ? `${addedTasks} tâche${addedTasks > 1 ? 's' : ''}` : '',
-        addedSeparators ? `${addedSeparators} séparation${addedSeparators > 1 ? 's' : ''}` : ''
+        added.task ? `${added.task} tâche${added.task > 1 ? 's' : ''}` : '',
+        added.title ? `${added.title} titre${added.title > 1 ? 's' : ''}` : '',
+        added.separator ? `${added.separator} séparation${added.separator > 1 ? 's' : ''}` : ''
     ].filter(Boolean).join(' et ');
-    showToast(`${summary} ajoutée${addedTasks + addedSeparators > 1 ? 's' : ''}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}`);
+    showToast(`Ajout : ${summary}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}`);
 }
 
 function rerenderTaskViews(dateKey){

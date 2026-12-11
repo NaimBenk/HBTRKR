@@ -5,7 +5,7 @@ import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { duplicateTaskGroup, groupTaskRows, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
@@ -36,6 +36,39 @@ test('subtasks group with their parent and survive backup and replay', () => {
     const deleted = edit(before, state => { state.tasks.shift(); });
     const concurrent = merge(merged, before, deleted).data;
     assert.equal(concurrent.tasks.find(task => task.id === 'child').parentId, undefined);
+});
+
+test('task input recognizes plain tasks, blank spacers and dash-prefixed titles', () => {
+    const entries = parseTaskLines('Première tâche\r\n\r\n -  Travail\r\nEnvoyer le dossier\r\n');
+    assert.deepEqual(entries, [
+        { kind:'task',name:'Première tâche' }, { kind:'separator',name:'' },
+        { kind:'separator',name:'Travail' }, { kind:'task',name:'Envoyer le dossier' }
+    ]);
+    const source = normalize({ ...base(), tasks:entries.map((entry,i) => task(String(i),entry)) });
+    const backup = clone(appModel.exportableData(source));
+    assert.ok(appModel.validateBackupData(backup));
+    assert.deepEqual(normalize(backup).tasks, source.tasks);
+});
+
+test('a calendar drop can land before another day’s rows or on an empty day', () => {
+    const previous = normalize({ ...base(), tasks:[
+        task('root',{status:'done'}), task('child',{parentId:'root'}),
+        task('target',{date:'2026-09-08',name:'root'})
+    ] });
+    const origin = previous.tasks.slice(0,2);
+    const destination = previous.tasks.slice(2);
+    const drop = planTaskDrop(origin, new Set(['root']), 'target', { before:true, destination });
+    assert.deepEqual(drop.order, ['root','child','target']);
+    const moved = drop.moved.map(({task,parentId}) => ({...task,parentId,date:'2026-09-08'}));
+    const changes = changesBetween(previous, { ...previous, tasks:[...moved,...destination] });
+    const result = applyChanges(previous, changes);
+    assert.deepEqual(result.conflicts, []);
+    assert.deepEqual(result.data.tasks.map(item => [item.id,item.date,item.parentId,item.status]), [
+        ['root','2026-09-08',undefined,'done'],['child','2026-09-08','root','pending'],['target','2026-09-08',undefined,'pending']
+    ]);
+    const empty = planTaskDrop(origin, new Set(['child']), null, { destination:[] });
+    assert.deepEqual(empty.order, ['child']);
+    assert.equal(empty.moved[0].parentId, undefined);
 });
 
 test('dropping a selection under another task preserves its order and supports outdenting', () => {

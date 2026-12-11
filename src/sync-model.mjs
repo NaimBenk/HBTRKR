@@ -217,20 +217,13 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             if(placement) conflict(placement, byId.has(child.parentId) ? 'task-parent-invalid' : 'task-parent-missing');
         }
         if(!optimistic && taskMoves.size){
-            const destinations = new Map();
+            const destinations = new Set();
             for(const task of tasks){
-                if(task.kind !== 'task' || taskMoves.has(task.id)) continue;
-                if(!destinations.has(task.date)) destinations.set(task.date, new Set());
-                const keys = destinations.get(task.date);
-                keys.add(`name:${task.name.trim().toLocaleLowerCase('fr')}`);
-                keys.add(`root:${task.rolloverRootId || task.id}`);
+                if(task.rolloverFromId && !taskMoves.has(task.id)) destinations.add(JSON.stringify([task.date, task.rolloverRootId]));
             }
             for(const [id, move] of taskMoves){
                 const task = byId.get(id);
-                if(task?.kind !== 'task') continue;
-                const keys = destinations.get(task.date);
-                if(keys?.has(`name:${task.name.trim().toLocaleLowerCase('fr')}`)
-                    || keys?.has(`root:${task.rolloverRootId || task.id}`)) conflict(move);
+                if(task?.rolloverFromId && destinations.has(JSON.stringify([task.date, task.rolloverRootId]))) conflict(move);
             }
         }
         if(conflicts.length) return { data:clone(source), conflicts };
