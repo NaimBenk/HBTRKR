@@ -444,7 +444,7 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 .compact-day-head { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: .42rem; }
 .compact-day-number { font-size: .72rem; font-weight: 850; }
 .compact-day-rate { color: rgba(255,255,255,.45); font-size: .6rem; }
-.compact-task-list { display: grid; gap: .28rem; max-height: 18rem; overflow-y: auto; }
+.compact-task-list { display: grid; gap: .28rem; }
 .compact-task-row { display: flex; align-items: stretch; gap: .25rem; min-width: 0; }
 .compact-task {
   flex: 1 1 auto;
@@ -975,15 +975,12 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-selection-bar {
   position:fixed; z-index:48; left:50%; bottom:calc(1.1rem + env(safe-area-inset-bottom)); transform:translateX(-50%);
   display:flex; align-items:center; gap:.3rem; padding:.35rem; max-width:calc(100vw - 1.5rem);
-  border-radius:1rem; color:#edf5ff; box-shadow:0 8px 26px #0008;
+  color:#edf5ff; box-shadow:0 8px 26px #0008;
 }
 .task-selection-bar[hidden] { display:none; }
 #dayPage:not(.hidden) ~ .task-selection-bar { bottom:calc(7.5rem + env(safe-area-inset-bottom)); }
 #dayPage:has(~ .task-selection-bar:not([hidden])) #dayHabitsList { padding-bottom:11rem; }
-.task-selection-summary { display:grid; gap:.12rem; padding-inline:.55rem; }
-.task-selection-bar [data-selection-count] { font-size:.8rem; font-weight:700; white-space:nowrap; }
-.task-selection-hint { color:#b9c9dd; font-size:.64rem; }
-.task-selection-bar button { display:grid; place-items:center; width:2.75rem; height:2.75rem; border-radius:.65rem; }
+.task-selection-bar button { display:grid; place-items:center; width:2.75rem; height:2.75rem; }
 .task-selection-bar button:not(:disabled):hover,
 .task-selection-bar button:focus-visible { background:rgba(255,255,255,.12); }
 .task-selection-bar button:disabled { opacity:.32; cursor:default; }
@@ -1187,19 +1184,12 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
     </div>
   </section>
 
-  <div id="taskSelectionBar" class="glass task-selection-bar" role="group" aria-label="Actions sur la sélection" hidden>
-    <div class="task-selection-summary">
-      <span data-selection-count aria-live="polite"></span>
-      <span class="task-selection-hint">Glisser pour déplacer</span>
-    </div>
-    <button type="button" data-selection-rename title="Renommer" aria-label="Renommer" disabled>
+  <div id="taskSelectionBar" class="glass rounded-2xl task-selection-bar" role="group" aria-label="Actions sur la sélection" hidden>
+    <button type="button" class="rounded-lg" data-selection-rename title="Renommer" aria-label="Renommer" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.6-.9L20 7.7a2.8 2.8 0 0 0-4-4L4.6 15.1 4 20Z"/></svg>
     </button>
-    <button type="button" data-selection-tomorrow title="Dupliquer au lendemain" aria-label="Dupliquer au lendemain">
+    <button type="button" class="rounded-lg" data-selection-tomorrow title="Dupliquer au lendemain" aria-label="Dupliquer au lendemain">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2m3-2h6m-3-3v6"/></svg>
-    </button>
-    <button type="button" data-selection-close title="Quitter la sélection" aria-label="Quitter la sélection">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </div>
 
@@ -1474,6 +1464,6 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
   <script src="./dist/html2canvas-pro.min.js?v=20260803-1" defer
           onload="document.documentElement.dataset.pngExporter='ready'"
           onerror="document.documentElement.dataset.pngExporter='error'"></script>
-  <script type="module" src="./app.js?v=20261211-3"></script>
+  <script type="module" src="./app.js?v=20261211-4"></script>
 </body>
 </html>

@@ -890,25 +890,13 @@ function expandedMonthCard(year, month){
 function refreshHomeMonthCard(year, month, { animate = true } = {}){
     const current = expandedMonthCard(year, month);
     if(!current) return null;
+    const scrollLeft = current.querySelector('.compact-calendar-wrap')?.scrollLeft || 0;
     const replacement = makeHomeMonthCard(year, month);
     if(!animate) replacement.classList.add('is-local-refresh');
     current.replaceWith(replacement);
-    restoreMonthTaskScroll(current, replacement);
+    const wrap = replacement.querySelector('.compact-calendar-wrap');
+    if(wrap) wrap.scrollLeft = scrollLeft;
     return replacement;
-}
-
-function restoreMonthTaskScroll(current, replacement){
-    const previousWrap = current?.querySelector('.compact-calendar-wrap');
-    const nextWrap = replacement?.querySelector('.compact-calendar-wrap');
-    if(!previousWrap || !nextWrap) return;
-    nextWrap.scrollLeft = previousWrap.scrollLeft;
-    const offsets = new Map(Array.from(previousWrap.querySelectorAll('.compact-day'), day => [
-        day.dataset.dateKey, day.querySelector('.compact-task-list')?.scrollTop || 0
-    ]));
-    nextWrap.querySelectorAll('.compact-day').forEach(day => {
-        const list = day.querySelector('.compact-task-list');
-        if(list) list.scrollTop = offsets.get(day.dataset.dateKey) || 0;
-    });
 }
 
 function scrollExpandedMonthIntoView(year, month, dateKey = null){
@@ -1391,7 +1379,6 @@ function refreshTaskSelection(){
     if(taskSelection){
         const { ids } = taskSelection;
         const single = ids.size === 1 ? byId.get(ids.values().next().value) : null;
-        taskSelectionBar.querySelector('[data-selection-count]').textContent = `${ids.size} sélectionné${ids.size === 1 ? '' : 's'}`;
         taskSelectionBar.querySelector('[data-selection-rename]').disabled = single?.kind !== 'task';
     }
     document.querySelectorAll('[data-task-id]').forEach(row => {
@@ -1426,7 +1413,7 @@ function beginTaskDrag(row, task, startX){
     badge.textContent = moving.length === 1 ? (task.name || 'Séparation') : `${moving.length} éléments`;
     document.body.append(badge);
     for(const id of ids) rows.get(id)?.classList.add('is-task-drag-source');
-    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, edgeScroller:list.matches('.compact-task-list') ? list : null };
+    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, indentThreshold:list.matches('.compact-task-list') ? 16 : 24 };
 }
 
 function positionTaskDrag(x, y){
@@ -1452,8 +1439,7 @@ function positionTaskDrag(x, y){
         anchor = id;
         before = false;
     }
-    const shift = drag.edgeScroller ? 16 : 24;
-    const indent = !before && x - drag.startX >= shift;
+    const indent = !before && x - drag.startX >= drag.indentThreshold;
     const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor, { before, indent });
     if(plan){
         drag.plan = plan;
@@ -1468,16 +1454,11 @@ function scrollDuringTaskDrag(){
     const drag = taskDrag;
     if(!drag) return;
     drag.frame = 0;
-    const scroller = drag.edgeScroller || document.scrollingElement;
-    const rect = drag.edgeScroller?.getBoundingClientRect();
-    const top = Math.max(rect?.top ?? 0, 0);
-    const bottom = Math.min(rect?.bottom ?? window.innerHeight, window.innerHeight);
-    const margin = Math.min(42, (bottom - top) / 4);
-    if(margin <= 0) return;
-    const delta = drag.y < top + margin ? -8 : drag.y > bottom - margin ? 8 : 0;
+    const scroller = document.scrollingElement;
+    const delta = drag.y < 42 ? -8 : drag.y > window.innerHeight - 42 ? 8 : 0;
     if(!delta) return;
     const before = scroller.scrollTop;
-    scroller.scrollTop += delta;
+    window.scrollBy({ top:delta, behavior:'instant' });
     if(scroller.scrollTop !== before) positionTaskDrag(drag.x, drag.y);
 }
 
@@ -1519,11 +1500,15 @@ async function duplicateSelectedTasksTomorrow(){
     showToast(`Sélection dupliquée au ${label}.`);
 }
 
-taskSelectionBar.querySelector('[data-selection-close]').onclick = clearTaskSelection;
 taskSelectionBar.querySelector('[data-selection-tomorrow]').onclick = duplicateSelectedTasksTomorrow;
 taskSelectionBar.querySelector('[data-selection-rename]').onclick = () => {
     if(taskSelection?.ids.size === 1) renameTask(data.tasks.find(task => isTaskInSelection(task)));
 };
+for(const view of [homePage, dayPage]){
+    view.addEventListener('click', event => {
+        if(taskSelection && !event.target.closest('[data-task-id] button')) clearTaskSelection();
+    });
+}
 document.addEventListener('keydown', event => {
     if(event.key === 'Escape' && taskSelection && !textInputResolver){
         event.preventDefault();
@@ -1900,12 +1885,7 @@ function rerenderTaskViews(dateKey){
     const card = expandedMonthCard(year, monthIndex);
     if(!card) return;
     const currentDay = card.querySelector(`.compact-day[data-date-key="${dateKey}"]`);
-    if(currentDay){
-        const scrollTop = currentDay.querySelector('.compact-task-list').scrollTop;
-        const replacement = makeCompactTaskDay(date);
-        currentDay.replaceWith(replacement);
-        replacement.querySelector('.compact-task-list').scrollTop = scrollTop;
-    }
+    if(currentDay) currentDay.replaceWith(makeCompactTaskDay(date));
     const meta = card.querySelector('.compact-month-meta');
     if(meta) meta.textContent = compactMonthMeta(year, monthIndex);
 }
