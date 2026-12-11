@@ -42,18 +42,26 @@ export function changesBetween(beforeData, afterData){
     for(const table of ['habits', 'tasks']){
         for(const id of new Set([...Object.keys(before[table]), ...Object.keys(after[table])])){
             const old = before[table][id], next = after[table][id];
+            const listFor = (state, value) => table === 'habits' ? state.habitOrder : state.taskOrder[value?.date] || [];
+            const previous = (state, value) => {
+                const list = listFor(state, value);
+                return list[list.indexOf(id)-1] || null;
+            };
             if(!old || !next){
-                const previous = (state, value) => {
-                    if(!value) return null;
-                    const list = table === 'habits' ? state.habitOrder : state.taskOrder[value.date] || [];
-                    return list[list.indexOf(id)-1] || null;
-                };
                 changes.push({ kind:next ? 'add' : 'remove', table, id, before:old || null, after:next || null,
                     beforePrevious:previous(before, old), afterPrevious:previous(after, next) });
                 continue;
             }
             for(const field of new Set([...Object.keys(old), ...Object.keys(next)])){
-                if(!equal(old[field], next[field])) changes.push({ kind:'field', table, id, field, before:old[field] ?? null, after:next[field] ?? null });
+                if(equal(old[field], next[field])) continue;
+                const change = { kind:'field', table, id, field, before:old[field] ?? null, after:next[field] ?? null };
+                if(table === 'tasks' && field === 'date'){
+                    change.beforePrevious = previous(before, old);
+                    change.afterPrevious = previous(after, next);
+                    change.beforeIndex = listFor(before, old).indexOf(id);
+                    change.afterIndex = listFor(after, next).indexOf(id);
+                }
+                changes.push(change);
             }
         }
     }
@@ -81,6 +89,7 @@ export function inverseChanges(changes){
     const inverses = [...changes].reverse().map(change => ({ ...change,
         kind:change.kind === 'add' ? 'remove' : change.kind === 'remove' ? 'add' : change.kind,
         restore:change.kind === 'remove', beforePrevious:change.afterPrevious ?? null, afterPrevious:change.beforePrevious ?? null,
+        ...(change.afterIndex === undefined ? {} : { beforeIndex:change.afterIndex, afterIndex:change.beforeIndex }),
         before:change.after, after:change.before }));
     // Restore neighbours in their original order, so every insertion anchor
     // exists when undoing a bulk deletion/import (including separators).
@@ -99,6 +108,10 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     const next = model(clone(source)), conflicts = [];
     const accept = (current, change) => optimistic || equal(current, change.before) || equal(current, change.after);
     const conflict = change => conflicts.push(change);
+    const taskMoves = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'date')
+        .map(change => [change.id, change]));
+    const parentChanges = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'parentId')
+        .map(change => [change.id, change]));
     const hasUnseenCompletions = (hid, cutoff = '') => Object.entries(next.completions).some(([key, status]) => {
         const [date, habit] = JSON.parse(key);
         return habit === hid && date >= cutoff && !changes.some(change => change.table === 'completions'
@@ -107,7 +120,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     // Restore entities/definitions before their completions; apply skips before
     // rollover additions and order only after membership is settled.
     const priority = change => change.table === 'skips' ? 0 : ({ remove:1, add:2, field:3, value:4, order:5 })[change.kind];
-    const ordered = [...changes].sort((a, b) => priority(a) - priority(b));
+    const ordered = [...changes].sort((a, b) => priority(a) - priority(b) || (a.afterIndex ?? -1) - (b.afterIndex ?? -1));
     for(const change of ordered){
         const { kind, table, id } = change;
         if(kind === 'order'){
@@ -158,6 +171,13 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                 && Object.values(next.habits).some(h => h.id !== id && h.name.toLocaleLowerCase('fr-FR') === change.after.toLocaleLowerCase('fr-FR'))){
                 conflict(change); continue;
             }
+            if(taskMoves.get(id) === change && current.date !== change.after){
+                next.taskOrder[current.date] = (next.taskOrder[current.date] || []).filter(key => key !== id);
+                const destination = next.taskOrder[change.after] ||= [];
+                const anchor = destination.indexOf(change.afterPrevious);
+                const index = change.afterPrevious ? (anchor < 0 ? destination.length : anchor + 1) : 0;
+                destination.splice(index, 0, id);
+            }
             if(change.after === null) delete current[change.field];
             else put(current, change.field, clone(change.after));
         } else if(kind === 'value'){
@@ -176,6 +196,37 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         for(const id of ids){ if(next.tasks[id] && !used.has(id)){ tasks.push(next.tasks[id]); used.add(id); } }
     }
     for(const task of Object.values(next.tasks)){ if(!used.has(task.id)) tasks.push(task); }
+    // A group move is one action. A concurrent change to its placement must
+    // never leave only part of the selection at the destination.
+    if(taskMoves.size || parentChanges.size){
+        const byId = new Map(tasks.map(task => [task.id, task]));
+        for(const child of tasks){
+            if(!child.parentId) continue;
+            const parent = byId.get(child.parentId);
+            if(parent && parent.date === child.date && !parent.parentId) continue;
+            const placement = taskMoves.get(child.id) || taskMoves.get(child.parentId)
+                || parentChanges.get(child.id) || parentChanges.get(child.parentId);
+            if(placement) conflict(placement);
+        }
+        if(!optimistic && taskMoves.size){
+            const destinations = new Map();
+            for(const task of tasks){
+                if(task.kind !== 'task' || taskMoves.has(task.id)) continue;
+                if(!destinations.has(task.date)) destinations.set(task.date, new Set());
+                const keys = destinations.get(task.date);
+                keys.add(`name:${task.name.trim().toLocaleLowerCase('fr')}`);
+                keys.add(`root:${task.rolloverRootId || task.id}`);
+            }
+            for(const [id, move] of taskMoves){
+                const task = byId.get(id);
+                if(task?.kind !== 'task') continue;
+                const keys = destinations.get(task.date);
+                if(keys?.has(`name:${task.name.trim().toLocaleLowerCase('fr')}`)
+                    || keys?.has(`root:${task.rolloverRootId || task.id}`)) conflict(move);
+            }
+        }
+        if(conflicts.length) return { data:clone(source), conflicts:[...new Set(conflicts)] };
+    }
     repairTaskParents(tasks);
     const completions = {}, taskRolloverSkips = {};
     for(const [key, value] of Object.entries(next.completions)){
@@ -221,11 +272,11 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
         if(remote._syncVersion !== SYNC_VERSION) throw new Error('unsupported-sync-version');
         if((acknowledgement.data()?.sequence || 0) >= batch.sequence) return { data:remote,
             conflicts:acknowledgement.data()?.sequence === batch.sequence ? acknowledgement.data().conflicts || [] : [] };
-    const baseline = normalize(remote);
-    const result = applyChanges(baseline, batch.changes);
-    const changed = !equal(baseline, result.data);
-    const data = changed ? { ...result.data, _syncVersion:SYNC_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
-    if(changed) transaction.set(target, data);
+        const baseline = normalize(remote);
+        const result = applyChanges(baseline, batch.changes);
+        const changed = !equal(baseline, result.data);
+        const data = changed ? { ...result.data, _syncVersion:SYNC_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
+        if(changed) transaction.set(target, data);
         transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
         return { data, conflicts:result.conflicts };
     });

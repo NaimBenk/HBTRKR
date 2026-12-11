@@ -21,3 +21,36 @@ export function groupTaskRows(tasks){
     }
     return roots.flatMap(task => [task, ...(children.get(task.id) || [])]);
 }
+
+export function selectedTaskGroup(tasks, ids){
+    return tasks.filter(task => ids.has(task.id) || ids.has(task.parentId));
+}
+
+export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = false } = {}){
+    const moving = selectedTaskGroup(tasks, ids);
+    const movingIds = new Set(moving.map(task => task.id));
+    const remaining = tasks.filter(task => !movingIds.has(task.id));
+    const anchor = remaining.find(task => task.id === anchorId);
+    if(!moving.length || !anchor) return null;
+
+    let parentId;
+    let lineTask = anchor;
+    if(indent){
+        if(before || anchor.kind === 'separator'
+            || moving.some(task => task.kind === 'separator' || movingIds.has(task.parentId))) return null;
+        parentId = anchor.parentId || anchor.id;
+    } else {
+        const rootId = anchor.parentId || anchor.id;
+        lineTask = before ? remaining.find(task => task.id === rootId)
+            : remaining.findLast(task => task.id === rootId || task.parentId === rootId);
+    }
+
+    const insertion = remaining.indexOf(lineTask) + (before ? 0 : 1);
+    const moved = moving.map(task => ({
+        task, parentId:movingIds.has(task.parentId) ? task.parentId : parentId
+    }));
+    return {
+        order:[...remaining.slice(0, insertion), ...moving, ...remaining.slice(insertion)].map(task => task.id),
+        moved, lineId:lineTask.id, before, indent
+    };
+}

@@ -812,17 +812,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 .compact-task { min-height: 2rem; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .compact-task-row { position: relative; }
 .compact-task-row.is-subtask { margin-left: .85rem; }
-.task-add-child {
-  flex: 0 0 auto;
-  min-width: 1.65rem;
-  min-height: 1.65rem;
-  border: 1px solid rgba(255,255,255,.2);
-  border-radius: .45rem;
-  color: rgba(255,255,255,.8);
-}
-.task-add-child:hover, .task-add-child:focus-visible { background: rgba(255,255,255,.15); }
-.mobile-task-row:not(.task-separator-row) { flex-direction: row; justify-content: center; gap: .4rem; }
-.mobile-task-row .task-add-child { min-width: 2.75rem; min-height: 2.75rem; }
 .mobile-task-row.is-subtask .mobile-task-main { width: calc(80% - 1.4rem); margin-left: 1.4rem; }
 .mobile-task-main { position: relative; display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: .3rem; width: 80%; min-width: 0; }
 .mobile-task-main .mobile-task-button { width: 100%; }
@@ -935,10 +924,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 .is-swipe-ready .compact-habit,
 .is-swipe-ready .habit-day-button { filter:brightness(1.08) saturate(1.04); }
 .is-swipe-committing { pointer-events: none; }
-.compact-task-row.is-dragging,
-.mobile-task-row.is-dragging { z-index: 20; opacity: .78; transform: scale(1.018); filter: drop-shadow(0 12px 18px rgba(0,0,0,.34)); }
-.compact-task-row.is-dragging .compact-task,
-.mobile-task-row.is-dragging .mobile-task-button,
 .compact-habit-row.is-dragging .compact-habit,
 .mobile-habit-row.is-dragging .habit-day-button { box-shadow:0 0 0 2px rgba(49,216,116,.3),0 10px 24px rgba(0,0,0,.24); }
 .task-separator-row { grid-template-columns:minmax(0,1fr); align-items:center; }
@@ -962,7 +947,48 @@ button:active:not(:disabled) { transform: scale(.97); }
 .mobile-task-row { position: relative; isolation: isolate; }
 .mobile-task-button,
 .mobile-task-separator { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.mobile-task-row.is-dragging .mobile-task-main { box-shadow: 0 0 0 2px rgba(49,216,116,.3); }
+.is-task-selected button { touch-action:none; cursor:grab; }
+.is-task-selected .task-swipe-shell::after,
+.is-task-selected .mobile-task-main::after {
+  position:absolute; inset:0; border:2px solid #93c5fd; border-radius:inherit; content:""; pointer-events:none; z-index:2;
+}
+.is-task-drag-source { opacity:.42; }
+.task-drop-before::after,
+.task-drop-after::after {
+  position:absolute; inset-inline:0; height:3px; border-radius:3px; z-index:3; pointer-events:none; content:"";
+  background:#93c5fd; box-shadow:0 0 0 1px #172e4a;
+}
+.task-drop-before::after { top:0; }
+.task-drop-after::after { bottom:0; }
+.task-drop-indent::after { background:#6ee7a0; }
+.compact-task-row.task-drop-indent:not(.is-subtask)::after { inset-inline-start:.85rem; }
+.mobile-task-row.task-drop-before::after,
+.mobile-task-row.task-drop-after::after { inset-inline:10%; }
+.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + 1.4rem); }
+.task-drag-badge {
+  position:fixed; z-index:80; top:0; left:0; pointer-events:none; max-width:min(70vw,18rem);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.45rem .7rem;
+  background:#172a41; color:#e7f2ff; border:1px solid #93c5fd; border-radius:.6rem;
+  font-size:.8rem; font-weight:700; box-shadow:0 4px 18px #0007;
+}
+.task-selection-bar {
+  position:fixed; z-index:48; left:50%; bottom:calc(1.1rem + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  display:flex; align-items:center; gap:.3rem; padding:.35rem; max-width:calc(100vw - 1.5rem);
+  border:1px solid #435b77; border-radius:1rem; background:#141e2d; color:#edf5ff; box-shadow:0 8px 26px #0008;
+}
+.task-selection-bar[hidden] { display:none; }
+#dayPage:not(.hidden) ~ .task-selection-bar { bottom:calc(7.5rem + env(safe-area-inset-bottom)); }
+#dayPage:has(~ .task-selection-bar:not([hidden])) #dayHabitsList { padding-bottom:11rem; }
+.task-selection-summary { display:grid; gap:.12rem; padding-inline:.55rem; }
+.task-selection-bar [data-selection-count] { font-size:.8rem; font-weight:700; white-space:nowrap; }
+.task-selection-hint { color:#b9c9dd; font-size:.64rem; }
+.task-selection-bar button { display:grid; place-items:center; width:2.75rem; height:2.75rem; border-radius:.65rem; }
+.task-selection-bar button:not(:disabled):hover,
+.task-selection-bar button:focus-visible { background:#273a54; }
+.task-selection-bar button:disabled { opacity:.32; cursor:default; }
+.task-selection-bar svg { width:1.15rem; height:1.15rem; }
+body:has(.task-selection-bar:not([hidden])) #dayPage.is-past-day[data-content-mode="tasks"] #dayHabitsList,
+body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-selected) { filter:none; opacity:1; }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
 .mobile-task-gesture-hint { width: 80%; padding: .1rem .3rem .3rem; color: rgba(255,255,255,.38); font-size: .62rem; line-height: 1.4; text-align: center; }
@@ -1046,6 +1072,10 @@ button:active:not(:disabled) { transform: scale(.97); }
 .mobile-landscape-lock .month-task-card.is-expanded .compact-calendar-wrap { overflow-x:hidden; }
 .mobile-landscape-lock .month-task-card.is-expanded .compact-calendar { min-width:100%; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.35rem; }
 .mobile-landscape-lock .month-task-card.is-expanded .compact-day { min-width:0; }
+@media (max-width: 900px) {
+  .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] { overflow-x:auto; }
+  .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] .compact-calendar { min-width:56rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
@@ -1155,6 +1185,22 @@ button:active:not(:disabled) { transform: scale(.97); }
       </button>
     </div>
   </section>
+
+  <div id="taskSelectionBar" class="task-selection-bar" role="group" aria-label="Actions sur la sélection" hidden>
+    <div class="task-selection-summary">
+      <span data-selection-count aria-live="polite"></span>
+      <span class="task-selection-hint">Glisser pour déplacer</span>
+    </div>
+    <button type="button" data-selection-rename title="Renommer" aria-label="Renommer" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.6-.9L20 7.7a2.8 2.8 0 0 0-4-4L4.6 15.1 4 20Z"/></svg>
+    </button>
+    <button type="button" data-selection-tomorrow title="Déplacer au lendemain" aria-label="Déplacer au lendemain">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 6h6m-2.5-2.5L15 16l-2.5 2.5"/></svg>
+    </button>
+    <button type="button" data-selection-close title="Quitter la sélection" aria-label="Quitter la sélection">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
 
   <!-- Modal Add Habit avec fréquence -->
   <div id="modalAddHabit" class="fixed inset-0 z-60 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="addHabitTitle">
@@ -1350,6 +1396,7 @@ button:active:not(:disabled) { transform: scale(.97); }
     </div>
 
     <div class="space-y-2">
+      <button id="menuCalendar" type="button" class="nav-action">Calendrier</button>
       <button id="menuImport" class="nav-action">
         Importer
       </button>
@@ -1426,6 +1473,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   <script src="./dist/html2canvas-pro.min.js?v=20260803-1" defer
           onload="document.documentElement.dataset.pngExporter='ready'"
           onerror="document.documentElement.dataset.pngExporter='error'"></script>
-  <script type="module" src="./app.js?v=20261211-1"></script>
+  <script type="module" src="./app.js?v=20261211-2"></script>
 </body>
 </html>

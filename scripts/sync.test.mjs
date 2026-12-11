@@ -5,7 +5,7 @@ import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { groupTaskRows, repairTaskParents } from '../src/task-tree.mjs';
+import { groupTaskRows, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
@@ -36,6 +36,42 @@ test('subtasks group with their parent and survive backup and replay', () => {
     const deleted = edit(before, state => { state.tasks.shift(); });
     const concurrent = merge(merged, before, deleted).data;
     assert.equal(concurrent.tasks.find(task => task.id === 'child').parentId, undefined);
+});
+
+test('dropping a selection under another task preserves its order and supports outdenting', () => {
+    const tasks = [task('root'),task('existing',{parentId:'root'}),task('first'),task('second'),task('tail')];
+    const ids = new Set(['second','first']);
+    const nested = planTaskDrop(tasks, ids, 'root', { indent:true });
+    assert.deepEqual(nested.order, ['root','first','second','existing','tail']);
+    assert.deepEqual(nested.moved.map(({task,parentId}) => [task.id,parentId]), [['first','root'],['second','root']]);
+
+    const state = tasks.map(item => ids.has(item.id) ? { ...item, parentId:'root' } : item);
+    const outdented = planTaskDrop(groupTaskRows(state), ids, 'existing');
+    assert.deepEqual(outdented.order, ['root','existing','first','second','tail']);
+    assert.equal(outdented.lineId, 'existing');
+    assert.ok(outdented.moved.every(item => !item.parentId));
+    assert.equal(planTaskDrop(state, new Set(['root']), 'tail', { indent:true }), null);
+});
+
+test('moving a group to tomorrow preserves order, concurrent status changes and undo', () => {
+    const tomorrow = '2026-09-08';
+    const previous = { ...base(), tasks:[task('root'),task('child',{parentId:'root'}),task('other'),task('destination',{date:tomorrow})] };
+    const target = { ...previous, tasks:[previous.tasks[2],previous.tasks[3],...previous.tasks.slice(0,2).map(item => ({...item,date:tomorrow}))] };
+    const concurrent = edit(previous, state => { state.tasks[1].status = 'done'; });
+    const changes = changesBetween(previous, target);
+    const moved = applyChanges(concurrent, changes);
+    assert.equal(moved.conflicts.length, 0);
+    assert.deepEqual(moved.data.tasks.map(item => item.id), ['other','destination','root','child']);
+    assert.equal(moved.data.tasks.at(-1).parentId, 'root');
+    assert.equal(moved.data.tasks.at(-1).status, 'done');
+    const undone = applyChanges(moved.data, inverseChanges(changes));
+    assert.equal(undone.conflicts.length, 0);
+    assert.deepEqual(undone.data.tasks, concurrent.tasks);
+
+    const newerChild = edit(previous, state => state.tasks.push(task('new child',{parentId:'root'})));
+    const rejected = applyChanges(newerChild, changes);
+    assert.ok(rejected.conflicts.length);
+    assert.deepEqual(rejected.data, newerChild);
 });
 
 test('backup preserves completions for habit names inherited from Object.prototype', () => {

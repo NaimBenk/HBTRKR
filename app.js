@@ -1,7 +1,7 @@
 import { SyncClient } from './src/sync-client.mjs?v=20260909-2';
 import { SYNC_DOCUMENT, SYNC_VERSION, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
-import { groupTaskRows, repairTaskParents } from './src/task-tree.mjs';
+import { groupTaskRows, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 
 let initializeApp;
 let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction;
@@ -550,6 +550,7 @@ fileInput.addEventListener('change', async (e) => {
 
 
 const menuExport  = document.getElementById('menuExport');
+const menuCalendar = document.getElementById('menuCalendar');
 const menuLogout  = document.getElementById('menuLogout');
 const menuInstall = document.getElementById('menuInstall');
 
@@ -576,8 +577,11 @@ const syncRetry = document.getElementById('syncRetry');
 const homeModeControl = document.getElementById('homeModeControl');
 const homeModeToggle = document.getElementById('homeModeToggle');
 const undoButton = document.getElementById('undoButton');
+const taskSelectionBar = document.getElementById('taskSelectionBar');
 
 let focusedDateKey = null;
+let taskSelection = null;
+let taskDrag = null;
 const now = new Date(); let currentYear = now.getFullYear(); let currentMonth = now.getMonth();
 let mobileLandscapeLocked = false;
 let landscapeFullscreenOwned = false;
@@ -775,6 +779,7 @@ if (burgerBtn) {
     if (navIsOpen) {
         closeNavPanel();
     } else {
+        menuCalendar.textContent = dayPage.classList.contains('hidden') ? 'Vue Jour' : 'Calendrier';
         openNavPanel();
     }
     });
@@ -802,6 +807,12 @@ document.addEventListener('keydown', (e)=>{
     closeNavPanel();
     }
 });
+
+menuCalendar.onclick = () => {
+    closeNavPanel();
+    if(dayPage.classList.contains('hidden')) showDayPage(formatDateKey(new Date()));
+    else goHome();
+};
 
 menuImport.onclick = () => {
     if(!initialSynced) return;
@@ -925,7 +936,9 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
         if(!focusedDay) return;
         const wrap = focusedDay.closest('.compact-calendar-wrap');
         if(wrap){
-            const targetLeft = focusedDay.offsetLeft - (wrap.clientWidth - focusedDay.clientWidth) / 2;
+            const dayBounds = focusedDay.getBoundingClientRect();
+            const wrapBounds = wrap.getBoundingClientRect();
+            const targetLeft = wrap.scrollLeft + dayBounds.left - wrapBounds.left - (wrap.clientWidth - dayBounds.width) / 2;
             wrap.scrollTo({ left:Math.max(0, targetLeft), behavior:'smooth' });
         }
         focusedDay.focus({ preventScroll:true });
@@ -943,6 +956,7 @@ function syncHomeModeControl(){
 }
 
 function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
+    clearTaskSelection();
     const todayKey = formatDateKey(new Date());
     const today = parseDateKey(todayKey);
     const targetDateKey = dateKey || (today.getFullYear() === year && today.getMonth() === month ? todayKey : null);
@@ -964,6 +978,7 @@ function setExpandedMonthMode(mode, year, month){
     const nextMode = mode === 'tasks' ? 'tasks' : 'habits';
     if(expandedMonthKey !== `${year}-${month}`) return openExpandedMonth(year, month, nextMode);
     if(expandedMonthMode === nextMode) return;
+    clearTaskSelection();
     expandedMonthMode = nextMode;
     closeDayColorPicker();
     refreshHomeMonthCard(year, month);
@@ -973,6 +988,7 @@ function setExpandedMonthMode(mode, year, month){
 
 function closeExpandedMonth(year, month){
     if(expandedMonthKey !== `${year}-${month}`) return;
+    clearTaskSelection();
     expandedMonthKey = null;
     expandedMonthFocusDateKey = null;
     closeDayColorPicker();
@@ -1433,21 +1449,203 @@ function renderedTaskRows(taskId){
     return Array.from(document.querySelectorAll('[data-task-id]')).filter(row => row.dataset.taskId === taskId);
 }
 
+function isTaskInSelection(task){
+    return taskSelection?.date === task.date && taskSelection.ids.has(task.id);
+}
+
+function applyTaskSelectionToRow(row, task){
+    const active = Boolean(taskSelection);
+    const selected = isTaskInSelection(task);
+    row.classList.toggle('is-task-selected', selected);
+    const button = row.querySelector('button');
+    if(active) button.setAttribute('aria-pressed', String(selected));
+    else if(task.kind === 'task') button.setAttribute('aria-pressed', String(task.status === TASK_STATUS.DONE));
+    else button.removeAttribute('aria-pressed');
+}
+
+function refreshTaskSelection(){
+    const byId = new Map(data.tasks.map(task => [task.id, task]));
+    if(taskSelection){
+        for(const id of taskSelection.ids){
+            if(byId.get(id)?.date !== taskSelection.date) taskSelection.ids.delete(id);
+        }
+        if(!taskSelection.ids.size) taskSelection = null;
+    }
+    taskSelectionBar.hidden = !taskSelection;
+    if(taskSelection){
+        const { ids } = taskSelection;
+        const single = ids.size === 1 ? byId.get(ids.values().next().value) : null;
+        taskSelectionBar.querySelector('[data-selection-count]').textContent = `${ids.size} sélectionné${ids.size === 1 ? '' : 's'}`;
+        taskSelectionBar.querySelector('[data-selection-rename]').disabled = single?.kind !== 'task';
+    }
+    document.querySelectorAll('[data-task-id]').forEach(row => {
+        const task = byId.get(row.dataset.taskId);
+        if(task) applyTaskSelectionToRow(row, task);
+    });
+}
+
+function clearTaskSelection(){
+    endTaskDrag();
+    if(!taskSelection) return;
+    taskSelection = null;
+    refreshTaskSelection();
+}
+
+function toggleTaskSelection(task){
+    if(taskSelection?.date !== task.date) taskSelection = { date:task.date, ids:new Set() };
+    if(!taskSelection.ids.delete(task.id)) taskSelection.ids.add(task.id);
+    refreshTaskSelection();
+}
+
+function beginTaskDrag(row, task, startX){
+    if(!row.isConnected || !isTaskInSelection(task)) return;
+    const tasks = tasksForDate(task.date);
+    const moving = selectedTaskGroup(tasks, taskSelection.ids);
+    const ids = new Set(moving.map(item => item.id));
+    const list = row.parentElement;
+    const rows = new Map(Array.from(list.querySelectorAll('[data-task-id]'), item => [item.dataset.taskId, item]));
+    const badge = document.createElement('div');
+    badge.className = 'task-drag-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = moving.length === 1 ? (task.name || 'Séparation') : `${moving.length} éléments`;
+    document.body.append(badge);
+    for(const id of ids) rows.get(id)?.classList.add('is-task-drag-source');
+    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, edgeScroller:list.matches('.compact-task-list') ? list : null };
+}
+
+function positionTaskDrag(x, y){
+    const drag = taskDrag;
+    if(!drag) return;
+    if(!drag.row.isConnected){ endTaskDrag(); return; }
+    drag.x = x;
+    drag.y = y;
+    drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badge.offsetWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
+    drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    drag.line = null;
+    drag.plan = null;
+    const bounds = drag.list.getBoundingClientRect();
+    if(x < bounds.left - 10 || x > bounds.right + 10 || y < bounds.top - 12 || y > bounds.bottom + 12) return;
+
+    let anchor = null;
+    let before = true;
+    for(const [id, row] of drag.rows){
+        if(drag.ids.has(id)) continue;
+        const bounds = row.getBoundingClientRect();
+        if(!anchor) anchor = id;
+        if(y < bounds.top + bounds.height / 2) break;
+        anchor = id;
+        before = false;
+    }
+    const shift = drag.edgeScroller ? 16 : 24;
+    const indent = !before && x - drag.startX >= shift;
+    const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor, { before, indent });
+    if(plan){
+        drag.plan = plan;
+        drag.line = drag.rows.get(plan.lineId);
+        drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
+        drag.line.classList.toggle('task-drop-indent', plan.indent);
+    }
+    if(!drag.frame) drag.frame = requestAnimationFrame(scrollDuringTaskDrag);
+}
+
+function scrollDuringTaskDrag(){
+    const drag = taskDrag;
+    if(!drag) return;
+    drag.frame = 0;
+    const scroller = drag.edgeScroller || document.scrollingElement;
+    const rect = drag.edgeScroller?.getBoundingClientRect();
+    const top = Math.max(rect?.top ?? 0, 0);
+    const bottom = Math.min(rect?.bottom ?? window.innerHeight, window.innerHeight);
+    const margin = Math.min(42, (bottom - top) / 4);
+    if(margin <= 0) return;
+    const delta = drag.y < top + margin ? -8 : drag.y > bottom - margin ? 8 : 0;
+    if(!delta) return;
+    const before = scroller.scrollTop;
+    scroller.scrollTop += delta;
+    if(scroller.scrollTop !== before) positionTaskDrag(drag.x, drag.y);
+}
+
+function endTaskDrag(){
+    if(!taskDrag) return;
+    cancelAnimationFrame(taskDrag.frame);
+    taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    taskDrag.rows.forEach(row => row.classList.remove('is-task-drag-source'));
+    taskDrag.badge.remove();
+    taskDrag = null;
+}
+
+function setTaskParent(task, parentId){
+    if(parentId) task.parentId = parentId;
+    else delete task.parentId;
+}
+
+function commitTaskDrop(dateKey, plan){
+    const tasks = tasksForDate(dateKey);
+    if(plan.moved.every(({ task, parentId }) => task.parentId === parentId)
+        && plan.order.every((id, index) => id === tasks[index]?.id)) return;
+    plan.moved.forEach(({ task, parentId }) => setTaskParent(task, parentId));
+    applyDayTaskOrder(dateKey, plan.order);
+    rerenderTaskViews(dateKey);
+    persistDebounced(0);
+}
+
+async function moveSelectedTasksToTomorrow(){
+    if(!taskSelection) return;
+    const { date, ids } = taskSelection;
+    const tomorrow = nextDateKey(date);
+    const group = selectedTaskGroup(tasksForDate(date), ids);
+    if(!group.length) return;
+    const movingIds = new Set(group.map(task => task.id));
+    const tomorrowTasks = tasksForDate(tomorrow).filter(task => task.kind === 'task');
+    const names = new Set(tomorrowTasks.map(task => normalizedTaskName(task.name)));
+    const roots = new Set(tomorrowTasks.map(taskRolloverRootId));
+    if(group.some(task => task.kind === 'task' && (names.has(normalizedTaskName(task.name)) || roots.has(taskRolloverRootId(task))))){
+        showToast('Une tâche de la sélection existe déjà le lendemain.', 'error');
+        return;
+    }
+    // Keep references and relative order, including descendants of a selected parent.
+    data.tasks = data.tasks.filter(task => !movingIds.has(task.id));
+    for(const task of group){
+        const previousParent = task.parentId;
+        rememberTaskRolloverSkip(task);
+        task.date = tomorrow;
+        if(!movingIds.has(previousParent)) setTaskParent(task, undefined);
+        data.tasks.push(task);
+    }
+    clearTaskSelection();
+    rerenderTaskViews(date);
+    rerenderTaskViews(tomorrow);
+    if(!await persistDebounced(0)) return;
+    const label = parseDateKey(tomorrow).toLocaleDateString('fr-FR', { day:'numeric', month:'long' });
+    showToast(`Sélection déplacée au ${label}.`);
+}
+
+taskSelectionBar.querySelector('[data-selection-close]').onclick = clearTaskSelection;
+taskSelectionBar.querySelector('[data-selection-tomorrow]').onclick = moveSelectedTasksToTomorrow;
+taskSelectionBar.querySelector('[data-selection-rename]').onclick = () => {
+    if(taskSelection?.ids.size === 1) renameTask(data.tasks.find(task => isTaskInSelection(task)));
+};
+document.addEventListener('keydown', event => {
+    if(event.key === 'Escape' && taskSelection && !textInputResolver){
+        event.preventDefault();
+        clearTaskSelection();
+    }
+});
+
 function syncRenderedTaskState(task){
     renderedTaskRows(task.id).forEach(row => {
         row.classList.toggle('is-important', task.important);
-        row.querySelector('.task-add-child')?.setAttribute('aria-label', `Ajouter des sous-tâches à ${task.name}`);
         const button = row.querySelector('.mobile-task-button, .compact-task');
         if(!button) return;
         button.classList.toggle('is-important', task.important);
         setTaskButtonContent(button, task);
         button.dataset.status = normalizeTaskStatus(task.status);
-        button.setAttribute('aria-pressed', String(task.status === TASK_STATUS.DONE));
+        applyTaskSelectionToRow(row, task);
         const compact = button.classList.contains('compact-task');
         button.title = compact ? `${task.name} — ${taskStatusLabel[task.status]}. Cliquer pour changer.` : '';
         button.setAttribute('aria-label', compact
             ? `${task.name}, ${taskStatusLabel[task.status]}. Cliquer pour passer au statut suivant.`
-            : `${task.name}, ${taskStatusLabel[task.status]}. Appuyer pour changer. Maintenir pour déplacer.`);
+            : `${task.name}, ${taskStatusLabel[task.status]}. Appuyer pour changer. Maintenir pour sélectionner.`);
     });
 }
 
@@ -1489,38 +1687,27 @@ async function deleteTaskDirect(task){
     }
     renderedTaskRows(task.id).forEach(row => row.remove());
     rerenderTaskViews(taskDate);
+    if(taskSelection) refreshTaskSelection();
     persistDebounced();
     showToast(task.kind === 'separator' ? 'Séparation supprimée.' : 'Tâche supprimée.');
 }
 
 function reorderRowAtPointer(row, container, rowSelector, clientY){
-    const candidates = Array.from(container.querySelectorAll(rowSelector)).filter(candidate =>
-        candidate !== row && candidate.dataset.parentId === row.dataset.parentId);
+    const candidates = Array.from(container.querySelectorAll(rowSelector)).filter(candidate => candidate !== row);
     const before = candidates.find(candidate => {
         const rect = candidate.getBoundingClientRect();
         return clientY < rect.top + rect.height / 2;
     });
     if(before) container.insertBefore(row, before);
-    else if(row.dataset.taskId){
-        if(candidates.length) container.insertBefore(row, candidates.at(-1).nextSibling);
-    } else container.insertBefore(row, container.querySelector('.mobile-task-gesture-hint, .mobile-add-task-button'));
+    else container.insertBefore(row, container.querySelector('.mobile-task-gesture-hint, .mobile-add-task-button'));
 }
 
-function persistRenderedTaskOrder(container, rowSelector, dateKey){
-    const orderedIds = Array.from(container.querySelectorAll(rowSelector)).map(row => row.dataset.taskId).filter(Boolean);
-    applyDayTaskOrder(dateKey, orderedIds);
-    reorderRenderedTaskRows(dateKey);
-    persistDebounced(0);
-}
-
-function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealElement, task, rowSelector, holdDelay = 320, enableDrag = true, enableSwipe = true, dragOnMove = false }){
+function bindTaskPointerGestures({ row, activationElement:surface, revealElement:reveal, task }){
     let pointerState = null;
     let holdTimer = null;
-    const surface = swipeSurface || activationElement;
-    const reveal = revealElement || row;
     let detachWindowListeners = () => {};
     const preventTouchScrollWhileDragging = event => {
-        if(pointerState?.dragging) event.preventDefault();
+        if(pointerState?.selecting) event.preventDefault();
     };
     const resetSwipe = () => {
         surface.style.transform = '';
@@ -1532,32 +1719,20 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
         delete reveal.dataset.swipeVariant;
         delete reveal.dataset.swipeReady;
     };
-    const finishDrag = () => {
-        if(!pointerState?.dragging) return false;
-        row.classList.remove('is-dragging');
-        activationElement.style.touchAction = '';
-        const finalIndex = Array.from(row.parentElement.querySelectorAll(rowSelector)).indexOf(row);
-        const moved = finalIndex !== pointerState.startIndex;
-        if(moved) persistRenderedTaskOrder(row.parentElement, rowSelector, task.date);
-        return moved;
-    };
     const clearGesture = () => {
         clearTimeout(holdTimer);
         holdTimer = null;
         detachWindowListeners();
         detachWindowListeners = () => {};
-        activationElement.removeEventListener('touchmove', preventTouchScrollWhileDragging);
-        activationElement.style.touchAction = '';
+        surface.removeEventListener('touchmove', preventTouchScrollWhileDragging);
         pointerState = null;
     };
-    const startDrag = () => {
-        if(!pointerState || pointerState.dragging || pointerState.swiping) return;
-        pointerState.dragging = true;
+    const startSelection = () => {
+        if(!pointerState || pointerState.swiping || !row.isConnected) return;
+        if(!isTaskInSelection(task)) toggleTaskSelection(task);
+        pointerState.selecting = true;
         suppressTaskClick(row);
-        resetSwipe();
-        activationElement.style.touchAction = 'none';
-        activationElement.addEventListener('touchmove', preventTouchScrollWhileDragging, { passive:false });
-        row.classList.add('is-dragging');
+        surface.addEventListener('touchmove', preventTouchScrollWhileDragging, { passive:false });
         if(navigator.vibrate) navigator.vibrate(12);
     };
 
@@ -1600,24 +1775,26 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
 
     const onPointerMove = event => {
         if(!pointerState || pointerState.id !== event.pointerId) return;
-        pointerState.lastX = event.clientX;
-        pointerState.lastY = event.clientY;
         const deltaX = event.clientX - pointerState.startX;
         const deltaY = event.clientY - pointerState.startY;
         const verticalIntent = Math.abs(deltaY) > Math.abs(deltaX);
-        if(!pointerState.dragging && dragOnMove && verticalIntent && Math.abs(deltaY) >= 5) startDrag();
-        if(pointerState.dragging){
+        if(isTaskInSelection(task)){
+            if(!taskDrag && Math.hypot(deltaX, deltaY) >= 8){
+                clearTimeout(holdTimer);
+                beginTaskDrag(row, task, pointerState.startX);
+                if(taskDrag) suppressTaskClick(row);
+            }
+            if(taskDrag?.row === row) positionTaskDrag(event.clientX, event.clientY);
             event.preventDefault();
-            reorderRowAtPointer(row, row.parentElement, rowSelector, event.clientY);
             return;
         }
         const movementSlop = pointerState.pointerType === 'mouse' ? 9 : 18;
-        if(Math.abs(deltaY) > movementSlop && verticalIntent){
+        if(Math.hypot(deltaX, deltaY) > movementSlop && (verticalIntent || taskSelection)){
             clearTimeout(holdTimer);
             holdTimer = null;
             return;
         }
-        if(enableSwipe && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
+        if(!taskSelection && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
             clearTimeout(holdTimer);
             holdTimer = null;
             pointerState.swiping = true;
@@ -1631,11 +1808,13 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
         if(!pointerState || pointerState.id !== event.pointerId) return;
         clearTimeout(holdTimer);
         const deltaX = event.clientX - pointerState.startX;
-        if(pointerState.dragging){
-            const moved = finishDrag();
+        if(taskDrag?.row === row || pointerState.selecting){
+            if(taskDrag?.row === row) positionTaskDrag(event.clientX, event.clientY);
+            const plan = taskDrag?.row === row ? taskDrag.plan : null;
+            endTaskDrag();
             releaseTaskClickSuppression(row);
             clearGesture();
-            if(!moved && task.kind !== 'separator') await renameTask(task);
+            if(plan) commitTaskDrop(task.date, plan);
             return;
         }
         if(pointerState.swiping){
@@ -1649,6 +1828,8 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
             if(thresholdReached && action === 'flag' && task.kind !== 'separator'){
                 const nextImportant = !task.important;
                 clearGesture();
+                resetSwipe();
+                releaseTaskClickSuppression(row);
                 await setTaskImportant(task, nextImportant);
                 showToast(nextImportant ? 'Tâche marquée comme importante.' : 'Flag important retiré.');
                 return;
@@ -1659,33 +1840,32 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
         clearGesture();
     };
 
-    const onPointerCancel = () => {
-        finishDrag();
+    const onPointerCancel = event => {
+        if(event && pointerState?.id !== event.pointerId) return;
+        if(taskDrag?.row === row) endTaskDrag();
         resetSwipe();
         releaseTaskClickSuppression(row);
         clearGesture();
     };
 
-    activationElement.addEventListener('pointerdown', event => {
-        if(event.pointerType === 'mouse' && event.button !== 0) return;
+    surface.addEventListener('pointerdown', event => {
+        if(!event.isPrimary || event.button !== 0) return;
         if(pointerState) onPointerCancel();
+        if(row.dataset.suppressClick === 'true') delete row.dataset.suppressClick;
         const surfaceWidth = Math.max(1, reveal.getBoundingClientRect().width);
         pointerState = {
             id:event.pointerId,
             pointerType:event.pointerType,
             startX:event.clientX,
             startY:event.clientY,
-            lastX:event.clientX,
-            lastY:event.clientY,
-            startIndex:Array.from(row.parentElement.querySelectorAll(rowSelector)).indexOf(row),
-            dragging:false,
+            selecting:false,
             swiping:false,
             action:null,
             thresholdReady:false,
             revealThreshold:Math.min(38, Math.max(26, surfaceWidth * .09)),
             activationThreshold:Math.min(96, Math.max(68, surfaceWidth * .25))
         };
-        try { activationElement.setPointerCapture(event.pointerId); } catch(error){}
+        try { surface.setPointerCapture(event.pointerId); } catch(error){}
         window.addEventListener('pointermove', onPointerMove, { capture:true, passive:false });
         window.addEventListener('pointerup', onPointerUp, { capture:true });
         window.addEventListener('pointercancel', onPointerCancel, { capture:true });
@@ -1694,14 +1874,19 @@ function bindTaskPointerGestures({ row, activationElement, swipeSurface, revealE
             window.removeEventListener('pointerup', onPointerUp, true);
             window.removeEventListener('pointercancel', onPointerCancel, true);
         };
-        if(enableDrag){
-            holdTimer = window.setTimeout(startDrag, holdDelay);
-        }
+        holdTimer = window.setTimeout(startSelection, 360);
     });
+    surface.addEventListener('contextmenu', event => event.preventDefault());
 }
 
 function bindTaskKeyboardShortcuts(button, task){
     button.addEventListener('keydown', event => {
+        if(event.shiftKey && event.code === 'Space'){
+            event.preventDefault();
+            toggleTaskSelection(task);
+            return;
+        }
+        if(taskSelection) return;
         if(event.key === 'Delete'){
             event.preventDefault();
             deleteTaskDirect(task);
@@ -1715,52 +1900,30 @@ function bindTaskKeyboardShortcuts(button, task){
     });
 }
 
-function makeCompactSeparatorRow(task){
-    const row = document.createElement('div');
-    row.className = 'compact-task-row task-separator-row';
-    row.dataset.taskId = task.id;
-    const swipeShell = document.createElement('div');
-    swipeShell.className = 'task-swipe-shell task-separator-swipe-shell';
-    const separator = document.createElement('button');
-    separator.type = 'button';
-    separator.className = 'compact-task-separator task-separator-line';
-    separator.setAttribute('aria-label', 'Séparation. Glisser à gauche ou à droite pour supprimer.');
-    separator.innerHTML = '<span></span><span></span>';
-    bindTaskKeyboardShortcuts(separator, task);
-    bindTaskPointerGestures({ row, activationElement:separator, swipeSurface:separator, revealElement:swipeShell, task, rowSelector:'.compact-task-row', enableDrag:true, enableSwipe:true });
-    swipeShell.append(separator);
-    row.append(swipeShell);
-    return row;
-}
 
-function makeCompactTaskRow(task){
-    if(task.kind === 'separator') return makeCompactSeparatorRow(task);
-    const row = document.createElement('div');
-    row.className = 'compact-task-row';
+function bindTaskRow(row, task, shell, button){
     row.dataset.taskId = task.id;
+    row.classList.toggle('is-subtask', Boolean(task.parentId));
     row.classList.toggle('is-important', task.important);
-
-    const swipeShell = document.createElement('div');
-    swipeShell.className = 'task-swipe-shell';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'compact-task';
-    setTaskButtonContent(button, task);
-    const syncState = () => {
-        task.status = normalizeTaskStatus(task.status);
+    if(task.kind === 'task'){
+        setTaskButtonContent(button, task);
         button.dataset.status = task.status;
-        button.title = `${task.name} — ${taskStatusLabel[task.status]}. Cliquer pour changer.`;
-        button.setAttribute('aria-label', `${task.name}, ${taskStatusLabel[task.status]}. Cliquer pour passer au statut suivant.`);
-    };
-    syncState();
-    button.onclick = async event => {
-        if(row.dataset.suppressClick === 'true'){
-            event.preventDefault();
-            return;
-        }
+        button.classList.toggle('is-important', task.important);
+        button.setAttribute('aria-label', `${task.name}, ${taskStatusLabel[task.status]}. Maintenir pour sélectionner.`);
+    } else {
+        button.setAttribute('aria-label', 'Séparation. Maintenir pour sélectionner.');
+        button.innerHTML = '<span></span><span></span>';
+    }
+    shell.append(button);
+    row.append(shell);
+    applyTaskSelectionToRow(row, task);
+    button.onclick = event => {
+        if(row.dataset.suppressClick === 'true'){ event.preventDefault(); return; }
+        if(taskSelection){ toggleTaskSelection(task); return; }
+        if(task.kind === 'separator') return;
         const currentIndex = TASK_STATUS_CYCLE.indexOf(task.status);
         task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
-        syncState();
+        syncRenderedTaskState(task);
         refreshCompactProgress(task.date);
         const changedDates = new Set();
         rollForwardLaterTasks(changedDates);
@@ -1768,43 +1931,36 @@ function makeCompactTaskRow(task){
         persistDebounced();
     };
     bindTaskKeyboardShortcuts(button, task);
-    bindTaskPointerGestures({ row, activationElement:button, swipeSurface:button, revealElement:swipeShell, task, rowSelector:'.compact-task-row', enableDrag:true, enableSwipe:true });
-    swipeShell.appendChild(button);
-    decorateTaskRow(row, task, swipeShell);
+    bindTaskPointerGestures({ row, activationElement:button, revealElement:shell, task });
     return row;
 }
 
-function decorateTaskRow(row, task, main){
-    row.append(main);
-    if(task.parentId){
-        row.classList.add('is-subtask');
-        row.dataset.parentId = task.parentId;
-        return;
+function makeCompactTaskRow(task){
+    const row = document.createElement('div');
+    const shell = document.createElement('div');
+    const button = document.createElement('button');
+    button.type = 'button';
+    row.className = 'compact-task-row';
+    shell.className = 'task-swipe-shell';
+    button.className = 'compact-task';
+    if(task.kind === 'separator'){
+        row.classList.add('task-separator-row');
+        shell.classList.add('task-separator-swipe-shell');
+        button.className = 'compact-task-separator task-separator-line';
     }
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'task-add-child';
-    add.textContent = '+';
-    add.title = 'Ajouter des sous-tâches';
-    add.setAttribute('aria-label', `Ajouter des sous-tâches à ${task.name}`);
-    add.onclick = () => addCompactTask(task.date, task.id);
-    row.append(add);
+    return bindTaskRow(row, task, shell, button);
 }
 
-async function addCompactTask(dateKey, parentId){
+async function addCompactTask(dateKey){
     const dateLabel = parseDateKey(dateKey).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
     const rawTasks = await requestTextInput({
-        title: parentId ? 'Ajouter des sous-tâches' : 'Ajouter des tâches',
-        description: parentId ? 'Une sous-tâche par ligne.' : `${dateLabel} · une ligne = une tâche, une ligne vide = une séparation.`,
+        title: 'Ajouter des tâches',
+        description: `${dateLabel} · une ligne = une tâche, une ligne vide = une séparation.`,
         placeholder: 'Acheter les courses\nAppeler le garage\n\nPréparer la réunion',
         confirmLabel: 'Ajouter la liste',
         multiline: true
     });
     if(rawTasks === null) return;
-    if(parentId && !data.tasks.some(task => task.id === parentId && task.date === dateKey && !task.parentId)){
-        showToast('La tâche parente n’est plus disponible.', 'error');
-        return;
-    }
     const normalizedText = rawTasks.replace(/\r\n?/g, '\n');
     const lines = normalizedText.split('\n');
     if(lines.length > 1 && normalizedText.endsWith('\n')) lines.pop();
@@ -1814,7 +1970,6 @@ async function addCompactTask(dateKey, parentId){
     lines.forEach(line => {
         const name = line.trim().replace(/[ \t]+/g, ' ');
         if(!name){
-            if(parentId) return;
             data.tasks.push({ id: makeTaskId(), name: '', date: dateKey, kind: 'separator', status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
             addedSeparators++;
             return;
@@ -1823,7 +1978,7 @@ async function addCompactTask(dateKey, parentId){
             skippedDuplicates++;
             return;
         }
-        data.tasks.push({ id: makeTaskId(), name, date: dateKey, kind: 'task', status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) });
+        data.tasks.push({ id: makeTaskId(), name, date: dateKey, kind: 'task', status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
         addedTasks++;
     });
     if(!addedTasks && !addedSeparators){
@@ -2087,6 +2242,8 @@ function refreshHomeAfterHabitDefinitionChange(fromDateKey = null){
 }
 
 function renderVisibleDataAfterFullChange(){
+    endTaskDrag();
+    if(taskSelection) refreshTaskSelection();
     refreshOpenSummaries();
     if(!dayPage.classList.contains('hidden') && focusedDateKey){
         markHomeRenderDirty();
@@ -2097,14 +2254,6 @@ function renderVisibleDataAfterFullChange(){
     refreshRenderedDayCells();
     if(focusedDateKey && dayIsOpen) populateHabits(focusedDateKey, habitsList, false);
 }
-
-const focusCurrentMonth = ()=>{
-    const yEl=document.getElementById('year-'+currentYear);
-    if(!yEl) return;
-    const monthBtn=yEl.querySelector(`button.month-name-button[data-year="${currentYear}"][data-month="${currentMonth}"]`);
-    if(monthBtn){ requestAnimationFrame(()=>{ monthBtn.scrollIntoView({block:'center', behavior:'smooth'}); }); }
-    else { yEl.scrollIntoView({block:'center', behavior:'smooth'}); }
-};
 
 // ÉTAT D'OUVERTURE POUR LE PANEL JOUR (équivalent navIsOpen)
 let dayIsOpen = false;
@@ -2915,63 +3064,21 @@ function populateHabits(dateKey, container, minimal=false){
     if(container === habitsList){ enableDragSort(container); }
 }
 
-function makeMobileSeparatorRow(task){
-    const row = document.createElement('div');
-    row.className = 'mobile-task-row task-separator-row w-full flex flex-col items-center';
-    row.dataset.taskId = task.id;
-    const main = document.createElement('div');
-    main.className = 'mobile-task-main task-separator-main';
-    const separator = document.createElement('button');
-    separator.type = 'button';
-    separator.className = 'mobile-task-separator';
-    separator.setAttribute('aria-label', 'Séparation. Maintenir pour déplacer, glisser à gauche ou à droite pour supprimer.');
-    separator.innerHTML = '<span></span><span></span>';
-    main.append(separator);
-    row.append(main);
-    bindTaskKeyboardShortcuts(separator, task);
-    bindTaskPointerGestures({ row, activationElement:separator, swipeSurface:separator, revealElement:main, task, rowSelector:'.mobile-task-row', holdDelay:320, enableDrag:true, enableSwipe:true });
-    return row;
-}
 
 function makeMobileTaskRow(task){
-    if(task.kind === 'separator') return makeMobileSeparatorRow(task);
     const row = document.createElement('div');
-    row.className = 'mobile-task-row w-full flex flex-col items-center';
-    row.dataset.taskId = task.id;
-    row.classList.toggle('is-important', task.important);
-
-    const main = document.createElement('div');
-    main.className = 'mobile-task-main';
+    const shell = document.createElement('div');
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'mobile-task-button w-4/5 px-4 py-3 rounded-full border transition text-xl font-semibold bg-white/5 border-white/10 hover:bg-white/10 text-white';
-    button.classList.toggle('is-important', task.important);
-    setTaskButtonContent(button, task);
-    const syncState = () => {
-        task.status = normalizeTaskStatus(task.status);
-        button.dataset.status = task.status;
-        button.setAttribute('aria-label', `${task.name}, ${taskStatusLabel[task.status]}. Appuyer pour changer. Maintenir pour déplacer.`);
-        button.setAttribute('aria-pressed', String(task.status === TASK_STATUS.DONE));
-    };
-    syncState();
-    button.onclick = async event => {
-        if(row.dataset.suppressClick === 'true'){
-            event.preventDefault();
-            return;
-        }
-        const currentIndex = TASK_STATUS_CYCLE.indexOf(task.status);
-        task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
-        syncState();
-        syncRenderedTaskState(task);
-        refreshCompactProgress(task.date);
-        if(rollForwardLaterTasks()) markHomeRenderDirty();
-        persistDebounced();
-    };
-    bindTaskKeyboardShortcuts(button, task);
-    main.append(button);
-    decorateTaskRow(row, task, main);
-    bindTaskPointerGestures({ row, activationElement:button, swipeSurface:button, revealElement:main, task, rowSelector:'.mobile-task-row', holdDelay:320, enableDrag:true, enableSwipe:true });
-    return row;
+    row.className = 'mobile-task-row w-full flex flex-col items-center';
+    shell.className = 'mobile-task-main';
+    button.className = 'mobile-task-button px-4 py-3 rounded-full border transition text-xl font-semibold bg-white/5 border-white/10 hover:bg-white/10 text-white';
+    if(task.kind === 'separator'){
+        row.classList.add('task-separator-row');
+        shell.classList.add('task-separator-main');
+        button.className = 'mobile-task-separator';
+    }
+    return bindTaskRow(row, task, shell, button);
 }
 
 function populateMobileTasks(dateKey, container){
@@ -2986,12 +3093,12 @@ function populateMobileTasks(dateKey, container){
     tasks.forEach(task => container.appendChild(makeMobileTaskRow(task)));
     const hint = document.createElement('div');
     hint.className = 'mobile-task-gesture-hint';
-    hint.textContent = 'Maintenir : déplacer ou renommer · ← flag / unflag · → supprimer';
+    hint.textContent = 'Maintenir pour sélectionner · Glisser à gauche pour marquer, à droite pour supprimer';
     container.appendChild(hint);
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'mobile-add-task-button w-4/5 px-4 py-3 rounded-full border transition text-xl font-semibold bg-white/5 border-white/10 hover:bg-white/10 text-white';
-    add.textContent = '+ Task';
+    add.textContent = '+ Tâche';
     add.setAttribute('aria-label', `Ajouter une tâche le ${parseDateKey(dateKey).toLocaleDateString('fr-FR')}`);
     add.onclick = () => addCompactTask(dateKey);
     container.appendChild(add);
@@ -3086,6 +3193,7 @@ function bindModeToggleSwipe(toggle, onModeChange, { commitDelay=0 } = {}){
 }
 
 function setMobileDayMode(mode){
+    clearTaskSelection();
     mobileDayMode=mode === 'tasks' ? 'tasks' : 'habits';
     syncMobileDayMode();
     if(focusedDateKey) showDayPage(focusedDateKey);
@@ -3132,6 +3240,7 @@ if(mobileDayColor){
 function showDayPage(dateKey){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
+    if(dayPage.classList.contains('hidden') || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
     const d=parseDateKey(dateKey);
     const month = d.toLocaleDateString('fr-FR', { month: 'long'});
@@ -3370,13 +3479,15 @@ document.getElementById('closeYear').onclick=()=>{ yearModal.classList.add('hidd
 
 function goHome(){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
+    const today = new Date();
+    const dateKey = formatDateKey(today);
+    const year = today.getFullYear(), month = today.getMonth();
     if(homeRenderDirty) renderYears();
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
     syncPrimaryActionButton();
-    syncHomeModeControl();
     updateRouteHash('#/home', !window.location.hash);
-    focusCurrentMonth();
+    openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
 
 const modalAddHabit=document.getElementById('modalAddHabit');
@@ -3581,7 +3692,7 @@ function router(){
     return;
     }
 
-    if (small) {
+    if (small && route !== 'home') {
     history.replaceState(null, '', `#/day/${today}`);
     showDayPage(today);
     return;
@@ -3728,6 +3839,7 @@ async function downloadSummaryPng({ root, desc, downloadBtn, filename }){
 }
 
 function showViewportDefault(){
+    if(window.location.hash === '#/home') return;
     if(isSmall()){
         showDayPage(focusedDateKey || formatDateKey(new Date()));
         return;
@@ -3881,6 +3993,7 @@ function setAuthedUI(authed){
         userBadge.classList.add('hidden');
     }
     } else {
+    clearTaskSelection();
     hideAppForAuth(true);
     showAuthModal();
     burgerBtn?.classList.add('hidden');
