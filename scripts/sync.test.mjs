@@ -38,13 +38,15 @@ test('subtasks group with their parent and survive backup and replay', () => {
     assert.equal(concurrent.tasks.find(task => task.id === 'child').parentId, undefined);
 });
 
-test('task input recognizes plain tasks, blank spacers and dash-prefixed titles', () => {
-    const entries = parseTaskLines('Première tâche\r\n\r\n -  Travail\r\nEnvoyer le dossier\r\n');
+test('task input recognizes titles, groups consecutive subtasks and resets at spacers', () => {
+    const entries = parseTaskLines(' . Travail\r\nEnvoyer le dossier\r\n-Préparer les pièces\r\n-Relire\r\n\r\n-Sans parent\r\n');
     assert.deepEqual(entries, [
-        { kind:'task',name:'Première tâche' }, { kind:'separator',name:'' },
-        { kind:'separator',name:'Travail' }, { kind:'task',name:'Envoyer le dossier' }
+        { kind:'separator',name:'Travail' }, { kind:'task',name:'Envoyer le dossier' },
+        { kind:'task',name:'Préparer les pièces',parentIndex:1 }, { kind:'task',name:'Relire',parentIndex:1 },
+        { kind:'separator',name:'' }, { kind:'task',name:'Sans parent',parentIndex:null }
     ]);
-    const source = normalize({ ...base(), tasks:entries.map((entry,i) => task(String(i),entry)) });
+    const source = normalize({ ...base(), tasks:entries.slice(0,-1).map(({parentIndex,...entry},i) =>
+        task(String(i), { ...entry, ...(parentIndex === undefined ? {} : { parentId:String(parentIndex) }) })) });
     const backup = clone(appModel.exportableData(source));
     assert.ok(appModel.validateBackupData(backup));
     assert.deepEqual(normalize(backup).tasks, source.tasks);

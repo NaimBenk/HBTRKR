@@ -1284,9 +1284,10 @@ function makeTaskId(){
     return `task-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function findTaskNameConflict(name, dateKey, excludedTask = null){
+function findTaskNameConflict(name, dateKey, parentId, excludedTask = null){
     const normalized = normalizeHabitName(name);
-    return data.tasks.find(task => task.kind !== 'separator' && task !== excludedTask && task.date === dateKey && normalizeHabitName(task.name) === normalized) || null;
+    return data.tasks.find(task => task.kind !== 'separator' && task !== excludedTask && task.date === dateKey
+        && task.parentId === parentId && normalizeHabitName(task.name) === normalized) || null;
 }
 
 async function renameTask(task){
@@ -1294,7 +1295,7 @@ async function renameTask(task){
     const isTitle = task.kind === 'separator';
     const proposed = await requestTextInput({
         title:isTitle ? 'Renommer le titre' : 'Renommer la tâche',
-        description:isTitle ? '' : 'Le nom doit rester unique pour cette journée.',
+        description:isTitle ? '' : 'Le nom doit rester unique dans cette liste.',
         value:task.name,
         placeholder:isTitle ? 'Titre' : 'Nom de la tâche',
         confirmLabel:'Enregistrer'
@@ -1304,8 +1305,8 @@ async function renameTask(task){
     if(!task){ showToast('Cette tâche a été supprimée sur un autre appareil.', 'error'); return false; }
     const nextName = proposed.trim().replace(/\s+/g, ' ');
     if(!nextName || nextName === task.name) return false;
-    if(!isTitle && findTaskNameConflict(nextName, task.date, task)){
-        showToast('Cette tâche existe déjà pour cette journée.', 'error');
+    if(!isTitle && findTaskNameConflict(nextName, task.date, task.parentId, task)){
+        showToast('Cette tâche existe déjà dans cette liste.', 'error');
         return false;
     }
     task.name = nextName;
@@ -1893,34 +1894,49 @@ async function addCompactTask(dateKey){
     const dateLabel = parseDateKey(dateKey).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
     const rawTasks = await requestTextInput({
         title: 'Ajouter des tâches',
-        description: `${dateLabel} · une tâche par ligne. Ligne vide pour une séparation, « - » en début de ligne pour un titre.`,
-        placeholder: '- Courses\nAcheter du pain\n\n- Travail\nPréparer la réunion',
+        description: `${dateLabel} · « . » pour un titre, « - » sous une tâche pour une sous-tâche et une ligne vide pour une séparation.`,
+        placeholder: '.Courses\nAcheter le déjeuner\n-Prendre du pain\n\n.Travail\nPréparer la réunion',
         confirmLabel: 'Ajouter la liste',
         multiline: true
     });
     if(rawTasks === null) return;
-    const added = { task:0, title:0, separator:0 };
+    const added = { task:0, child:0, title:0, separator:0 };
+    const parentIds = new Map();
     let skippedDuplicates = 0;
-    for(const { kind, name } of parseTaskLines(rawTasks)){
-        if(kind === 'task' && findTaskNameConflict(name, dateKey)){
+    let skippedChildren = 0;
+    for(const [index, { kind, name, parentIndex }] of parseTaskLines(rawTasks).entries()){
+        const isChild = parentIndex !== undefined;
+        const parentId = parentIds.get(parentIndex);
+        if(isChild && (!parentId || !name)){
+            skippedChildren++;
+            continue;
+        }
+        const existing = kind === 'task' && findTaskNameConflict(name, dateKey, parentId);
+        if(existing){
+            if(!isChild) parentIds.set(index, existing.id);
             skippedDuplicates++;
             continue;
         }
-        data.tasks.push({ id: makeTaskId(), name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false, rolloverFromId: null, rolloverRootId: null });
-        added[kind === 'separator' && name ? 'title' : kind]++;
+        const id = makeTaskId();
+        data.tasks.push({ id, name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false,
+            rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) });
+        if(!isChild && kind === 'task') parentIds.set(index, id);
+        added[isChild ? 'child' : kind === 'separator' && name ? 'title' : kind]++;
     }
-    if(!added.task && !added.title && !added.separator){
-        showToast('Toutes ces tâches existent déjà pour cette journée.', 'error');
+    const childNotice = skippedChildren ? ' Les sous-tâches ignorées doivent avoir un nom et suivre une tâche principale.' : '';
+    if(!Object.values(added).some(Boolean)){
+        showToast(skippedDuplicates ? `Toutes les tâches valides existent déjà.${childNotice}` : childNotice.trim(), 'error');
         return;
     }
     rerenderTaskViews(dateKey);
     persistDebounced();
     const summary = [
         added.task ? `${added.task} tâche${added.task > 1 ? 's' : ''}` : '',
+        added.child ? `${added.child} sous-tâche${added.child > 1 ? 's' : ''}` : '',
         added.title ? `${added.title} titre${added.title > 1 ? 's' : ''}` : '',
         added.separator ? `${added.separator} séparation${added.separator > 1 ? 's' : ''}` : ''
     ].filter(Boolean).join(' et ');
-    showToast(`Ajout : ${summary}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}`);
+    showToast(`Ajout : ${summary}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}${childNotice}`);
 }
 
 function rerenderTaskViews(dateKey){

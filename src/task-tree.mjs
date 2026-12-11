@@ -39,10 +39,19 @@ export function duplicateTaskGroup(tasks, ids, date, makeId){
 export function parseTaskLines(text){
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     if(lines.length > 1 && lines.at(-1) === '') lines.pop();
-    return lines.map(line => {
+    let parentIndex = null;
+    return lines.map((line, index) => {
         const name = line.trim().replace(/[ \t]+/g, ' ');
-        if(name.startsWith('-')) return { kind:'separator', name:name.slice(1).trim() };
-        return { kind:name ? 'task' : 'separator', name };
+        if(!name || name.startsWith('.')){
+            parentIndex = null;
+            return { kind:'separator', name:name.slice(1).trim() };
+        }
+        if(name.startsWith('-')){
+            const childName = name.slice(1).trim();
+            return { kind:'task', name:childName, parentIndex };
+        }
+        parentIndex = index;
+        return { kind:'task', name };
     });
 }
 
