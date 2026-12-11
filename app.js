@@ -1,7 +1,7 @@
 import { SyncClient } from './src/sync-client.mjs?v=20260909-2';
 import { SYNC_DOCUMENT, SYNC_VERSION, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
-import { groupTaskRows, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 
 let initializeApp;
 let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction;
@@ -37,10 +37,9 @@ const HABIT_STATUS = Object.freeze({
 const TASK_STATUS = Object.freeze({
     PENDING: 'pending',
     DONE: 'done',
-    LATER: 'later',
     SKIPPED: 'skipped'
 });
-const TASK_STATUS_CYCLE = [TASK_STATUS.DONE, TASK_STATUS.LATER, TASK_STATUS.SKIPPED, TASK_STATUS.PENDING];
+const TASK_STATUS_CYCLE = [TASK_STATUS.DONE, TASK_STATUS.SKIPPED, TASK_STATUS.PENDING];
 const DAY_COLOR_CYCLE = ['default', 'green', 'blue', 'purple', 'orange', 'red', 'gray'];
 const DAY_COLOR_LABELS = Object.freeze({
     default: 'Gris de base',
@@ -70,7 +69,6 @@ function isStrictDateKey(value){
 
 function normalizeTaskStatus(status){
     if(status === true || status === TASK_STATUS.DONE) return TASK_STATUS.DONE;
-    if(status === TASK_STATUS.LATER) return TASK_STATUS.LATER;
     if(status === TASK_STATUS.SKIPPED) return TASK_STATUS.SKIPPED;
     return TASK_STATUS.PENDING;
 }
@@ -216,50 +214,37 @@ function normalizeData(raw){
     });
 
     const taskStatusPriority = {
-        [TASK_STATUS.LATER]: 0,
         [TASK_STATUS.PENDING]: 1,
         [TASK_STATUS.SKIPPED]: 2,
         [TASK_STATUS.DONE]: 3
     };
     const uniqueTasks = [];
-    const taskByDateAndName = new Map();
+    const taskByRolloverKey = new Map();
+    const mergedTaskIds = new Map();
     tasks.forEach(task => {
         if(task.kind === 'separator'){
             uniqueTasks.push(task);
             return;
         }
-        const duplicateKey = task.rolloverFromId ? `${task.date}|${taskRolloverRootId(task)}` : task.id;
-        const existing = taskByDateAndName.get(duplicateKey);
+        const duplicateKey = task.rolloverFromId ? JSON.stringify([task.date, taskRolloverRootId(task)]) : null;
+        const existing = taskByRolloverKey.get(duplicateKey);
         if(!existing){
-            taskByDateAndName.set(duplicateKey, task);
+            if(duplicateKey) taskByRolloverKey.set(duplicateKey, task);
             uniqueTasks.push(task);
             return;
         }
+        mergedTaskIds.set(task.id, existing.id);
+        if(!existing.parentId && task.parentId) existing.parentId = task.parentId;
         existing.important ||= task.important;
         if(existing.rolloverFromId && taskStatusPriority[task.status] > taskStatusPriority[existing.status]) existing.status = task.status;
         if(!existing.rolloverRootId && task.rolloverRootId) existing.rolloverRootId = task.rolloverRootId;
     });
 
+    for(const task of uniqueTasks){
+        if(mergedTaskIds.has(task.parentId)) task.parentId = mergedTaskIds.get(task.parentId);
+    }
     repairTaskParents(uniqueTasks);
     const taskRolloverSkips = normalizeTaskRolloverSkips(safe.taskRolloverSkips);
-    const datesByRolloverRoot = new Map();
-    uniqueTasks.filter(task => task.kind !== 'separator').forEach(task => {
-        const rootId = taskRolloverRootId(task);
-        if(!datesByRolloverRoot.has(rootId)) datesByRolloverRoot.set(rootId, new Set());
-        datesByRolloverRoot.get(rootId).add(task.date);
-    });
-    datesByRolloverRoot.forEach((dateKeys, rootId) => {
-        if(dateKeys.size < 2) return;
-        const orderedDates = [...dateKeys].sort();
-        let cursor = orderedDates[0];
-        const lastDate = orderedDates.at(-1);
-        while(cursor < lastDate){
-            cursor = nextDateKey(cursor);
-            if(dateKeys.has(cursor)) continue;
-            taskRolloverSkips[cursor] ||= [];
-            if(!taskRolloverSkips[cursor].includes(rootId)) taskRolloverSkips[cursor].push(rootId);
-        }
-    });
     const tasksWithSeparators = [];
     uniqueTasks.forEach(task => {
         if(task.kind !== 'separator' && task.groupBreakBefore){
@@ -351,7 +336,7 @@ function validateBackupData(payload){
         ? Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate)
         : Boolean(normalizeHabitRecord(habit)));
     if(!habitsValid) return false;
-    const validTaskStatuses = new Set([undefined, false, true, TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.LATER, TASK_STATUS.SKIPPED]);
+    const validTaskStatuses = new Set([undefined, false, true, TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.SKIPPED, 'later']);
     const tasksValid = (payload.tasks || []).every(task => task && typeof task === 'object'
         && isStrictDateKey(task.date || task.dateKey || task.startDate)
         && (task.kind === 'separator' || Boolean(String(task.name || '').trim()))
@@ -359,7 +344,7 @@ function validateBackupData(payload){
     if(!tasksValid) return false;
     const completionsValid = Object.entries(payload.completions).every(([dateKey, values]) => isStrictDateKey(dateKey)
         && values && typeof values === 'object' && !Array.isArray(values)
-        && Object.values(values).every(status => [false, true, TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.LATER, TASK_STATUS.SKIPPED].includes(status)));
+        && Object.values(values).every(status => [false, true, TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.SKIPPED, 'later'].includes(status)));
     if(!completionsValid) return false;
     const skipsValid = Object.entries(payload.taskRolloverSkips || {}).every(([dateKey, ids]) => isStrictDateKey(dateKey) && Array.isArray(ids) && ids.every(id => typeof id === 'string' || typeof id === 'number'));
     if(!skipsValid) return false;
@@ -528,7 +513,6 @@ fileInput.addEventListener('change', async (e) => {
     normalized._rev = previousRevision;
     delete normalized._lastWriteId;
     data = normalized;
-    rollForwardLaterTasks();
     clearAllCaches();
     closeDayColorPicker();
     renderVisibleDataAfterFullChange();
@@ -1112,73 +1096,6 @@ function nextDateKey(dateKey){
     return formatDateKey(next);
 }
 
-function isTaskRolloverSkipped(rootId, dateKey){
-    return Array.isArray(data.taskRolloverSkips?.[dateKey]) && data.taskRolloverSkips[dateKey].includes(rootId);
-}
-
-function rememberTaskRolloverSkip(task){
-    if(!task?.rolloverFromId) return;
-    const rootId = taskRolloverRootId(task);
-    if(!rootId) return;
-    data.taskRolloverSkips ||= {};
-    data.taskRolloverSkips[task.date] ||= [];
-    if(!data.taskRolloverSkips[task.date].includes(rootId)) data.taskRolloverSkips[task.date].push(rootId);
-}
-
-function rollForwardLaterTasks(changedDates = null){
-    const todayKey = formatDateKey(new Date());
-    const occupiedTargets = new Set(data.tasks
-        .filter(task => task.kind !== 'separator')
-        .flatMap(task => [
-            `${taskRolloverRootId(task)}|${task.date}`,
-            `name:${normalizedTaskName(task.name)}|${task.date}`
-        ]));
-    const createdCopies = [];
-    const tasksById = new Map(data.tasks.map(task => [task.id, task]));
-    let created = 0;
-    for(let index = 0; index < data.tasks.length; index++){
-        const task = data.tasks[index];
-        if(task.kind === 'separator' || task.status !== TASK_STATUS.LATER || task.date >= todayKey) continue;
-        const targetDate = nextDateKey(task.date);
-        const rootId = taskRolloverRootId(task);
-        const targetKey = `${rootId}|${targetDate}`;
-        const targetNameKey = `name:${normalizedTaskName(task.name)}|${targetDate}`;
-        if(isTaskRolloverSkipped(rootId, targetDate) || occupiedTargets.has(targetKey) || occupiedTargets.has(targetNameKey)) continue;
-        const copy = {
-            id: `rollover:${rootId}:${targetDate}`,
-            name: task.name,
-            date: targetDate,
-            kind: 'task',
-            status: TASK_STATUS.LATER,
-            important: task.important,
-            groupBreakBefore: task.groupBreakBefore,
-            rolloverFromId: task.id,
-            rolloverRootId: rootId,
-            ...(task.parentId ? { parentId:task.parentId } : {})
-        };
-        data.tasks.push(copy);
-        tasksById.set(copy.id, copy);
-        createdCopies.push(copy);
-        changedDates?.add(targetDate);
-        occupiedTargets.add(targetKey);
-        occupiedTargets.add(targetNameKey);
-        created++;
-    }
-    if(!created) return 0;
-    const tasksByRootAndDate = new Map(data.tasks.filter(task => task.kind === 'task')
-        .map(task => [`${taskRolloverRootId(task)}|${task.date}`, task]));
-    for(const copy of createdCopies){
-        if(!copy.parentId) continue;
-        const parent = tasksById.get(copy.parentId);
-        const target = parent && tasksByRootAndDate.get(`${taskRolloverRootId(parent)}|${copy.date}`);
-        if(target) copy.parentId = target.id;
-        else delete copy.parentId;
-    }
-    repairTaskParents(data.tasks);
-    createdCopies.filter(task => task.important).forEach(task => moveTaskToDayIndex(task, 0));
-    return created;
-}
-
 function dayColorFor(dateKey){
     return data.dayColors?.[dateKey] || 'default';
 }
@@ -1371,7 +1288,6 @@ function expandedMonthMeta(year, month, mode){
 const taskStatusLabel = {
     [TASK_STATUS.PENDING]: 'À faire',
     [TASK_STATUS.DONE]: 'Fait',
-    [TASK_STATUS.LATER]: 'À plus tard',
     [TASK_STATUS.SKIPPED]: 'Non fait'
 };
 
@@ -1589,39 +1505,22 @@ function commitTaskDrop(dateKey, plan){
     persistDebounced(0);
 }
 
-async function moveSelectedTasksToTomorrow(){
+async function duplicateSelectedTasksTomorrow(){
     if(!taskSelection) return;
     const { date, ids } = taskSelection;
     const tomorrow = nextDateKey(date);
-    const group = selectedTaskGroup(tasksForDate(date), ids);
-    if(!group.length) return;
-    const movingIds = new Set(group.map(task => task.id));
-    const tomorrowTasks = tasksForDate(tomorrow).filter(task => task.kind === 'task');
-    const names = new Set(tomorrowTasks.map(task => normalizedTaskName(task.name)));
-    const roots = new Set(tomorrowTasks.map(taskRolloverRootId));
-    if(group.some(task => task.kind === 'task' && (names.has(normalizedTaskName(task.name)) || roots.has(taskRolloverRootId(task))))){
-        showToast('Une tâche de la sélection existe déjà le lendemain.', 'error');
-        return;
-    }
-    // Keep references and relative order, including descendants of a selected parent.
-    data.tasks = data.tasks.filter(task => !movingIds.has(task.id));
-    for(const task of group){
-        const previousParent = task.parentId;
-        rememberTaskRolloverSkip(task);
-        task.date = tomorrow;
-        if(!movingIds.has(previousParent)) setTaskParent(task, undefined);
-        data.tasks.push(task);
-    }
+    const copies = duplicateTaskGroup(tasksForDate(date), ids, tomorrow, makeTaskId);
+    if(!copies.length) return;
+    data.tasks.push(...copies);
     clearTaskSelection();
-    rerenderTaskViews(date);
     rerenderTaskViews(tomorrow);
     if(!await persistDebounced(0)) return;
     const label = parseDateKey(tomorrow).toLocaleDateString('fr-FR', { day:'numeric', month:'long' });
-    showToast(`Sélection déplacée au ${label}.`);
+    showToast(`Sélection dupliquée au ${label}.`);
 }
 
 taskSelectionBar.querySelector('[data-selection-close]').onclick = clearTaskSelection;
-taskSelectionBar.querySelector('[data-selection-tomorrow]').onclick = moveSelectedTasksToTomorrow;
+taskSelectionBar.querySelector('[data-selection-tomorrow]').onclick = duplicateSelectedTasksTomorrow;
 taskSelectionBar.querySelector('[data-selection-rename]').onclick = () => {
     if(taskSelection?.ids.size === 1) renameTask(data.tasks.find(task => isTaskInSelection(task)));
 };
@@ -1679,7 +1578,6 @@ function releaseTaskClickSuppression(row){
 
 async function deleteTaskDirect(task){
     const taskDate = task.date;
-    rememberTaskRolloverSkip(task);
     data.tasks = data.tasks.filter(candidate => candidate.id !== task.id);
     for(const child of data.tasks){
         if(child.parentId !== task.id) continue;
@@ -1925,9 +1823,6 @@ function bindTaskRow(row, task, shell, button){
         task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
         syncRenderedTaskState(task);
         refreshCompactProgress(task.date);
-        const changedDates = new Set();
-        rollForwardLaterTasks(changedDates);
-        changedDates.forEach(dateKey => rerenderTaskViews(dateKey));
         persistDebounced();
     };
     bindTaskKeyboardShortcuts(button, task);
@@ -2452,7 +2347,7 @@ document.addEventListener('keydown', event => {
     undoButton.click();
 });
 syncStatus.addEventListener('click', () => {
-    const conflicts = syncClient?.read('conflicts');
+    const conflicts = syncClient?.savedConflicts();
     if(!conflicts?.length){ retrySynchronization(); return; }
     const blob = new Blob([JSON.stringify({ format:'HBTRK_SYNC_RECOVERY', conflicts }, null, 2)], { type:'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2470,19 +2365,7 @@ function retrySynchronization(){
 }
 syncRetry.addEventListener('click', retrySynchronization);
 
-let taskRolloverTimer = null;
-
-async function processTaskRollovers(){
-    if(!syncClient?.view) return 0;
-    const changedDates = new Set();
-    const created = rollForwardLaterTasks(changedDates);
-    if(!created) return 0;
-    // Only the receiving days gain content; preserve the other DOM nodes,
-    // horizontal scroll position and any task currently being edited.
-    changedDates.forEach(dateKey => rerenderTaskViews(dateKey));
-    persistDebounced(0, { undoable:false });
-    return created;
-}
+let calendarDateTimer = null;
 
 function syncCurrentDayMarker(element, dateKey, todayKey = formatDateKey(new Date())){
     const current = dateKey === todayKey;
@@ -2529,17 +2412,16 @@ function refreshCalendarDate(){
     });
     // Keep the user's chosen date and scroll position; only "today" moves.
     if(focusedDateKey){ applyMobileDayAppearance(focusedDateKey); syncDayNavigationState(); }
-    processTaskRollovers();
     return true;
 }
 
-function scheduleTaskRollover(){
-    clearTimeout(taskRolloverTimer);
+function scheduleCalendarDateRefresh(){
+    clearTimeout(calendarDateTimer);
     const nowDate = new Date();
     const nextMidnight = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + 1);
-    taskRolloverTimer = window.setTimeout(() => {
+    calendarDateTimer = window.setTimeout(() => {
         refreshCalendarDate();
-        scheduleTaskRollover();
+        scheduleCalendarDateRefresh();
     }, Math.max(50, Math.min(60000, nextMidnight.getTime() - nowDate.getTime() + 50)));
 }
 
@@ -2548,21 +2430,21 @@ document.addEventListener('visibilitychange', () => {
         flushPersistence();
         return;
     }
-    if(!refreshCalendarDate()) processTaskRollovers();
-    scheduleTaskRollover();
+    refreshCalendarDate();
+    scheduleCalendarDateRefresh();
     ensureRealtimeSubscription();
     flushPersistence();
 });
 window.addEventListener('pagehide', () => { flushPersistence(); });
 window.addEventListener('pageshow', () => {
     refreshCalendarDate();
-    scheduleTaskRollover();
+    scheduleCalendarDateRefresh();
     ensureRealtimeSubscription();
     flushPersistence();
 });
 window.addEventListener('focus', () => {
     refreshCalendarDate();
-    scheduleTaskRollover();
+    scheduleCalendarDateRefresh();
 });
 window.addEventListener('online', () => {
     setSyncStatus('loading', 'Connexion retrouvée. Vérification du serveur…');
@@ -4050,9 +3932,17 @@ function createSyncClient(uid, send, storage = window.localStorage){
             if(error instanceof Error) console.error('sync error', error);
             setSyncStatus(state, error ? syncErrorMessage(error, firebaseConfig.projectId) : '');
         },
-        onConflict:() => {
+        onConflict:conflicts => {
             setSyncStatus('conflict');
-            showToast('Modification concurrente détectée : la version serveur est conservée. Clique sur « À vérifier » pour récupérer la modification locale.', 'error');
+            const placement = conflicts.find(change => change.table === 'tasks' && change.field === 'parentId');
+            const reasons = {
+                'task-missing':'Une tâche sélectionnée a été supprimée sur un autre appareil.',
+                'task-parent-changed':'Une tâche sélectionnée a déjà été déplacée sous une autre tâche.',
+                'task-parent-missing':'La tâche parente a été supprimée sur un autre appareil.',
+                'task-parent-invalid':'La tâche parente a changé de jour ou est devenue une sous-tâche.'
+            };
+            const detail = reasons[placement?.reason] || 'Une modification concurrente a été détectée.';
+            showToast(`${detail} Clique sur « À vérifier » pour exporter le conflit.`, 'error');
         }
     });
 }
@@ -4082,7 +3972,6 @@ function applyRealtimeSnapshot(snap){
     }
     syncClient.receive(snap.data(), true);
     schedulePersistenceFlush(0);
-    processTaskRollovers();
 }
 
 function ensureRealtimeSubscription(){
@@ -4092,7 +3981,6 @@ function ensureRealtimeSubscription(){
     initializeSyncDocument(subscribedRef, legacy).then(value => {
         if(docRef !== subscribedRef || generation !== snapshotGeneration || !syncClient) return;
         syncClient.receive(value, true);
-        processTaskRollovers();
         flushPersistence();
     }).catch(error => {
         if(docRef !== subscribedRef || generation !== snapshotGeneration) return;
@@ -4178,12 +4066,12 @@ function buildLocalPreviewData(){
     ];
     const preview = { habits, tasks:[], taskRolloverSkips:{}, dayColors:{}, completions:{}, _rev:0 };
     const taskNames = ['Envoyer le dossier', 'Appeler le garage', 'Réserver le train', 'Acheter les courses'];
-    const taskStates = [TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.LATER, TASK_STATUS.SKIPPED];
+    const taskStates = [TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.SKIPPED];
     preview.tasks.push({
         id: 'preview-rollover-long-task',
         name: 'Préparer la présentation complète pour la réunion de lancement avec toute l’équipe',
         date: formatDateKey(new Date(year, month, 1)),
-        status: TASK_STATUS.LATER,
+        status: TASK_STATUS.PENDING,
         important: true,
         groupBreakBefore: false,
         rolloverFromId: null,
@@ -4230,7 +4118,6 @@ function buildLocalPreviewData(){
 function initLocalPreview(){
     localPreviewMode = true;
     data = normalizeData(buildLocalPreviewData());
-    rollForwardLaterTasks();
     clearAllCaches();
     setAuthedUI(true);
     userBadge.classList.add('hidden');
@@ -4257,7 +4144,7 @@ function initLocalPreview(){
 }
 
 (async function initApp(){
-    scheduleTaskRollover();
+    scheduleCalendarDateRefresh();
     const localPreview = ['127.0.0.1', 'localhost'].includes(window.location.hostname) && new URLSearchParams(window.location.search).has('preview');
     if(localPreview){
         initLocalPreview();

@@ -27,7 +27,7 @@ npm run check
 
 Cette commande valide le JavaScript, exécute les tests de synchronisation et recompile le CSS Tailwind minifié.
 
-Elle teste aussi les rafraîchissements de l'interface : passage à minuit sans report de tâche, reprise d'un onglet suspendu, changement d'année, bouton Aujourd'hui, propagation des séries et records aux autres dates, et regroupement des mises à jour après plusieurs coches. Ces scénarios utilisent une horloge contrôlée, sans modifier l'heure du PC ni les données Firebase.
+Elle teste aussi les rafraîchissements de l'interface : passage à minuit, reprise d'un onglet suspendu, changement d'année, bouton Aujourd'hui, propagation des séries et records aux autres dates, et regroupement des mises à jour après plusieurs coches. Ces scénarios utilisent une horloge contrôlée, sans modifier l'heure du PC ni les données Firebase.
 
 ## Données
 
@@ -43,7 +43,7 @@ Le nouveau système enregistre immédiatement chaque modification dans un journa
 - Un accusé de réception par flux empêche de rejouer deux fois une opération après une coupure. Les reçus ne doivent pas être supprimés arbitrairement : un appareil peut revenir après une longue période hors ligne.
 - Les changements distants sont reçus en temps réel et les opérations locales encore en attente sont réappliquées par-dessus.
 - Les habitudes ont désormais un identifiant stable : leur renommage n'efface pas des validations réalisées ailleurs.
-- Les reports automatiques ont des identifiants déterministes et respectent les marqueurs de suppression.
+- Le menu de sélection peut dupliquer les tâches au lendemain. Les copies commencent au statut « À faire » et les sous-tâches suivent leur tâche parente lorsque celle-ci est sélectionnée.
 - Les simples confirmations de sauvegarde ne reconstruisent pas toute la vue.
 
 ### Emplacements Firestore et droits d'accès

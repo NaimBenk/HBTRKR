@@ -26,6 +26,16 @@ export function selectedTaskGroup(tasks, ids){
     return tasks.filter(task => ids.has(task.id) || ids.has(task.parentId));
 }
 
+export function duplicateTaskGroup(tasks, ids, date, makeId){
+    const group = selectedTaskGroup(tasks, ids);
+    const newIds = new Map(group.map(task => [task.id, makeId()]));
+    return group.map(({ parentId, ...task }) => ({
+        ...task, id:newIds.get(task.id), date, status:'pending',
+        rolloverFromId:null, rolloverRootId:null,
+        ...(newIds.has(parentId) ? { parentId:newIds.get(parentId) } : {})
+    }));
+}
+
 export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = false } = {}){
     const moving = selectedTaskGroup(tasks, ids);
     const movingIds = new Set(moving.map(task => task.id));

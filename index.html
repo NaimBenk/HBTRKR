@@ -35,10 +35,6 @@
       --orange:#e57f3a;
       --orange-deep:#b9532c;
       --orange-soft:#f0a261;
-      --task-later:var(--orange);
-      --task-later-deep:var(--orange-deep);
-      --task-later-border:var(--orange-soft);
-      --task-later-ink:#fff;
       --bg:#0b0c10;
       --panel:#111318;
       --panel-soft:rgba(255,255,255,.055);
@@ -469,7 +465,6 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 }
 .compact-task:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); }
 .compact-task[data-status="done"] { background:linear-gradient(145deg,rgba(49,216,116,.9),rgba(28,171,88,.86)); border-color:var(--green-soft); color:#fff; }
-.compact-task[data-status="later"] { background:linear-gradient(135deg,var(--task-later),var(--task-later-deep)); border-color:var(--task-later-border); color:var(--task-later-ink); }
 .compact-task[data-status="skipped"] { background: rgba(240,82,82,.9); border-color: #ff8d8d; color: #fff; }
 .compact-add-task { width: 100%; margin-top: .32rem; padding: .28rem .4rem; border-radius: .45rem; color: rgba(255,255,255,.5); font-size: .6rem; text-align: left; }
 .compact-habit-list { display:grid; gap:.28rem; }
@@ -580,7 +575,6 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 .mobile-mode-option[aria-pressed="true"] { color:#edfff4; text-shadow:0 1px 8px rgba(5,40,20,.35); }
 .mobile-mode-option[aria-pressed="true"]:hover { color:#fff; }
 .mobile-task-button[data-status="done"] { color:#fff; background:linear-gradient(145deg,rgba(49,216,116,.9),rgba(28,171,88,.86)); border-color:var(--green-soft); }
-.mobile-task-button[data-status="later"] { color:var(--task-later-ink); background:linear-gradient(135deg,var(--task-later),var(--task-later-deep)); border-color:var(--task-later-border); }
 .mobile-task-button[data-status="skipped"] { color: #fff; background: rgba(240,82,82,.9); border-color: #ff8d8d; }
 .mobile-landscape-lock #appTitle { color:#fff; text-shadow:none; }
 
@@ -810,9 +804,16 @@ button:active:not(:disabled) { transform: scale(.97); }
 .compact-day.is-focused-day { border-color:rgba(147,197,253,.78); box-shadow:0 0 0 2px rgba(96,165,250,.22), inset 0 0 22px rgba(59,130,246,.08); }
 
 .compact-task { min-height: 2rem; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
-.compact-task-row { position: relative; }
-.compact-task-row.is-subtask { margin-left: .85rem; }
-.mobile-task-row.is-subtask .mobile-task-main { width: calc(80% - 1.4rem); margin-left: 1.4rem; }
+.compact-task-row { position: relative; --subtask-indent:1.2rem; }
+.mobile-task-row { --subtask-indent:2.4rem; }
+.compact-task-row.is-subtask { margin-inline-start:var(--subtask-indent); }
+.mobile-task-row.is-subtask .mobile-task-main { width:calc(80% - var(--subtask-indent)); margin-inline-start:var(--subtask-indent); }
+.is-subtask::before {
+  content:""; position:absolute; pointer-events:none; width:.6rem; height:.52rem; top:calc(50% - .52rem);
+  border-inline-start:1px solid #93c5fd80; border-bottom:1px solid #93c5fd80; border-end-start-radius:.2rem;
+}
+.compact-task-row.is-subtask::before { inset-inline-start:-.85rem; }
+.mobile-task-row.is-subtask::before { inset-inline-start:calc(10% + var(--subtask-indent) - .85rem); }
 .mobile-task-main { position: relative; display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: .3rem; width: 80%; min-width: 0; }
 .mobile-task-main .mobile-task-button { width: 100%; }
 .mobile-task-button,
@@ -961,10 +962,10 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-drop-before::after { top:0; }
 .task-drop-after::after { bottom:0; }
 .task-drop-indent::after { background:#6ee7a0; }
-.compact-task-row.task-drop-indent:not(.is-subtask)::after { inset-inline-start:.85rem; }
+.compact-task-row.task-drop-indent:not(.is-subtask)::after { inset-inline-start:var(--subtask-indent); }
 .mobile-task-row.task-drop-before::after,
 .mobile-task-row.task-drop-after::after { inset-inline:10%; }
-.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + 1.4rem); }
+.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + var(--subtask-indent)); }
 .task-drag-badge {
   position:fixed; z-index:80; top:0; left:0; pointer-events:none; max-width:min(70vw,18rem);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.45rem .7rem;
@@ -974,7 +975,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-selection-bar {
   position:fixed; z-index:48; left:50%; bottom:calc(1.1rem + env(safe-area-inset-bottom)); transform:translateX(-50%);
   display:flex; align-items:center; gap:.3rem; padding:.35rem; max-width:calc(100vw - 1.5rem);
-  border:1px solid #435b77; border-radius:1rem; background:#141e2d; color:#edf5ff; box-shadow:0 8px 26px #0008;
+  border-radius:1rem; color:#edf5ff; box-shadow:0 8px 26px #0008;
 }
 .task-selection-bar[hidden] { display:none; }
 #dayPage:not(.hidden) ~ .task-selection-bar { bottom:calc(7.5rem + env(safe-area-inset-bottom)); }
@@ -984,7 +985,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-selection-hint { color:#b9c9dd; font-size:.64rem; }
 .task-selection-bar button { display:grid; place-items:center; width:2.75rem; height:2.75rem; border-radius:.65rem; }
 .task-selection-bar button:not(:disabled):hover,
-.task-selection-bar button:focus-visible { background:#273a54; }
+.task-selection-bar button:focus-visible { background:rgba(255,255,255,.12); }
 .task-selection-bar button:disabled { opacity:.32; cursor:default; }
 .task-selection-bar svg { width:1.15rem; height:1.15rem; }
 body:has(.task-selection-bar:not([hidden])) #dayPage.is-past-day[data-content-mode="tasks"] #dayHabitsList,
@@ -1186,7 +1187,7 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
     </div>
   </section>
 
-  <div id="taskSelectionBar" class="task-selection-bar" role="group" aria-label="Actions sur la sélection" hidden>
+  <div id="taskSelectionBar" class="glass task-selection-bar" role="group" aria-label="Actions sur la sélection" hidden>
     <div class="task-selection-summary">
       <span data-selection-count aria-live="polite"></span>
       <span class="task-selection-hint">Glisser pour déplacer</span>
@@ -1194,8 +1195,8 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
     <button type="button" data-selection-rename title="Renommer" aria-label="Renommer" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4.6-.9L20 7.7a2.8 2.8 0 0 0-4-4L4.6 15.1 4 20Z"/></svg>
     </button>
-    <button type="button" data-selection-tomorrow title="Déplacer au lendemain" aria-label="Déplacer au lendemain">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 6h6m-2.5-2.5L15 16l-2.5 2.5"/></svg>
+    <button type="button" data-selection-tomorrow title="Dupliquer au lendemain" aria-label="Dupliquer au lendemain">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2m3-2h6m-3-3v6"/></svg>
     </button>
     <button type="button" data-selection-close title="Quitter la sélection" aria-label="Quitter la sélection">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -1473,6 +1474,6 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
   <script src="./dist/html2canvas-pro.min.js?v=20260803-1" defer
           onload="document.documentElement.dataset.pngExporter='ready'"
           onerror="document.documentElement.dataset.pngExporter='error'"></script>
-  <script type="module" src="./app.js?v=20261211-2"></script>
+  <script type="module" src="./app.js?v=20261211-3"></script>
 </body>
 </html>

@@ -46,6 +46,13 @@ export class SyncClient {
         return result;
     }
     history(){ return this.read('undo') || []; }
+    savedConflicts(){
+        const entries = this.read('conflicts') || [];
+        const unique = new Map(entries.map(entry => [
+            entry.batch?.id ? 'batch:' + entry.batch.id : 'undo:' + JSON.stringify(entry), entry
+        ]));
+        return [...unique.values()];
+    }
     storeHistory(history){
         history = history.slice(-20);
         while(history.length && JSON.stringify(history).length > 250000) history.shift();
@@ -56,7 +63,7 @@ export class SyncClient {
         if(!this.online()) this.onStatus('offline');
         else if(this.readError || this.writeError) this.onStatus('error', this.readError || this.writeError);
         else if(this.batches().length) this.onStatus('saving');
-        else this.onStatus(this.read('conflicts')?.length ? 'conflict' : this.serverConfirmed ? 'saved' : 'loading');
+        else this.onStatus(this.savedConflicts().length ? 'conflict' : this.serverConfirmed ? 'saved' : 'loading');
     }
     failRead(error){
         if(this.stopped) return;
@@ -113,7 +120,7 @@ export class SyncClient {
         if(!last || !this.view) return false;
         const result = applyChanges(this.view, last.changes);
         if(result.conflicts.length){
-            this.write('conflicts', [...(this.read('conflicts') || []), { undo:last, conflicts:result.conflicts }].slice(-20));
+            this.write('conflicts', [...this.savedConflicts(), { undo:last, conflicts:result.conflicts }].slice(-20));
         }
         if(this.record(result.data, { undoable:false, restoring:true })) this.onView(clone(this.view));
         this.storeHistory(history.slice(0,-1));
@@ -144,8 +151,11 @@ export class SyncClient {
                 this.writeError = null;
                 // Capture competing edits before rebasing the optimistic UI.
                 if(result.conflicts.length){
-                    this.write('conflicts', [...(this.read('conflicts') || []), { batch, conflicts:result.conflicts }].slice(-20));
-                    this.onConflict(result.conflicts);
+                    const saved = this.savedConflicts();
+                    if(!saved.some(entry => entry.batch?.id === batch.id)){
+                        this.write('conflicts', [...saved, { batch, conflicts:result.conflicts }].slice(-20));
+                        this.onConflict(result.conflicts);
+                    }
                 }
                 this.storage.removeItem(this.prefix + 'op:' + batch.id);
                 this.receive(result.data, true);

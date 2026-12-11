@@ -119,21 +119,21 @@ function calendarFixture(){
     for(const day of [old,small]) day.setAttribute('aria-current','date');
     const cards=[node(['is-current-month'],{year:'2026',month:'8'}),node([],{year:'2027',month:'0'})];
     const today=node(['is-selected-day']);today.setAttribute('aria-current','date');
-    let rollovers=0, navigated=null;
-    const f=fixture(['syncCurrentDayMarker','syncDayNavigationState','refreshCalendarDate','scheduleTaskRollover',
+    let navigated=null;
+    const f=fixture(['syncCurrentDayMarker','syncDayNavigationState','refreshCalendarDate','scheduleCalendarDateRefresh',
         'isPastDateKey','applyExpandedDayAppearance','applyMobileDayAppearance'],{
         renderedTodayKey:'2026-09-12',currentYear:2026,currentMonth:8,maxYear:2031,
-        initialSynced:true,localPreviewMode:false,focusedDateKey:'2026-09-12',taskRolloverTimer:null,
+        initialSynced:true,localPreviewMode:false,focusedDateKey:'2026-09-12',calendarDateTimer:null,
         dayPage:node(['is-current-day']),mobileDayColor:node(),yearsContainer:node(),
-        dayColorFor:()=> 'default',processTaskRollovers:()=>{rollovers++;},
+        dayColorFor:()=> 'default',
         showDayPage:date=>{navigated=date;},ensureYearRendered:(year,parent)=>parent.appendChild(year),
         document:{getElementById:()=>today,createDocumentFragment:()=>node(),
             querySelectorAll:selector=>selector === '.month-task-card' ? cards : [old,current,habit,small]}
     });
-    return {...f,old,current,habit,small,cards,today,get rollovers(){return rollovers;},get navigated(){return navigated;}};
+    return {...f,old,current,habit,small,cards,today,get navigated(){return navigated;}};
 }
 
-test('midnight removes yesterday labels even with no tasks to carry, without replacing days or selection',()=>{
+test('midnight removes yesterday labels, without replacing days or selection',()=>{
     const f=calendarFixture();f.advance('2026-09-13T00:00:00.050');
     assert.equal(f.context.refreshCalendarDate(),true);
     for(const old of [f.old,f.small,f.habit]){
@@ -144,14 +144,14 @@ test('midnight removes yesterday labels even with no tasks to carry, without rep
     assert.equal(f.habit.classList.contains('is-past'),false);
     assert.equal(f.today.classList.contains('is-selected-day'),false);
     assert.equal(f.context.focusedDateKey,'2026-09-12');
-    assert.equal(f.context.refreshCalendarDate(),false);assert.equal(f.rollovers,1);
+    assert.equal(f.context.refreshCalendarDate(),false);
     f.advance('2026-09-14T12:00:00');f.today.onclick();
     assert.equal(f.navigated,'2026-09-14'); // No date captured on the 12th.
 });
 
 test('the clock catches midnight, a suspended tab, and year changes without full-page rendering',()=>{
     const f=calendarFixture();
-    f.context.scheduleTaskRollover();assert.equal(f.timers[0].delay,75);
+    f.context.scheduleCalendarDateRefresh();assert.equal(f.timers[0].delay,75);
     f.advance('2026-09-13T00:00:00.050');f.timers[0].callback();
     assert.equal(f.context.renderedTodayKey,'2026-09-13');assert.equal(f.timers[1].delay,60000);
     f.advance('2027-01-01T10:00:00');f.timers[1].callback();
@@ -164,8 +164,7 @@ test('the clock catches midnight, a suspended tab, and year changes without full
 test('visibility, focus, and back-forward restoration all recheck the calendar clock',()=>{
     const listeners=new Map();let refreshes=0;
     const {context:c}=fixture([],{
-        refreshCalendarDate:()=>{refreshes++;return true;},scheduleTaskRollover(){},ensureRealtimeSubscription(){},flushPersistence(){},
-        processTaskRollovers(){throw Error('date refresh already handled rollovers');},
+        refreshCalendarDate:()=>{refreshes++;return true;},scheduleCalendarDateRefresh(){},ensureRealtimeSubscription(){},flushPersistence(){},
         document:{visibilityState:'visible',addEventListener:(type,cb)=>listeners.set(type,cb)},
         window:{addEventListener:(type,cb)=>listeners.set(type,cb)}});
     runInContext(source.slice(source.indexOf("document.addEventListener('visibilitychange'"),source.indexOf("window.addEventListener('online'")),c);
@@ -211,13 +210,4 @@ test('rapid checkboxes coalesce into one frame and invalidate all historic gold 
     assert.equal(f.frames.length,1);f.flushFrames();
     assert.deepEqual(changed,['Lecture','Sport']);assert.deepEqual(dates,['2026-09-02','2026-09-03']);
     assert.equal(cellRefreshes,1);assert.equal(summaries,1);
-});
-
-test('rollover updates only dates that receive copies and persists once',async()=>{
-    const changed=[];let writes=0;
-    const {context:c}=fixture(['processTaskRollovers'],{syncClient:{view:{}},
-        rollForwardLaterTasks:dates=>{dates.add('2026-09-13');dates.add('2026-09-14');return 4;},
-        rerenderTaskViews:date=>changed.push(date),persistDebounced:()=>{writes++;}});
-    assert.equal(await c.processTaskRollovers(),4);
-    assert.deepEqual(changed,['2026-09-13','2026-09-14']);assert.equal(writes,1);
 });

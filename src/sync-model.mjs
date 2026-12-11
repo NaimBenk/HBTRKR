@@ -1,4 +1,4 @@
-import { repairTaskParents } from './task-tree.mjs';
+import { repairTaskParents, taskParent } from './task-tree.mjs';
 
 // Pure, replayable changes. A missing item in a stale device is never a deletion.
 export const SYNC_DOCUMENT = 'fourpill-v3';
@@ -107,7 +107,12 @@ export function inverseChanges(changes){
 export function applyChanges(source, changes, { optimistic = false } = {}){
     const next = model(clone(source)), conflicts = [];
     const accept = (current, change) => optimistic || equal(current, change.before) || equal(current, change.after);
-    const conflict = change => conflicts.push(change);
+    const flagged = new Set();
+    const conflict = (change, reason) => {
+        if(flagged.has(change)) return;
+        flagged.add(change);
+        conflicts.push(reason ? { ...change, reason } : change);
+    };
     const taskMoves = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'date')
         .map(change => [change.id, change]));
     const parentChanges = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'parentId')
@@ -163,8 +168,12 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             if(!optimistic && table === 'habits' && hasUnseenCompletions(id)){ conflict(change); continue; }
             delete next[table][id];
         } else if(kind === 'field'){
-            if(!current){ conflict(change); continue; } // Never resurrect a deleted item.
-            if(!accept(current[change.field], change)){ conflict(change); continue; }
+            const placement = parentChanges.get(id) === change;
+            if(!current){ conflict(change, placement ? 'task-missing' : undefined); continue; }
+            if(!accept(current[change.field], change)){
+                conflict(change, placement ? 'task-parent-changed' : undefined);
+                continue;
+            }
             if(!optimistic && table === 'habits' && change.field === 'deletedAt' && change.after
                 && hasUnseenCompletions(id, change.after)){ conflict(change); continue; }
             if(table === 'habits' && change.field === 'name'
@@ -202,11 +211,10 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         const byId = new Map(tasks.map(task => [task.id, task]));
         for(const child of tasks){
             if(!child.parentId) continue;
-            const parent = byId.get(child.parentId);
-            if(parent && parent.date === child.date && !parent.parentId) continue;
+            if(taskParent(child, byId)) continue;
             const placement = taskMoves.get(child.id) || taskMoves.get(child.parentId)
                 || parentChanges.get(child.id) || parentChanges.get(child.parentId);
-            if(placement) conflict(placement);
+            if(placement) conflict(placement, byId.has(child.parentId) ? 'task-parent-invalid' : 'task-parent-missing');
         }
         if(!optimistic && taskMoves.size){
             const destinations = new Map();
@@ -225,7 +233,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                     || keys?.has(`root:${task.rolloverRootId || task.id}`)) conflict(move);
             }
         }
-        if(conflicts.length) return { data:clone(source), conflicts:[...new Set(conflicts)] };
+        if(conflicts.length) return { data:clone(source), conflicts };
     }
     repairTaskParents(tasks);
     const completions = {}, taskRolloverSkips = {};

@@ -5,7 +5,7 @@ import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { groupTaskRows, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
@@ -53,6 +53,55 @@ test('dropping a selection under another task preserves its order and supports o
     assert.equal(planTaskDrop(state, new Set(['root']), 'tail', { indent:true }), null);
 });
 
+test('the exported two-child grouping shape replays atomically on the latest task state', () => {
+    const previous = normalize({ ...base(), tasks:['target','other','a','b'].map(id => task(id)) });
+    const grouped = edit(previous, state => {
+        for(const child of state.tasks.slice(2)) child.parentId = 'target';
+        state.tasks.push(state.tasks.splice(1,1)[0]);
+    });
+    const changes = changesBetween(previous, grouped);
+    const concurrent = edit(previous, state => { state.tasks[2].status = 'done'; });
+    const result = applyChanges(concurrent, changes);
+    assert.deepEqual(result.conflicts, []);
+    assert.deepEqual(result.data.tasks.map(item => [item.id,item.parentId]), [
+        ['target',undefined],['a','target'],['b','target'],['other',undefined]
+    ]);
+    assert.equal(result.data.tasks[1].status, 'done');
+
+    const missing = edit(previous, state => { state.tasks.shift(); });
+    const rejected = applyChanges(missing, changes);
+    assert.deepEqual(rejected.data, missing);
+    assert.deepEqual(rejected.conflicts.map(change => change.reason), ['task-parent-missing','task-parent-missing']);
+});
+
+test('duplicating a parent creates fresh linked tasks tomorrow and undo only removes the copies', () => {
+    const source = normalize({ ...base(), tasks:[
+        task('root',{status:'done',important:true}),task('child',{parentId:'root',status:'skipped'}),
+        task('existing',{date:'2026-09-08'})
+    ] });
+    let id = 0;
+    const copies = duplicateTaskGroup(source.tasks, new Set(['root']), '2026-09-08', () => `copy-${++id}`);
+    const changes = changesBetween(source, { ...source, tasks:[...source.tasks,...copies] });
+    const result = applyChanges(source, changes);
+    assert.deepEqual(result.conflicts, []);
+    assert.deepEqual(result.data.tasks.slice(0,3), source.tasks);
+    assert.deepEqual(result.data.tasks.slice(3).map(item => [item.id,item.status,item.parentId,item.important]), [
+        ['copy-1','pending',undefined,true],['copy-2','pending','copy-1',false]
+    ]);
+    assert.deepEqual(applyChanges(result.data, inverseChanges(changes)).data, source);
+});
+
+test('merging old duplicate rollovers retains children attached to either recorded parent id', () => {
+    const state = { ...base(), tasks:[
+        task('kept',{rolloverFromId:'origin',rolloverRootId:'origin'}),
+        task('merged',{rolloverFromId:'origin',rolloverRootId:'origin'}),
+        task('child',{parentId:'merged'})
+    ] };
+    assert.deepEqual(normalize(state).tasks.map(item => [item.id,item.parentId]), [
+        ['kept',undefined],['child','kept']
+    ]);
+});
+
 test('moving a group to tomorrow preserves order, concurrent status changes and undo', () => {
     const tomorrow = '2026-09-08';
     const previous = { ...base(), tasks:[task('root'),task('child',{parentId:'root'}),task('other'),task('destination',{date:tomorrow})] };
@@ -89,6 +138,16 @@ class Storage {
     setItem(key,value){if(this.fail) throw new Error('quota'); this.values.set(key,value);}
     removeItem(key){this.values.delete(key);}
 }
+
+test('recovery exports one entry per rejected batch even when several tabs receive its receipt', () => {
+    const storage = new Storage();
+    const sync = new SyncClient({ uid:'test', storage, id:() => 'stream' });
+    const first = { batch:{ id:'rejected-batch' }, conflicts:[{ field:'parentId' }] };
+    const other = { undo:{ id:'undo' }, conflicts:[{ field:'status' }] };
+    sync.write('conflicts', [first,other,first]);
+    assert.deepEqual(sync.savedConflicts(), [first,other]);
+    sync.stop();
+});
 
 // Optimistic transaction harness: a conflicting commit retries against fresh
 // server state, just as Firestore does. No account or production writes involved.
@@ -324,7 +383,7 @@ test('real normalizer/export retain stable ids, same-name independent tasks, col
     const canonical=normalize(raw),backup=clone(appModel.exportableData(canonical));
     assert.ok(appModel.validateBackupData(backup));assert.deepEqual(clone(appModel.exportableData(normalize(backup))),backup);
     assert.equal(backup.tasks.length,3);assert.equal(backup.habits[0].id,'h1');assert.equal(backup.habits[0].bestStreak,11);
-    assert.equal(backup.tasks[0].important,true);assert.equal(backup.tasks[1].status,'later');assert.equal(backup.dayColors['2026-09-07'],'orange');
+    assert.equal(backup.tasks[0].important,true);assert.equal(backup.tasks[1].status,'pending');assert.equal(backup.dayColors['2026-09-07'],'orange');
 });
 
 test('real app normalizer and transaction preserve PC edits when offline phone renames',async()=>{
