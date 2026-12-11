@@ -1,3 +1,5 @@
+import { repairTaskParents } from './task-tree.mjs';
+
 // Pure, replayable changes. A missing item in a stale device is never a deletion.
 export const SYNC_DOCUMENT = 'fourpill-v3';
 export const SYNC_VERSION = 3;
@@ -62,7 +64,8 @@ export function changesBetween(beforeData, afterData){
     }
     // Only emit an order change if existing items actually moved, not on add/delete.
     const order = (table, id, old, next) => {
-        const shared = new Set(old.filter(key => next.includes(key)));
+        const nextIds = new Set(next);
+        const shared = new Set(old.filter(key => nextIds.has(key)));
         if(!equal(old.filter(key => shared.has(key)), next.filter(key => shared.has(key)))){
             changes.push({ kind:'order', table, id, before:old, after:next });
         }
@@ -109,13 +112,14 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         const { kind, table, id } = change;
         if(kind === 'order'){
             const current = table === 'habits' ? next.habitOrder : next.taskOrder[id] || [];
-            const shared = new Set(change.before.filter(key => current.includes(key)));
+            const currentIds = new Set(current);
+            const shared = new Set(change.before.filter(key => currentIds.has(key)));
             const currentShared = current.filter(key => shared.has(key));
             if(!optimistic && !equal(currentShared, change.before.filter(key => shared.has(key)))
                 && !equal(currentShared, change.after.filter(key => shared.has(key)))){
                 conflict(change); continue;
             }
-            const desired = change.after.filter(key => current.includes(key));
+            const desired = change.after.filter(key => currentIds.has(key));
             const movable = new Set(desired);
             let index = 0;
             const result = current.map(key => movable.has(key) ? desired[index++] : key);
@@ -172,6 +176,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         for(const id of ids){ if(next.tasks[id] && !used.has(id)){ tasks.push(next.tasks[id]); used.add(id); } }
     }
     for(const task of Object.values(next.tasks)){ if(!used.has(task.id)) tasks.push(task); }
+    repairTaskParents(tasks);
     const completions = {}, taskRolloverSkips = {};
     for(const [key, value] of Object.entries(next.completions)){
         const [date, id] = JSON.parse(key), habit = next.habits[id];
@@ -216,9 +221,11 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
         if(remote._syncVersion !== SYNC_VERSION) throw new Error('unsupported-sync-version');
         if((acknowledgement.data()?.sequence || 0) >= batch.sequence) return { data:remote,
             conflicts:acknowledgement.data()?.sequence === batch.sequence ? acknowledgement.data().conflicts || [] : [] };
-        const result = applyChanges(normalize(remote), batch.changes);
-        const data = { ...result.data, _syncVersion:SYNC_VERSION, _rev:(remote._rev || 0) + 1 };
-        transaction.set(target, data);
+    const baseline = normalize(remote);
+    const result = applyChanges(baseline, batch.changes);
+    const changed = !equal(baseline, result.data);
+    const data = changed ? { ...result.data, _syncVersion:SYNC_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
+    if(changed) transaction.set(target, data);
         transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
         return { data, conflicts:result.conflicts };
     });

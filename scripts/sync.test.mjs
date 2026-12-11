@@ -5,13 +5,14 @@ import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { groupTaskRows, repairTaskParents } from '../src/task-tree.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData})`, { habitId });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData})`, { habitId, repairTaskParents });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
 const task = (id, extra={}) => ({ id, name:id, date:'2026-09-07', kind:'task', status:'pending', important:false, rolloverFromId:null, rolloverRootId:null, ...extra });
@@ -19,6 +20,31 @@ const habit = { id:'h1', name:'Lecture', startDate:'2026-09-01', mode:'weekly', 
 const base = () => ({ habits:[clone(habit)], tasks:[task('one'),task('two')], completions:{}, dayColors:{}, taskRolloverSkips:{}, _rev:1, _syncVersion:SYNC_VERSION });
 const edit = (state, action) => { const result=clone(state); action(result); return result; };
 const merge = (remote, before, after) => applyChanges(remote, changesBetween(before,after));
+
+test('subtasks group with their parent and survive backup and replay', () => {
+    const before = normalize(base());
+    const after = normalize(edit(before, state => {
+        state.tasks.push(task('child', { parentId:'one' }));
+        state.tasks.push(task('orphan', { parentId:'missing' }));
+    }));
+    const merged = merge(before, before, after).data;
+    const backup = clone(appModel.exportableData(merged));
+    const restored = normalize(backup);
+    assert.deepEqual(groupTaskRows(restored.tasks).map(task => task.id), ['one','child','two','orphan']);
+    assert.equal(restored.tasks.find(task => task.id === 'child').parentId, 'one');
+    assert.equal(restored.tasks.find(task => task.id === 'orphan').parentId, undefined);
+    const deleted = edit(before, state => { state.tasks.shift(); });
+    const concurrent = merge(merged, before, deleted).data;
+    assert.equal(concurrent.tasks.find(task => task.id === 'child').parentId, undefined);
+});
+
+test('backup preserves completions for habit names inherited from Object.prototype', () => {
+    const state = base();
+    state.habits[0].name = '__proto__';
+    state.completions['2026-09-07'] = { ['__proto__']:'done' };
+    const backup = clone(appModel.exportableData(normalize(state)));
+    assert.deepEqual(backup.completions, state.completions);
+});
 class Storage {
     values=new Map(); fail=false;
     get length(){return this.values.size;}
