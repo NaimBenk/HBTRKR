@@ -92,8 +92,6 @@
   width: 48vmax;
   height: 48vmax;
   transform: translate(-50%, -50%);
-  animation: float 20s ease-in-out infinite;
-  will-change: transform;
 }
 
 .blob--gold {
@@ -155,17 +153,6 @@
   height: 42vmax;
   border-radius: 50% 50% 30% 70% / 40% 60% 40% 60%;
 }
-
-/* animation légèrement plus lente et fluide */
-@keyframes float {
-  0%, 100% {
-    transform: translate(-50%, -50%) translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-50%, -50%) translate(4vmax, -3vmax) scale(1.05);
-  }
-}
-
 
     /* met la carte modale au-dessus des blobs */
     .modal-card { position: relative; z-index: 10; }
@@ -341,6 +328,13 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 .compact-month-card.is-expanded { grid-column: 1 / -1; border-color: rgba(49,216,116,.3); }
 .year-block, .month-grid { min-width: 0; }
 .year-block { border-radius: 1.5rem; }
+.year-placeholder {
+  display:grid;
+  place-items:start center;
+  min-block-size:64rem;
+  padding-block-start:1rem;
+}
+.year-placeholder button { color:rgba(255,255,255,.72); }
 .year-title { margin: 0 0 .8rem; }
 .year-title-button {
   padding: .18rem .35rem;
@@ -464,9 +458,8 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
   transition: background .15s ease, color .15s ease, border-color .15s ease, transform .1s ease;
 }
 .compact-task:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); }
-.compact-task[data-status="done"] { background:linear-gradient(145deg,rgba(49,216,116,.9),rgba(28,171,88,.86)); border-color:var(--green-soft); color:#fff; }
-.compact-task[data-status="skipped"] { background: rgba(240,82,82,.9); border-color: #ff8d8d; color: #fff; }
-.compact-add-task { width: 100%; margin-top: .32rem; padding: .28rem .4rem; border-radius: .45rem; color: rgba(255,255,255,.5); font-size: .6rem; text-align: left; }
+.compact-add-task { width: 100%; margin-top: .32rem; padding: .38rem .42rem; border-radius: .45rem; color: rgba(255,255,255,.7); font-size: .68rem; text-align: left; }
+.compact-add-task:hover { background:rgba(255,255,255,.07); color:#fff; }
 .compact-habit-list { display:grid; gap:.28rem; }
 .compact-habit-row {
   position:relative;
@@ -574,8 +567,8 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 .mobile-mode-option:hover { color:rgba(255,255,255,.86); }
 .mobile-mode-option[aria-pressed="true"] { color:#edfff4; text-shadow:0 1px 8px rgba(5,40,20,.35); }
 .mobile-mode-option[aria-pressed="true"]:hover { color:#fff; }
-.mobile-task-button[data-status="done"] { color:#fff; background:linear-gradient(145deg,rgba(49,216,116,.9),rgba(28,171,88,.86)); border-color:var(--green-soft); }
-.mobile-task-button[data-status="skipped"] { color: #fff; background: rgba(240,82,82,.9); border-color: #ff8d8d; }
+.compact-task[data-status="done"], .mobile-task-button[data-status="done"] { color:#e4ffec; background:#174731; border-color:#4db980; }
+.compact-task[data-status="skipped"], .mobile-task-button[data-status="skipped"] { color:#fff0f0; background:#522627; border-color:#dc7379; }
 .mobile-landscape-lock #appTitle { color:#fff; text-shadow:none; }
 
 .compact-day[data-day-color="green"] { background: linear-gradient(145deg, rgba(49,216,116,.2), rgba(0,0,0,.24)); border-color: rgba(104,239,156,.36); }
@@ -584,7 +577,7 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 .compact-day[data-day-color="orange"] { background:linear-gradient(145deg,rgba(229,127,58,.26),rgba(0,0,0,.24)); border-color:rgba(240,162,97,.44); }
 .compact-day[data-day-color="red"] { background: linear-gradient(145deg, rgba(240,82,82,.22), rgba(0,0,0,.24)); border-color: rgba(248,113,113,.4); }
 .compact-day[data-day-color="gray"] { background: linear-gradient(145deg, rgba(148,163,184,.18), rgba(0,0,0,.3)); border-color: rgba(148,163,184,.3); }
-.compact-day.is-past:not(.is-outside) { filter: saturate(.4) brightness(.68); opacity: .84; }
+.compact-day.is-past .compact-day-number { color:#bcc5d4; }
 .compact-day-head-tools { display: inline-flex; align-items: center; gap: .3rem; }
 .compact-day-color,
 .mobile-day-color {
@@ -766,7 +759,6 @@ body:has([aria-modal="true"].flex) { overflow: hidden; }
 #dayPage[data-day-color="red"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(240,82,82,.19), transparent 52%), var(--bg); }
 #dayPage[data-day-color="gray"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(148,163,184,.14), transparent 52%), var(--bg); }
 #dayPage[data-day-color="default"] { --day-page-background: radial-gradient(circle at 50% 18%, rgba(96,165,250,.07), transparent 50%), radial-gradient(circle at 86% 72%, rgba(49,216,116,.035), transparent 44%), var(--bg); }
-#dayPage.is-past-day[data-content-mode="tasks"] #dayHabitsList { filter: saturate(.42) brightness(.68); opacity: .8; }
 
 html { scroll-behavior: smooth; }
 #homePage { overflow: visible; }
@@ -835,6 +827,8 @@ button:active:not(:disabled) { transform: scale(.97); }
 .compact-task .task-important-mark,
 .compact-task .task-rollover-mark { margin-right: .28rem; }
 .task-name { min-width: 0; }
+.task-status-mark { flex:none; font-weight:900; }
+.compact-task .task-status-mark { margin-inline-end:.28rem; }
 #dayPage:not(.hidden) { animation: page-enter .28s cubic-bezier(.2,.8,.2,1) both; }
 .day-cell:hover { transform: translateY(-1px); }
 .day-cell:active { transform: scale(.9); }
@@ -989,8 +983,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-selection-bar button:focus-visible { background:rgba(255,255,255,.12); }
 .task-selection-bar button:disabled { opacity:.32; cursor:default; }
 .task-selection-bar svg { width:1.15rem; height:1.15rem; }
-body:has(.task-selection-bar:not([hidden])) #dayPage.is-past-day[data-content-mode="tasks"] #dayHabitsList,
-body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-selected) { filter:none; opacity:1; }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
 .mobile-task-gesture-hint { width: 80%; padding: .1rem .3rem .3rem; color: rgba(255,255,255,.38); font-size: .62rem; line-height: 1.4; text-align: center; }
@@ -1013,6 +1005,7 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
 
 @media (max-width: 900px) {
   .month-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .year-placeholder { min-block-size:96rem; }
   .month-task-card.is-expanded .compact-calendar-wrap { overflow-x:hidden; }
   .month-task-card.is-expanded .compact-calendar { min-width:100%; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.35rem; }
   .month-task-card.is-expanded .compact-day { min-width:0; }
@@ -1078,6 +1071,11 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
   .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] { overflow-x:auto; }
   .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] .compact-calendar { min-width:56rem; }
 }
+@media (max-width: 480px) {
+  .month-grid { grid-template-columns:minmax(0,1fr); }
+  .day-cell { width:100%; min-height:1.75rem; }
+  .year-placeholder { min-block-size:186rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
@@ -1103,8 +1101,8 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
       </div>
       <div id="homeModeControl" class="home-mode-control hidden">
         <div id="homeModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du mois" data-selected-mode="tasks">
-          <button type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habits</button>
-          <button type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tasks</button>
+          <button type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
+          <button type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
         </div>
       </div>
       <div class="app-header-actions flex items-center gap-3">
@@ -1164,8 +1162,8 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
     <div class="day-bottom-stack">
       <div class="mobile-day-mode">
         <div id="mobileDayModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du jour" data-selected-mode="tasks">
-          <button id="mobileHabitsMode" type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habits</button>
-          <button id="mobileTasksMode" type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tasks</button>
+          <button id="mobileHabitsMode" type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
+          <button id="mobileTasksMode" type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
         </div>
       </div>
       <div class="day-bottom-nav flex items-center justify-center">
@@ -1465,9 +1463,6 @@ body:has(.task-selection-bar:not([hidden])) .compact-day.is-past:has(.is-task-se
     </form>
   </div>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script src="./dist/html2canvas-pro.min.js?v=20260803-1" defer
-          onload="document.documentElement.dataset.pngExporter='ready'"
-          onerror="document.documentElement.dataset.pngExporter='error'"></script>
-  <script type="module" src="./app.js?v=20261211-7"></script>
+  <script type="module" src="./app.js?v=20261215-1"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { equal } from '../src/sync-model.mjs';
 
 const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const extract = name => source.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0];
@@ -33,4 +34,24 @@ test('Home and Day navigation cannot render a fake empty calendar before the fir
     const context={initialSynced:false,localPreviewMode:false,showInitialSyncState(){placeholders++;}};
     runInNewContext(`${extract('router')}\n${extract('showDayPage')}\n${extract('goHome')}\nrouter();showDayPage('2026-09-09');goHome();`,context);
     assert.equal(placeholders,3);
+});
+
+test('remote task edits refresh only affected dates and keep other task controls bound to live objects',()=>{
+    const first = { id:'first', date:'2026-09-09', status:'pending' };
+    const second = { id:'second', date:'2026-09-10', status:'pending' };
+    const refreshed = [];
+    const context = {
+        data:{ tasks:[first,second], habits:[], completions:{}, dayColors:{}, _rev:1 },
+        equal, normalizeData:value => structuredClone(value),
+        initialSynced:true, taskSelection:null, endTaskDrag(){}, updateUndoButton(){},
+        rerenderTaskViews:date => refreshed.push(date)
+    };
+    runInNewContext(['tasksByDate','reconcileTaskDays','receiveSyncedView'].map(extract).join('\n'),context);
+    context.receiveSyncedView({ ...context.data, _rev:2, tasks:[{ ...first, status:'done' },second] });
+    assert.deepEqual(refreshed,['2026-09-09']);
+    assert.equal(context.data.tasks[0].status,'done');
+    assert.equal(context.data.tasks[1],second);
+    context.receiveSyncedView({ ...context.data, _rev:3 });
+    assert.equal(context.data._rev,3);
+    assert.deepEqual(refreshed,['2026-09-09']);
 });

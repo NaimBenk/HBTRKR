@@ -574,12 +574,15 @@ let expandedMonthKey = null;
 let expandedMonthMode = 'tasks';
 let expandedMonthFocusDateKey = null;
 let homeRenderDirty = false;
+let calendarYearObserver = null;
 let dayCellRefreshToken = 0;
 let minYear = 2025; let maxYear = currentYear + 5;
 const viewportIsSmall = () => window.matchMedia('(max-width: 639px)').matches;
 const isSmall = () => mobileLandscapeLocked || viewportIsSmall();
 
 const formatDateKey = (d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const calendarDateLabel = new Intl.DateTimeFormat('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+const calendarScrollBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 let renderedTodayKey = formatDateKey(now);
 const parseDateKey = (s)=> new Date(s+'T00:00:00');
 const isValidDateKey = (value)=>{
@@ -904,14 +907,15 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
         const card = expandedMonthCard(year, month);
         if(!card) return;
         const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
-        (focusedDay || card).scrollIntoView({ block:focusedDay ? 'center' : 'start', inline:'nearest', behavior:'smooth' });
+        const behavior = calendarScrollBehavior();
+        (focusedDay || card).scrollIntoView({ block:focusedDay ? 'center' : 'start', inline:'nearest', behavior });
         if(!focusedDay) return;
         const wrap = focusedDay.closest('.compact-calendar-wrap');
         if(wrap){
             const dayBounds = focusedDay.getBoundingClientRect();
             const wrapBounds = wrap.getBoundingClientRect();
             const targetLeft = wrap.scrollLeft + dayBounds.left - wrapBounds.left - (wrap.clientWidth - dayBounds.width) / 2;
-            wrap.scrollTo({ left:Math.max(0, targetLeft), behavior:'smooth' });
+            wrap.scrollTo({ left:Math.max(0, targetLeft), behavior });
         }
         focusedDay.focus({ preventScroll:true });
     }));
@@ -966,7 +970,7 @@ function closeExpandedMonth(year, month){
     closeDayColorPicker();
     refreshHomeMonthCard(year, month);
     syncHomeModeControl();
-    requestAnimationFrame(() => expandedMonthCard(year, month)?.scrollIntoView({ block:'center', inline:'nearest', behavior:'smooth' }));
+    requestAnimationFrame(() => expandedMonthCard(year, month)?.scrollIntoView({ block:'center', inline:'nearest', behavior:calendarScrollBehavior() }));
 }
 
 function makeHomeMonthCard(y, m){
@@ -1040,7 +1044,7 @@ function makeHomeMonthCard(y, m){
             btn.className='day-cell text-[11px]';
             btn.textContent=d;
             btn.dataset.dateKey=dk;
-            btn.setAttribute('aria-label', parseDateKey(dk).toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric' }));
+            btn.setAttribute('aria-label', calendarDateLabel.format(date));
             applyDayCellStyle(btn, dk);
             syncCurrentDayMarker(btn, dk);
             btn.onclick=()=>openExpandedMonth(y,m,'tasks',dk);
@@ -1055,7 +1059,8 @@ function ensureYearRendered(y, parent = yearsContainer){
     if(document.getElementById('year-'+y) || parent.querySelector?.(`#year-${y}`)) return;
     const el = document.createElement('section');
     el.id='year-'+y;
-    el.className='year-block rounded-full p-4';
+    el.className='year-block p-4';
+    el.dataset.calendarYear = y;
     const title=document.createElement('h2');
     title.className='year-title';
     const titleButton=document.createElement('button');
@@ -1067,15 +1072,47 @@ function ensureYearRendered(y, parent = yearsContainer){
     titleButton.onclick=()=>openYearModal(y);
     title.appendChild(titleButton);
     el.appendChild(title);
-    const grid=document.createElement('div');
-    grid.className='grid month-grid gap-4';
-    for(let m=0;m<12;m++) grid.appendChild(makeHomeMonthCard(y,m));
-    el.appendChild(grid);
+    const placeholder = document.createElement('div');
+    placeholder.className = 'year-placeholder';
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'app-button app-button--ghost';
+    load.textContent = `Afficher le calendrier de ${y}`;
+    load.onclick = () => {
+        mountYearCalendar(el);
+        el.querySelector('.month-name-button')?.focus();
+    };
+    placeholder.append(load);
+    el.append(placeholder);
     parent.appendChild(el);
+    if(y === currentYear || !calendarYearObserver) mountYearCalendar(el);
+    else calendarYearObserver.observe(el);
+}
+
+function mountYearCalendar(yearSection){
+    const placeholder = yearSection?.querySelector('.year-placeholder');
+    if(!placeholder) return;
+    calendarYearObserver?.unobserve(yearSection);
+    const year = Number(yearSection.dataset.calendarYear);
+    const grid = document.createElement('div');
+    grid.className = 'grid month-grid gap-4';
+    for(let month = 0; month < 12; month++) grid.appendChild(makeHomeMonthCard(year, month));
+    const hadFocus = placeholder.contains(document.activeElement);
+    placeholder.replaceWith(grid);
+    if(hadFocus) grid.querySelector('.month-name-button')?.focus({ preventScroll:true });
 }
 
 function tasksForDate(dateKey){
     return groupTaskRows(data.tasks.filter(task => task.date === dateKey));
+}
+
+function tasksByDate(tasks){
+    const dates = new Map();
+    for(const task of tasks){
+        if(!dates.has(task.date)) dates.set(task.date, []);
+        dates.get(task.date).push(task);
+    }
+    return dates;
 }
 
 function nextDateKey(dateKey){
@@ -1231,8 +1268,8 @@ async function setTaskImportant(task, important){
     persistDebounced();
 }
 
-function taskCompletionRate(dateKey){
-    const tasks = tasksForDate(dateKey).filter(task => task.kind !== 'separator');
+function taskCompletionRate(dateKey, dayTasks = tasksForDate(dateKey)){
+    const tasks = dayTasks.filter(task => task.kind !== 'separator');
     if(!tasks.length) return 0;
     return tasks.filter(task => task.status === TASK_STATUS.DONE).length / tasks.length;
 }
@@ -1329,6 +1366,13 @@ function refreshCompactProgress(dateKey){
 
 function setTaskButtonContent(button, task){
     button.replaceChildren();
+    if(task.status === TASK_STATUS.DONE || task.status === TASK_STATUS.SKIPPED){
+        const status = document.createElement('span');
+        status.className = 'task-status-mark';
+        status.setAttribute('aria-hidden', 'true');
+        status.textContent = task.status === TASK_STATUS.DONE ? '✓' : '×';
+        button.appendChild(status);
+    }
     if(task.important){
         const flag = document.createElement('span');
         flag.className = 'task-important-mark';
@@ -1414,7 +1458,19 @@ function beginTaskDrag(row, task, startX){
     document.body.append(badge);
     for(const id of ids) rows.get(id)?.classList.add('is-task-drag-source');
     const calendar = list.closest('.compact-calendar-wrap');
-    taskDrag = { row, list, tasks, ids, rows, badge, startX, frame:0, calendar, date:task.date };
+    taskDrag = { row, list, tasks, ids, rows, badge, badgeWidth:badge.offsetWidth, startX, frame:0,
+        pointerFrame:0, calendar, date:task.date, destinations:new Map() };
+}
+
+function scheduleTaskDragPosition(x, y){
+    const drag = taskDrag;
+    drag.x = x;
+    drag.y = y;
+    if(drag.pointerFrame) return;
+    drag.pointerFrame = requestAnimationFrame(() => {
+        drag.pointerFrame = 0;
+        if(taskDrag === drag) positionTaskDrag(drag.x, drag.y);
+    });
 }
 
 function positionTaskDrag(x, y){
@@ -1423,7 +1479,7 @@ function positionTaskDrag(x, y){
     if(!drag.row.isConnected){ endTaskDrag(); return; }
     drag.x = x;
     drag.y = y;
-    drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badge.offsetWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
+    drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badgeWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
     drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
     drag.day?.classList.remove('is-task-drop-day');
     drag.line = null;
@@ -1454,8 +1510,9 @@ function positionTaskDrag(x, y){
         before = false;
     }
     const indent = !crossDay && !before && x - drag.startX >= (day ? 16 : 24);
+    if(crossDay && !drag.destinations.has(date)) drag.destinations.set(date, tasksForDate(date));
     const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor?.dataset.taskId, {
-        before, indent, destination:crossDay ? tasksForDate(date) : null
+        before, indent, destination:crossDay ? drag.destinations.get(date) : null
     });
     if(!plan) return;
     drag.plan = { ...plan, date };
@@ -1463,7 +1520,7 @@ function positionTaskDrag(x, y){
         drag.day = day;
         day.classList.add('is-task-drop-day');
     }
-    drag.line = crossDay ? Array.from(list.children).find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
+    drag.line = crossDay ? rows.find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
     if(drag.line){
         drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
         drag.line.classList.toggle('task-drop-indent', plan.indent);
@@ -1493,6 +1550,7 @@ function scrollDuringTaskDrag(){
 function endTaskDrag(){
     if(!taskDrag) return;
     cancelAnimationFrame(taskDrag.frame);
+    cancelAnimationFrame(taskDrag.pointerFrame);
     taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
     taskDrag.day?.classList.remove('is-task-drop-day');
     taskDrag.rows.forEach(row => row.classList.remove('is-task-drag-source'));
@@ -1712,7 +1770,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
                 beginTaskDrag(row, task, pointerState.startX);
                 if(taskDrag) suppressTaskClick(row);
             }
-            if(taskDrag?.row === row) positionTaskDrag(event.clientX, event.clientY);
+            if(taskDrag?.row === row) scheduleTaskDragPosition(event.clientX, event.clientY);
             event.preventDefault();
             return;
         }
@@ -1986,7 +2044,7 @@ function makeCompactDayHead(date, dateKey, completionRate){
     return head;
 }
 
-function makeCompactTaskDay(date){
+function makeCompactTaskDay(date, dayTasks = tasksForDate(formatDateKey(date))){
     const dateKey = formatDateKey(date);
     const day = document.createElement('div');
     day.className = 'compact-day';
@@ -1996,7 +2054,7 @@ function makeCompactTaskDay(date){
 
     const list = document.createElement('div');
     list.className = 'compact-task-list';
-    tasksForDate(dateKey).forEach(task => list.appendChild(makeCompactTaskRow(task)));
+    dayTasks.forEach(task => list.appendChild(makeCompactTaskRow(task)));
 
     const add = document.createElement('button');
     add.type = 'button';
@@ -2005,7 +2063,7 @@ function makeCompactTaskDay(date){
     add.setAttribute('aria-label', `Ajouter une tâche le ${date.toLocaleDateString('fr-FR')}`);
     add.onclick = () => addCompactTask(dateKey);
 
-    day.append(makeCompactDayHead(date, dateKey, taskCompletionRate(dateKey)), list, add);
+    day.append(makeCompactDayHead(date, dateKey, taskCompletionRate(dateKey, dayTasks)), list, add);
     return day;
 }
 
@@ -2102,23 +2160,28 @@ function makeCompactCalendarWrap(year, month, mode = 'tasks'){
         calendar.appendChild(outside);
     }
     const total = new Date(year, month + 1, 0).getDate();
+    const monthTasks = mode === 'tasks' ? tasksByDate(data.tasks) : null;
     for(let day = 1; day <= total; day++){
         const date = new Date(year, month, day);
-        calendar.appendChild(mode === 'habits' ? makeCompactHabitDay(date) : makeCompactTaskDay(date));
+        calendar.appendChild(monthTasks
+            ? makeCompactTaskDay(date, groupTaskRows(monthTasks.get(formatDateKey(date)) || []))
+            : makeCompactHabitDay(date));
     }
     wrap.appendChild(calendar);
     return wrap;
 }
 
 function applyDayCellStyle(btn, dk){
-    const actives = data.habits.filter(h=>isHabitActiveOn(h,dk));
-    const allGold = actives.length>0 && actives.every(h=>{ const cur=computeStreakForHabit(h.name, dk); const best=Math.max(h.bestStreak||0, computeBestStreakCached(h.name)); return isHabitDone(dk, h.name) && cur>=best; });
+    const active = data.habits.filter(habit => isHabitActiveOn(habit, dk));
+    const completed = active.filter(habit => isHabitDone(dk, habit.name));
+    const rate = active.length ? completed.length / active.length : 0;
+    const allGold = rate === 1 && completed.every(habit =>
+        computeStreakForHabit(habit.name, dk) >= Math.max(habit.bestStreak || 0, computeBestStreakCached(habit.name)));
     if(allGold){
     btn.style.background='linear-gradient(135deg, var(--gold), var(--gold-deep))';
     btn.classList.add('gold');
     btn.style.color = '#0a0a0a';
     } else {
-    const rate=getCompletionRate(dk);
     btn.classList.remove('gold');
     btn.style.background='';
     btn.style.backgroundColor=`rgba(49,216,116,${rate})`;
@@ -2132,7 +2195,13 @@ function renderYears(){
     homeRenderDirty = false;
     dayCellRefreshToken++;
     syncPrimaryActionButton();
-    yearsContainer.innerHTML='';
+    calendarYearObserver?.disconnect();
+    calendarYearObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+        for(const entry of entries){
+            if(entry.isIntersecting && entry.target.isConnected) mountYearCalendar(entry.target);
+        }
+    }, { rootMargin:'140px 0px' }) : null;
+    yearsContainer.replaceChildren();
     yearsContainer.classList.add('space-y-10');
     const fragment = document.createDocumentFragment();
     for(let y=minYear;y<=maxYear;y++) ensureYearRendered(y, fragment);
@@ -2305,6 +2374,9 @@ function setSyncStatus(state, detail = ''){
     const labels = { loading:'Connexion…', saving:'Sauvegarde…', saved:'Sauvegardé',
         offline:'Hors ligne', error:'Erreur sync', local:'Aperçu local', conflict:'À vérifier' };
     syncStatus.dataset.state = state;
+    const actionable = ['conflict', 'error', 'offline'].includes(state);
+    syncStatus.tabIndex = actionable ? 0 : -1;
+    syncStatus.setAttribute('role', actionable ? 'button' : 'status');
     syncStatusLabel.textContent = labels[state] || labels.loading;
     const descriptions = {
         saved:'Toutes les modifications ont été confirmées par le serveur.',
@@ -2400,6 +2472,11 @@ syncStatus.addEventListener('click', () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
+syncStatus.addEventListener('keydown', event => {
+    if(syncStatus.tabIndex !== 0 || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    syncStatus.click();
+});
 function retrySynchronization(){
     if(!currentUser || localPreviewMode) return;
     clearRealtimeSubscription();
@@ -2441,7 +2518,7 @@ function refreshCalendarDate(){
     maxYear = Math.max(maxYear, currentYear + 5);
     clearAllCaches();
     if(!initialSynced && !localPreviewMode) return true;
-    if(maxYear > previousMaxYear){
+    if(maxYear > previousMaxYear && !homeRenderDirty){
         const fragment = document.createDocumentFragment();
         for(let year = previousMaxYear + 1; year <= maxYear; year++) ensureYearRendered(year, fragment);
         yearsContainer.appendChild(fragment);
@@ -3167,6 +3244,7 @@ function showDayPage(dateKey){
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
     if(dayPage.classList.contains('hidden') || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
+    syncOrientationButton();
     const d=parseDateKey(dateKey);
     const month = d.toLocaleDateString('fr-FR', { month: 'long'});
     const rest = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' });
@@ -3191,8 +3269,9 @@ function syncOrientationButton(){
         appTitle.title=mobileLandscapeLocked ? 'Déverrouiller la rotation' : 'Passer en paysage';
     } else {
         appTitle.removeAttribute('aria-pressed');
-        appTitle.title='Ouvrir le jour courant';
+        appTitle.title=dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier';
     }
+    appTitle.setAttribute('aria-label', `HBTRK · ${appTitle.title}`);
     document.documentElement.classList.toggle('mobile-landscape-lock', mobileLandscapeLocked);
 }
 
@@ -3408,8 +3487,10 @@ function goHome(){
     const dateKey = formatDateKey(today);
     const year = today.getFullYear(), month = today.getMonth();
     if(homeRenderDirty) renderYears();
+    mountYearCalendar(document.getElementById(`year-${year}`));
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
+    syncOrientationButton();
     syncPrimaryActionButton();
     updateRouteHash('#/home', !window.location.hash);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
@@ -3716,12 +3797,30 @@ function canvasToDownload(canvas, filename){
     });
 }
 
+let imageExportLibrary;
+function loadImageExportLibrary(){
+    if(typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
+    imageExportLibrary ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = new URL('./dist/html2canvas-pro.min.js?v=20260803-1', import.meta.url);
+        const failed = () => {
+            script.remove();
+            reject(new Error('Le module PNG est indisponible.'));
+        };
+        script.addEventListener('load', () => {
+            if(typeof window.html2canvas === 'function') resolve(window.html2canvas);
+            else failed();
+        }, { once:true });
+        script.addEventListener('error', failed, { once:true });
+        document.head.appendChild(script);
+    }).catch(error => {
+        imageExportLibrary = null;
+        throw error;
+    });
+    return imageExportLibrary;
+}
+
 async function downloadSummaryPng({ root, desc, downloadBtn, filename }){
-    if(typeof window.html2canvas !== 'function'){
-        downloadBtn.dataset.exportState = 'unavailable';
-        showToast("Le module d'image n'a pas pu charger. Vérifie ta connexion puis réessaie.", 'error');
-        return;
-    }
     const previousLabel = downloadBtn.textContent;
     downloadBtn.disabled = true;
     downloadBtn.textContent = 'Création…';
@@ -3729,17 +3828,20 @@ async function downloadSummaryPng({ root, desc, downloadBtn, filename }){
     let exportRoot;
     try {
         exportRoot = root.cloneNode(true);
+        const renderImage = await loadImageExportLibrary();
         const cloneDesc = desc?.id ? exportRoot.querySelector(`#${desc.id}`) : null;
         cloneDesc?.classList.add('hidden');
         exportRoot.querySelector('.blob-field')?.classList.remove('hidden');
         exportRoot.classList.remove('hidden');
         exportRoot.classList.add('modal-screenshot', 'exporting');
         exportRoot.removeAttribute('id');
+        exportRoot.setAttribute('aria-hidden', 'true');
+        exportRoot.inert = true;
         exportRoot.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
         document.body.appendChild(exportRoot);
         const width = Math.max(1200, exportRoot.scrollWidth);
         const height = Math.max(800, exportRoot.scrollHeight);
-        const canvas = await window.html2canvas(exportRoot, {
+        const canvas = await renderImage(exportRoot, {
             backgroundColor: '#000000',
             scale: 1.5,
             useCORS: true,
@@ -3794,7 +3896,42 @@ closeMonthBtn?.addEventListener('click', () => setPrettyUI(false, monthPrettyCon
 closeYearBtn?.addEventListener('click', () => setPrettyUI(false, yearPrettyConfig));
 monthModalRoot?.addEventListener('click', event => { if(event.target === monthModalRoot) setPrettyUI(false, monthPrettyConfig); });
 yearModalRoot?.addEventListener('click', event => { if(event.target === yearModalRoot) setPrettyUI(false, yearPrettyConfig); });
+
+const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'));
+const dialogOpeners = new WeakMap();
+let activeDialog = null;
+function dialogControls(dialog){
+    return Array.from(dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+        .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length
+            && getComputedStyle(control).visibility === 'visible');
+}
+const dialogObserver = new MutationObserver(() => {
+    const next = dialogs.findLast(dialog => !dialog.classList.contains('hidden') && dialog.getAttribute('aria-hidden') !== 'true');
+    if(next === activeDialog) return;
+    const previous = activeDialog;
+    activeDialog = next || null;
+    const opener = previous && dialogOpeners.get(previous);
+    if(opener?.isConnected && (!next || next.contains(opener))
+        && (document.activeElement === document.body || previous.contains(document.activeElement))){
+        opener.focus({ preventScroll:true });
+    }
+    if(!next || next.contains(document.activeElement)) return;
+    dialogOpeners.set(next, document.activeElement);
+    dialogControls(next)[0]?.focus({ preventScroll:true });
+});
+for(const dialog of dialogs) dialogObserver.observe(dialog, { attributes:true, attributeFilter:['class', 'aria-hidden'] });
+
 document.addEventListener('keydown', event => {
+    if(event.key === 'Tab' && activeDialog){
+        const controls = dialogControls(activeDialog);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if(!activeDialog.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)){
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
+        }
+        return;
+    }
     if(event.key !== 'Escape') return;
     if(textInputModal?.classList.contains('flex')) closeTextInputModal(null);
     else if(monthModalRoot?.classList.contains('flex')) closeMonthBtn?.click();
@@ -3950,21 +4087,50 @@ function scheduleRealtimeReconnect(){
 
 function receiveSyncedView(value){
     const next = normalizeData(value);
-    const changed = !equal(data.habits, next.habits) || !equal(data.tasks, next.tasks)
-        || !equal(data.completions, next.completions) || !equal(data.dayColors, next.dayColors)
-        || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
+    const tasksChanged = !equal(data.tasks, next.tasks);
+    const habitsChanged = !equal(data.habits, next.habits) || !equal(data.completions, next.completions);
+    const colorsChanged = !equal(data.dayColors, next.dayColors);
+    const changed = tasksChanged || habitsChanged || colorsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
+    if(initialSynced && !habitsChanged && !colorsChanged){
+        const dates = tasksChanged ? reconcileTaskDays(next) : [];
+        next.habits = data.habits;
+        if(!tasksChanged) next.tasks = data.tasks;
+        data = next;
+        updateUndoButton();
+        if(dates.length){
+            endTaskDrag();
+            if(taskSelection) refreshTaskSelection();
+            for(const date of dates) rerenderTaskViews(date);
+        }
+        return;
+    }
     data = next;
     updateUndoButton();
+    if(!initialSynced || habitsChanged) clearAllCaches();
     if(!initialSynced){
-        clearAllCaches();
         initialSynced = true;
-        renderYears();
+        markHomeRenderDirty();
         router();
-    } else if(changed){
-        clearAllCaches();
+    } else {
         renderVisibleDataAfterFullChange();
     }
+}
+
+function reconcileTaskDays(next){
+    const previousDays = tasksByDate(data.tasks);
+    const nextDays = tasksByDate(next.tasks);
+    const changedDates = [];
+    const unchangedTasks = new Map();
+    for(const date of new Set([...previousDays.keys(), ...nextDays.keys()])){
+        const previous = previousDays.get(date);
+        if(equal(previous, nextDays.get(date))){
+            // Existing controls close over these task objects until the day rerenders.
+            previous.forEach(task => unchangedTasks.set(task.id, task));
+        } else changedDates.push(date);
+    }
+    next.tasks = next.tasks.map(task => unchangedTasks.get(task.id) || task);
+    return changedDates;
 }
 
 function createSyncClient(uid, send, storage = window.localStorage){
@@ -4009,11 +4175,12 @@ function applyRealtimeSnapshot(snap){
         }
         return;
     }
-    if(snap.data()._syncVersion !== SYNC_VERSION){
+    const value = snap.data();
+    if(value._syncVersion !== SYNC_VERSION){
         syncClient.failRead(new Error('unsupported-sync-version'));
         return;
     }
-    syncClient.receive(snap.data(), true);
+    syncClient.receive(value, true);
     schedulePersistenceFlush(0);
 }
 
@@ -4168,7 +4335,7 @@ function initLocalPreview(){
     menuLogout.textContent = 'Aperçu local';
     menuLogout.title = 'Les données de cet aperçu ne sont pas synchronisées.';
     setSyncStatus('local', 'Aperçu local : aucune donnée n’est envoyée à Firebase.');
-    renderYears();
+    markHomeRenderDirty();
     router();
     initialSynced = true;
     // In-memory adapter for preview only; production always uses transactions.

@@ -70,7 +70,7 @@ test('one continuous hold and drag closes a single selection after a drop', () =
         navigator:{}, taskSelection:null, taskDrag:null,
         isTaskInSelection:() => c.taskSelection?.ids.has(task.id),
         toggleTaskSelection:() => { c.taskSelection = { ids:new Set([task.id]) }; },
-        suppressTaskClick(){}, releaseTaskClickSuppression(){}, positionTaskDrag(){},
+        suppressTaskClick(){}, releaseTaskClickSuppression(){}, positionTaskDrag(){}, scheduleTaskDragPosition(){},
         beginTaskDrag:() => { c.taskDrag = { row,plan:{ date:task.date } }; },
         endTaskDrag:() => { c.taskDrag = null; },
         commitTaskDrop:(date, plan, closeSelection) => committed.push({date,closeSelection})
@@ -165,7 +165,7 @@ function calendarFixture(){
     let navigated=null;
     const f=fixture(['syncCurrentDayMarker','syncDayNavigationState','refreshCalendarDate','scheduleCalendarDateRefresh',
         'isPastDateKey','applyExpandedDayAppearance','applyMobileDayAppearance'],{
-        renderedTodayKey:'2026-09-12',currentYear:2026,currentMonth:8,maxYear:2031,
+        renderedTodayKey:'2026-09-12',currentYear:2026,currentMonth:8,maxYear:2031,homeRenderDirty:false,
         initialSynced:true,localPreviewMode:false,focusedDateKey:'2026-09-12',calendarDateTimer:null,
         dayPage:node(['is-current-day']),mobileDayColor:node(),yearsContainer:node(),
         dayColorFor:()=> 'default',
