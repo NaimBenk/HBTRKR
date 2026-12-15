@@ -11,7 +11,7 @@ test('an initial access failure shows a visible explanation and prevents empty i
     const context={initialSynced:false,localPreviewMode:false,
         syncStatus:{dataset:{},setAttribute(){}},syncStatusLabel:{},
         syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},menuImport:{},menuExport:{},
-        updateUndoButton(){},showInitialSyncState(){}};
+        t:value=>value, updateUndoButton(){},showInitialSyncState(){}};
     runInNewContext(`${extract('setSyncStatus')}\nsetSyncStatus('error','Accès Firebase refusé');`,context);
     assert.equal(context.syncNotice.hidden,false);assert.equal(context.syncNoticeMessage.textContent,'Accès Firebase refusé');
     assert.equal(context.addHabitBtn.disabled,true);assert.equal(context.menuImport.disabled,true);assert.equal(context.menuExport.disabled,true);
@@ -24,7 +24,7 @@ test('a cached calendar remains usable and exportable during an access error',()
     const context={initialSynced:true,localPreviewMode:false,
         syncStatus:{dataset:{},setAttribute(){}},syncStatusLabel:{},
         syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},menuImport:{},menuExport:{},
-        updateUndoButton(){},showInitialSyncState(){throw Error('must not replace cached calendar');}};
+        t:value=>value, updateUndoButton(){},showInitialSyncState(){throw Error('must not replace cached calendar');}};
     runInNewContext(`${extract('setSyncStatus')}\nsetSyncStatus('error','Accès Firebase refusé');`,context);
     assert.equal(context.syncNotice.hidden,false);assert.equal(context.menuExport.disabled,false);
 });

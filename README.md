@@ -33,6 +33,14 @@ Elle teste aussi les rafraîchissements de l'interface : passage à minuit, repr
 
 Les habitudes, tâches, couleurs et complétions sont synchronisées avec Firebase pour l’utilisateur connecté. Le menu permet aussi d’exporter ou d’importer une sauvegarde JSON HBTRK.
 
+## Objectifs et bilans
+
+La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
+
+Le titre d’un mois ou d’une année ouvre son bilan. Les compteurs de la période en cours couvrent les jours écoulés jusqu’à aujourd’hui. Les bilans restent exportables en PNG.
+
+Ouvrir `?diagnostic=firebase` depuis un navigateur déjà connecté à HBTRK mesure cinq lectures Firestore du document du compte. Cette page affiche les durées et fonctionne en lecture seule.
+
 ## Synchronisation v3
 
 La sauvegarde précédente envoyait l'intégralité de l'état local avec `setDoc`. Une page en retard pouvait donc remplacer les ajouts/validations d'un autre appareil. Les snapshots distants étaient aussi ignorés pendant certaines sauvegardes locales. Il ne suffisait pas de raccourcir le délai d'envoi.

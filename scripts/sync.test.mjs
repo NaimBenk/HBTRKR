@@ -6,14 +6,33 @@ import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDo
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
+import { goalsByMonth, normalizeMonthlyGoals } from '../src/monthly-goals.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
 const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData})`, { habitId, repairTaskParents });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData})`, { habitId, repairTaskParents, normalizeMonthlyGoals });
 const normalize = raw => clone(appModel.normalizeData(raw));
+
+test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {
+    const goal = { id:'goal-1',title:'Préparer le podcast' };
+    const passed = { [goal.id]:{ success:true, carry:true } };
+    const missed = { [goal.id]:{ success:false, carry:true } };
+    const december = { configured:true,entries:[goal],review:passed };
+    const january = { configured:true,entries:[],review:passed };
+    const february = { configured:true,entries:[],review:passed };
+    const plans = { '2026-12':december,'2027-01':january,'2027-02':february };
+    const result = goalsByMonth(plans,'2027-03');
+    assert.deepEqual(result.achievements,[{...goal,month:'2027-02',streak:3}]);
+    assert.deepEqual(result.periods.get('2027-03'),[]);
+    assert.deepEqual(goalsByMonth({...plans,'2027-01':{...january,review:missed}},'2027-03').achievements,[]);
+    const saved = normalize({monthlyGoals:plans});
+    assert.deepEqual(clone(appModel.exportableData(saved).monthlyGoals),plans);
+    const changes = changesBetween({},saved);
+    assert.deepEqual(applyChanges({},changes).data.monthlyGoals,plans);
+});
 
 const task = (id, extra={}) => ({ id, name:id, date:'2026-09-07', kind:'task', status:'pending', important:false, rolloverFromId:null, rolloverRootId:null, ...extra });
 const habit = { id:'h1', name:'Lecture', startDate:'2026-09-01', mode:'weekly', daysOfWeek:[0,1,2,3,4,5,6] };

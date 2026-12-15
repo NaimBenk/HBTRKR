@@ -1088,6 +1088,10 @@ button:active:not(:disabled) { transform: scale(.97); }
   
   
   </style>
+  <link rel="stylesheet" href="./src/frost.css?v=1">
+  <script>
+    try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
+  </script>
 </head>
 <body class="antialiased min-h-screen">
   <header class="app-header fixed top-0 left-0 right-0 z-40">
@@ -1389,7 +1393,24 @@ button:active:not(:disabled) { transform: scale(.97); }
     </div>
 
     <div class="space-y-2">
+      <div class="preferences">
+        <div class="appearance-row">
+          <div id="themeSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Apparence">
+            <button type="button" class="mobile-mode-option" data-mode="dark" data-i18n="Sombre">Sombre</button>
+            <button type="button" class="mobile-mode-option" data-mode="light" data-i18n="Clair">Clair</button>
+          </div>
+          <div id="statusSettings" class="status-settings"></div>
+        </div>
+        <div id="languageSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Langue">
+          <button type="button" class="mobile-mode-option" data-mode="fr" aria-label="Français" lang="fr">FR</button>
+          <button type="button" class="mobile-mode-option" data-mode="en" aria-label="English" lang="en">EN</button>
+          <button type="button" class="mobile-mode-option" data-mode="ar" aria-label="العربية" lang="ar">ع</button>
+          <button type="button" class="mobile-mode-option" data-mode="es" aria-label="Español" lang="es">ES</button>
+        </div>
+      </div>
       <button id="menuCalendar" type="button" class="nav-action">Calendrier</button>
+      <button id="menuGoals" type="button" class="nav-action" data-i18n="Objectifs du mois">Objectifs du mois</button>
+      <button id="menuAchievements" type="button" class="nav-action" data-i18n="Réussites">Réussites</button>
       <button id="menuImport" class="nav-action">
         Importer
       </button>
@@ -1462,7 +1483,8 @@ button:active:not(:disabled) { transform: scale(.97); }
       </div>
     </form>
   </div>
+  <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261215-1"></script>
+  <script type="module" src="./app.js?v=20261215-2"></script>
 </body>
 </html>
