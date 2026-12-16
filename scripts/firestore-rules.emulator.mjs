@@ -177,6 +177,13 @@ test('deployed rule contract and production sync functions against Firestore emu
     });
 
     await t.test('invalid calendars/receipts and marker changes cannot be saved', async()=>{
+        const current = (await read(uid, target)).data();
+        assert.equal(current._writerVersion,4);
+        const { _writerVersion, ...old } = current;
+        await assert.rejects(write(uid,target,{...old,_rev:current._rev+1}),{status:403});
+        await assert.rejects(write(uid,target,current),{status:403});
+        await assert.rejects(write(uid,target,{...current,_rev:current._rev+2}),{status:403});
+        assert.deepEqual((await read(uid,target)).data(),current);
         for(const invalid of [{...migrated,_syncVersion:2},{...migrated,_rev:0},{...migrated,tasks:{}},{...migrated,completions:[]}]){
             await denied(write(uid,target,invalid));
         }
@@ -186,6 +193,28 @@ test('deployed rule contract and production sync functions against Firestore emu
         }
         await denied(write(uid,marker,{version:2}));
         await denied(write(uid,marker,{version:3}));
+    });
+
+    await t.test('a deployed v3 calendar upgrades in place and rejects an old tab even at the next revision',async()=>{
+        const user = 'upgrade-'+randomUUID();
+        const key = path(user,SYNC_DOCUMENT);
+        const old = {...normalize(legacyData),_syncVersion:3,_rev:89,unknown:'preserved'};
+        await write('owner',key,old);
+        assert.deepEqual(await migrate(user),old);
+        const receipt = path(user,'sync-v3-'+randomUUID());
+        const monthlyNotes={'2026-12':[{id:'a',text:'intro'},{id:'b',text:'clip',parentId:'a',important:true},
+            {id:'c',text:'',kind:'separator'},{id:'d',text:'un\n\ndeux',kind:'reflection'}]};
+        const commit = batch=>commitBatch({run:run(user),target:key,receipt,batch,normalize});
+        const added = await commit({sequence:1,changes:changesBetween(old,{...old,monthlyNotes})});
+        assert.deepEqual(added.data,{...old,monthlyNotes,_writerVersion:4,_rev:90});
+        await denied(write(user,key,{...old,_rev:91}));
+        await denied(write(user,key,{...old,_writerVersion:4,_rev:91}));
+        const phone = {...old,tasks:old.tasks.map(item=>({...item,status:'done'}))};
+        const merged = await commit({sequence:2,changes:changesBetween(old,phone)});
+        assert.deepEqual(merged.data.monthlyNotes,monthlyNotes);
+        assert.equal(merged.data.tasks[0].status,'done');
+        await denied(write(user,receipt,{sequence:1,conflicts:[]}));
+        assert.deepEqual((await read(user,key)).data(),merged.data);
     });
 
     await t.test('a genuinely new user can create a private calendar without any legacy document', async()=>{

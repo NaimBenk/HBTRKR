@@ -558,3 +558,66 @@ test('an older client omitting notes leaves a recovery copy, an explicit empty n
         tab.stop();
     }
 });
+test('structured monthly notes survive export, offline rebase, undo and simultaneous edits',()=>{
+    const month='2026-12';
+    const rows=[{id:'title',kind:'separator',text:'Épisode'},{id:'a',text:'Studio'},
+        {id:'b',text:'Séquence',parentId:'a',important:true},{id:'break',text:'',kind:'separator'},
+        {id:'c',kind:'reflection',text:'Un\n\ndeux'}];
+    const doc=normalize({...base(),monthlyNotes:{[month]:rows}});
+    const exported=clone(appModel.exportableData(doc));
+    assert.equal(appModel.validateBackupData(exported),true);
+    assert.deepEqual(normalize(exported).monthlyNotes[month],rows);
+    assert.deepEqual(merge(base(),base(),doc).data.monthlyNotes[month],rows);
+    const other=edit(doc,d=>d.monthlyNotes[month][2].text='Intro');
+    const changed=edit(doc,d=>delete d.monthlyNotes[month][2].important);
+    const result=merge(other,doc,changed);
+    assert.deepEqual(result.data.monthlyNotes[month][2],{id:'b',text:'Intro',parentId:'a'});
+    assert.deepEqual(applyChanges(result.data,inverseChanges(changesBetween(doc,changed))).data.monthlyNotes,other.monthlyNotes);
+});
+
+test('an offline move cannot orphan a new child or partly delete a selection',()=>{
+    const before={...base(),monthlyNotes:{'2026-12':[{id:'a',text:'root'},{id:'b',text:'next'}]}};
+    const remote=edit(before,d=>d.monthlyNotes['2026-12'].push({id:'c',text:'new',parentId:'a'}));
+    const local=edit(before,d=>delete d.monthlyNotes['2026-12']);
+    const result=merge(remote,before,local);
+    assert.equal(result.conflicts[0].reason,'note-parent-invalid');
+    assert.deepEqual(result.data,remote);
+});
+
+test('a writer preserves unknown server fields and refuses a future writer version',async()=>{
+    const server=new Server();
+    server.value.extra={stable:true};
+    const batch={sequence:1,changes:changesBetween(base(),edit(base(),d=>d.tasks[0].name='new'))};
+    const commit=()=>commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch,normalize});
+    await commit();
+    assert.equal(server.value._writerVersion,4);
+    assert.equal(server.value._rev,2);
+    assert.deepEqual(server.value.extra,{stable:true});
+    server.value._writerVersion=5;
+    await assert.rejects(commit,/unsupported-sync-version/);
+    assert.equal(server.value._rev,2);
+});
+test('old tabs cannot consume current operations, legacy offline operations replay once',async()=>{
+    const server=new Server(), storage=new Storage(), tab=client(server,{storage});
+    const old={id:'old',stream:'old',sequence:1,createdAt:1,
+        changes:changesBetween(base(),edit(base(),d=>d.tasks[1].status='done'))};
+    tab.write('op:old',old);
+    tab.record(edit(tab.view,d=>d.tasks[0].status='done'));
+    assert.equal(tab.batches().length,2);
+    assert.equal([...storage.values.keys()].filter(k=>k.startsWith(tab.prefix+'op:')).length,1);
+    await tab.flush();
+    assert.deepEqual(server.value.tasks.map(t=>t.status),['done','done']);
+    assert.equal(tab.batches().length,0);
+    tab.stop();
+});
+
+test('legacy tab cache is isolated and an obsolete server write leaves the previous verified copy',()=>{
+    const server=new Server(), storage=new Storage(), tab=client(server,{storage});
+    const good={...base(),_rev:4,_writerVersion:4,monthlyNotes:{'2026-12':[{id:'test',text:'intro',important:true}]}};
+    tab.receive(good);
+    tab.write('cache',{...base(),_rev:5});
+    assert.deepEqual(tab.read('cache-v4'),good);
+    tab.receive({...base(),_rev:5});
+    assert.deepEqual(tab.savedConflicts()[0].conflicts[0].before,good);
+    tab.stop();
+});

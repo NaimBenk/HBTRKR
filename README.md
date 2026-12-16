@@ -33,6 +33,16 @@ Elle teste aussi les rafraîchissements de l'interface : passage à minuit, repr
 
 Les habitudes, tâches, couleurs et complétions sont synchronisées avec Firebase pour l’utilisateur connecté. Le menu permet aussi d’exporter ou d’importer une sauvegarde JSON HBTRK.
 
+## Notes et navigation
+
+Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille de gauche règle la couleur du jour.
+
+Les notes appartiennent au mois entier. Saisir une note par ligne, commencer un titre par `.` et une sous-note par `-`. Une ligne vide insère un espace. Le sélecteur **Réflexion** conserve un texte multiligne en un seul bloc. Un appui long ou **…** ouvre la sélection. Glisser les éléments sous une note et vers la droite pour les indenter. Les flèches du menu ou **Alt + ↑ / ↓** permettent aussi de les déplacer. Glisser vers la gauche marque une note sans déplacer sa ligne. Glisser vers la droite demande confirmation avant suppression. Les notes des bilans sont privées et exclues de la présentation et des PNG.
+
+## Mises à jour automatiques
+
+La construction Netlify inscrit le même identifiant de commit dans la page et dans `release.json`. Chaque onglet visible vérifie ce fichier toutes les minutes et lors du retour au premier plan ou en ligne. Une mise à jour attend la fin de la saisie, de la sélection, d'un export et de toute synchronisation en cours. Les modifications locales sont inscrites dans le journal avant envoi. Un onglet antérieur au déploiement du mécanisme doit être rouvert une fois.
+
 ## Objectifs et bilans
 
 La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
@@ -49,6 +59,9 @@ Clique sur le titre du mois ou de l’année pour ouvrir le bilan. **Télécharg
 Ouvrir `?diagnostic=firebase` depuis un navigateur déjà connecté à HBTRK mesure cinq lectures Firestore du document du compte. Cette page affiche les durées et fonctionne en lecture seule.
 
 ## Synchronisation v3
+
+Le document v3 conserve son chemin. Les écritures portent désormais `_writerVersion: 4`. Publier le site **avant** les règles de ce dépôt pour que les nouvelles sessions puissent continuer à écrire. Une fois les règles publiées, chaque nouvelle écriture doit conserver les clés existantes et incrémenter la révision de 1. Les anciens clients restent en lecture seule sur le calendrier. Les opérations hors ligne des anciens onglets sont reprises avec les mêmes contrôles de concurrence lors du passage à la nouvelle application. Le nouveau cache local et les opérations en attente sont distincts de ceux des anciennes pages.
+
 
 La sauvegarde précédente envoyait l'intégralité de l'état local avec `setDoc`. Une page en retard pouvait donc remplacer les ajouts/validations d'un autre appareil. Les snapshots distants étaient aussi ignorés pendant certaines sauvegardes locales. Il ne suffisait pas de raccourcir le délai d'envoi.
 

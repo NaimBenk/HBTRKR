@@ -58,9 +58,9 @@
 .recap-stories, .recap-details { padding:1rem calc(var(--gutter,2rem) - .4rem); display:grid; gap:1rem; }
 .recap-privacy { font-size:.82rem; color:var(--frost-muted); }
 .recap-stories h3 { text-transform:capitalize; }
-.story-list { list-style:decimal; padding-inline-start:1.7rem; }
+.story-list { list-style:none; padding:0; }
 .story-copy { padding:.85rem 0 .85rem .35rem; }
-.story-copy::marker { color:var(--accent); font-weight:700; }
+.story-copy[data-kind=separator]:empty { padding:.6rem 0; border-top:0; }
 .story-copy + .story-copy { border-top:1px solid var(--toolbar-edge); }
 .recap-detail .recap-tip { margin-top:1rem; }
 .recap-reference::before { content:""; display:inline-block; width:1.6em; border-top:2px dashed currentColor; margin-inline-end:.55em; vertical-align:middle; }

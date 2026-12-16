@@ -3,6 +3,10 @@ import { repairTaskParents, taskParent } from './task-tree.mjs';
 // Pure, replayable changes. A missing item in a stale device is never a deletion.
 export const SYNC_DOCUMENT = 'fourpill-v3';
 export const SYNC_VERSION = 3;
+// Keep the existing document and pending queue. Only the writer contract changes.
+export const WRITER_VERSION = 4;
+export const supportsDocument = data => data._syncVersion === SYNC_VERSION &&
+    (data._writerVersion === undefined || data._writerVersion === WRITER_VERSION);
 export const clone = value => JSON.parse(JSON.stringify(value));
 export function equal(a, b){
     if((a ?? null) === (b ?? null)) return true;
@@ -35,9 +39,9 @@ function model(data){
     // Each month has its own ordering. Text edits and moves can merge independently.
     const notes = Object.create(null), noteOrder = {};
     for(const [month, list] of Object.entries(data.monthlyNotes || {})){
-        noteOrder[month] = list.map(({id,text}) => {
+        noteOrder[month] = list.map(({id,...entry}) => {
             const key = month + '/' + id;
-            notes[key] = { month, text };
+            notes[key] = { ...entry, month };
             return key;
         });
     }
@@ -214,6 +218,9 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             else put(next[table], id, clone(change.after));
         }
     }
+    // A notebook gesture (such as moving a selection with its children)
+    // must not partially apply when another session changed a selected entry.
+    if(conflicts.some(c => c.table === 'notes')) return {data:clone(source), conflicts};
     const habits = next.habitOrder.map(id => next.habits[id]).filter(Boolean);
     const tasks = [], used = new Set();
     for(const ids of Object.values(next.taskOrder)){
@@ -260,7 +267,21 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     if(source.monthlyNotes || Object.keys(next.notes).length){
         data.monthlyNotes = {};
         for(const [month,ids] of Object.entries(next.noteOrder)){
-            const list = ids.filter(key => next.notes[key]).map(key => ({id:key.slice(8), text:next.notes[key].text}));
+            const list = ids.filter(key => next.notes[key]).map(key => {
+                const {month:period, ...entry} = next.notes[key];
+                return {id:key.slice(8), ...entry};
+            });
+            const byId = new Map(list.map(entry => [entry.id, entry]));
+            for(const note of list){
+                if(!note.parentId) continue;
+                const parent = byId.get(note.parentId);
+                if(!parent || parent.parentId || parent.kind === 'separator' || parent === note || note.kind === 'separator'){
+                    const placement = changes.find(c => c.table === 'notes' &&
+                        (c.id === month + '/' + note.id || c.id === month + '/' + note.parentId));
+                    if(placement) conflict(placement,'note-parent-invalid');
+                    return {data:clone(source),conflicts};
+                }
+            }
             if(list.length) data.monthlyNotes[month] = list;
         }
     }
@@ -272,14 +293,14 @@ export async function initializeDocument({ run, target, legacy, marker, normaliz
     return run(async transaction => {
         const existing = await transaction.get(target);
         if(existing.exists()){
-            if(existing.data()._syncVersion !== SYNC_VERSION) throw new Error('unsupported-sync-version');
+            if(!supportsDocument(existing.data())) throw new Error('unsupported-sync-version');
             return existing.data();
         }
         const migratedBefore = await transaction.get(marker);
         if(migratedBefore.exists()) throw new Error('sync-document-missing');
         // Never migrate an offline cache. The original document is retained.
         const source = await transaction.get(legacy);
-        const migrated = { ...normalize(source.exists() ? source.data() : {}), _syncVersion:SYNC_VERSION, _rev:1 };
+        const migrated = { ...normalize(source.exists() ? source.data() : {}), _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:1 };
         transaction.set(target, migrated);
         transaction.set(marker, { version:SYNC_VERSION });
         return migrated;
@@ -294,13 +315,13 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
         const acknowledgement = await transaction.get(receipt);
         if(!snapshot.exists()) throw new Error('sync-document-missing');
         const remote = snapshot.data();
-        if(remote._syncVersion !== SYNC_VERSION) throw new Error('unsupported-sync-version');
+        if(!supportsDocument(remote)) throw new Error('unsupported-sync-version');
         if((acknowledgement.data()?.sequence || 0) >= batch.sequence) return { data:remote,
             conflicts:acknowledgement.data()?.sequence === batch.sequence ? acknowledgement.data().conflicts || [] : [] };
         const baseline = normalize(remote);
         const result = applyChanges(baseline, batch.changes);
         const changed = !equal(baseline, result.data);
-        const data = changed ? { ...result.data, _syncVersion:SYNC_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
+        const data = changed ? { ...remote, ...result.data, _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
         if(changed) transaction.set(target, data);
         transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
         return { data, conflicts:result.conflicts };

@@ -1,3 +1,4 @@
+import { orderedNotes } from './notebook.mjs';
 import { insights } from './insights.mjs';
 import { icon } from './icons.mjs';
 import { enter } from './motion.mjs';
@@ -80,8 +81,11 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         const group = node('article','recap-detail');
         const heading = node('h3','',format({month:'long',year:'numeric'}).format(asDate(month)));
         const entries = node('ol','story-list');
-        for(const note of list){
+        for(const note of orderedNotes(list)){
             const item = node('li','story-copy',note.text);
+            item.dataset.kind = note.kind || 'note';
+            item.classList.toggle('is-child',!!note.parentId);
+            if(note.important) item.prepend(icon('flag'));
             item.dir = 'auto';
             entries.append(item);
         }

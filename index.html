@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-release="20261217-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261216-3">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-1">
 
   <style>
     html { background: var(--bg); }
@@ -561,8 +561,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 .mobile-task-row.is-subtask::before { inset-inline-start:calc(10% + var(--subtask-indent) - .85rem); }
 .mobile-task-main { position: relative; display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: .3rem; width: 80%; min-width: 0; }
 .mobile-task-main .mobile-task-button { width: 100%; }
-.mobile-task-button,
-.mobile-add-task-button {
+.mobile-task-button {
   height: auto;
   min-height: 3.55rem;
   white-space: normal;
@@ -572,8 +571,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
 .mobile-task-button { display: flex; align-items: center; justify-content: center; gap: .45rem; }
 .mobile-task-button { border-radius: 1.75rem; }
-.mobile-add-task-button { display: grid; place-items: center; margin-top: .35rem; border-style: dashed; color: var(--frost-ink); }
-.mobile-add-task-button:hover { color: var(--frost-ink); border-color: rgba(var(--accent-rgb),.5); background: rgba(var(--accent-rgb),.09); }
 .mobile-task-empty { padding: 1rem 0 .25rem; }
 .task-important-mark { flex: 0 0 auto; color: var(--priority); font-size: .9em; text-shadow: 0 0 10px rgba(255,215,0,.34); }
 .task-rollover-mark { flex: 0 0 auto; color: currentColor; font-size: .8em; opacity: .58; }
@@ -792,8 +789,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261216-3">
-  <link rel="stylesheet" href="./src/recap.css?v=20261216-3">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-1">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-1">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -802,7 +799,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
       <div class="app-header-brand">
-        <button id="appTitle" class="app-logo text-lg font-extrabold tracking-wide" aria-label="HBTRK — revenir à l’accueil">HBTRK</button>
+        <button id="appTitle" class="app-logo text-lg font-extrabold tracking-wide" aria-label="HBTRK — revenir à l’accueil"><svg aria-hidden="true" viewBox="0 0 28 28"><path d="M5 5v18M23 5v18M5 14h5l4 4 9-10"/></svg><span>HBTRK</span></button>
         <div id="syncStatus" class="sync-status" role="status" aria-live="polite" data-state="loading" title="Connexion à Firebase">
           <span class="sync-status-dot" aria-hidden="true"></span>
           <span id="syncStatusLabel" class="sync-status-label">Connexion…</span>
@@ -898,6 +895,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         </button>
       </div>
     </div>
+    <button id="dayAdd" type="button" class="mobile-day-color" aria-haspopup="dialog" aria-label="Ajouter"></button>
     <button id="mobileDayColor" type="button" class="mobile-day-color" aria-label="Changer la couleur du jour">
       <span class="mobile-day-color-dot" aria-hidden="true"></span>
     </button>
@@ -1186,6 +1184,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261216-3"></script>
+  <script type="module" src="./app.js?v=20261217-1"></script>
 </body>
 </html>

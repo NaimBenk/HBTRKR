@@ -1,15 +1,15 @@
 import { createNotesUI } from './src/notes-ui.mjs';
 import { enter, feedback, move } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261216-3';
-import { SYNC_DOCUMENT, SYNC_VERSION, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-1';
+import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 import { normalizeMonthlyGoals } from './src/monthly-goals.mjs';
 import { colorPalettes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
-import { createLandscapeToggle } from './src/orientation.mjs';
+import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
@@ -298,9 +298,19 @@ function normalizeNotes(raw){
         const ids = new Set();
         const entries = list.map(entry => {
             if(typeof entry?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) || ids.has(entry.id)
-                || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('invalid-note');
+                || typeof entry.text !== 'string' || (!entry.text.trim() && entry.kind !== 'separator')) throw new Error('invalid-note');
             ids.add(entry.id);
-            return { id:entry.id, text:entry.text };
+            if(entry.kind !== undefined && !['separator','reflection'].includes(entry.kind)) throw new Error('invalid-note-kind');
+            return { id:entry.id, text:entry.text,
+                ...(entry.kind ? {kind:entry.kind} : {}),
+                ...(entry.important === true ? {important:true} : {}),
+                ...(entry.parentId ? {parentId:entry.parentId} : {}) };
+        });
+        const byId = new Map(entries.map(note => [note.id,note]));
+        entries.forEach(note => {
+            if(!note.parentId) return;
+            const parent = byId.get(note.parentId);
+            if(!parent || parent.parentId || parent.kind === 'separator' || note.kind === 'separator') throw new Error('invalid-note-parent');
         });
         if(entries.length) months[key] = entries;
     }
@@ -519,6 +529,8 @@ const habitsList = document.getElementById('habitsList');
 const dayPage = document.getElementById('dayPage');
 const dayTitle = document.getElementById('dayTitle');
 const dayTitleSub = document.getElementById('dayTitleSub');
+const dayAdd = document.getElementById('dayAdd');
+dayAdd.append(icon('add'));
 const mobileDayColor = document.getElementById('mobileDayColor');
 const dayHabitsList = document.getElementById('dayHabitsList');
 const mobileHabitsMode = document.getElementById('mobileHabitsMode');
@@ -615,20 +627,16 @@ let taskSelection = null;
 let taskDrag = null;
 const now = new Date(); let currentYear = now.getFullYear(); let currentMonth = now.getMonth();
 const phoneViewport = window.matchMedia('(max-width:639px), (pointer:coarse) and (orientation:landscape) and (max-height:639px)');
-const landscape = createLandscapeToggle({
-    orientation:screen.orientation, page:document, onChange:syncOrientationButton,
-    onUnavailable:() => showToast(t('Tourne ton téléphone pour passer en paysage.'))
-});
 let mobileDayMode = 'tasks';
 let preferredNoteDay = null;
-let expandedMonthKey = null;
+let expandedMonthKey = null, lastMonthKey = null;
 let expandedMonthMode = 'tasks';
 let expandedMonthFocusDateKey = null;
 let homeRenderDirty = false;
 let calendarYearObserver = null;
 let dayCellRefreshToken = 0;
 let minYear = 2025; let maxYear = currentYear + 5;
-const isSmall = () => landscape.locked || phoneViewport.matches;
+const isSmall = () => phoneViewport.matches;
 
 const formatDateKey = (d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 let calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
@@ -845,8 +853,17 @@ document.addEventListener('keydown', event => {
 
 menuCalendar.onclick = () => {
     closeNavPanel();
-    if(dayPage.classList.contains('hidden')) showDayPage(formatDateKey(new Date()));
-    else goHome();
+    if(dayPage.classList.contains('hidden')){
+        mobileDayMode = expandedMonthMode;
+        const now = formatDateKey(new Date());
+        const [year,month] = (expandedMonthKey || lastMonthKey || '').split('-').map(Number);
+        const first = year ? formatDateKey(new Date(year,month,1)) : now;
+        const sameMonth = key => key?.slice(0,7) === first.slice(0,7);
+        showDayPage([expandedMonthFocusDateKey,focusedDateKey,now].find(sameMonth) || first);
+    } else {
+        expandedMonthMode = mobileDayMode;
+        goHome(focusedDateKey);
+    }
 };
 
 menuImport.onclick = () => {
@@ -972,22 +989,22 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
 }
 
 function syncHomeModeControl(){
-    const visible = Boolean(expandedMonthKey) && !homePage.classList.contains('hidden');
+    const visible = !homePage.classList.contains('hidden');
     homeModeControl?.classList.toggle('hidden', !visible);
     document.documentElement.classList.toggle('has-home-mode-control', visible);
     if(!visible || !homeModeToggle) return;
-    const [year, month] = expandedMonthKey.split('-').map(Number);
-    homeModeToggle.setAttribute('aria-label', `Contenu de ${monthNameLong(month)} ${year}`);
+    homeModeToggle.setAttribute('aria-label', t('Contenu du mois'));
     syncModeToggleVisual(homeModeToggle, expandedMonthMode);
 }
 
 function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
+    notesUI.clear();
     clearTaskSelection();
     const todayKey = formatDateKey(new Date());
     const today = parseDateKey(todayKey);
     const targetDateKey = dateKey || (today.getFullYear() === year && today.getMonth() === month ? todayKey : null);
     const previousMonthKey = expandedMonthKey;
-    expandedMonthKey = `${year}-${month}`;
+    lastMonthKey = expandedMonthKey = `${year}-${month}`;
     expandedMonthMode = mode;
     expandedMonthFocusDateKey = targetDateKey;
     closeDayPanel();
@@ -1001,6 +1018,7 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
 }
 
 function setExpandedMonthMode(mode, year, month){
+    notesUI.clear();
     if(expandedMonthKey !== `${year}-${month}`) return openExpandedMonth(year, month, mode);
     if(expandedMonthMode === mode) return;
     clearTaskSelection();
@@ -1012,6 +1030,7 @@ function setExpandedMonthMode(mode, year, month){
 }
 
 function closeExpandedMonth(year, month){
+    notesUI.clear();
     if(expandedMonthKey !== `${year}-${month}`) return;
     clearTaskSelection();
     expandedMonthKey = null;
@@ -1060,7 +1079,7 @@ function makeHomeMonthCard(y, m){
         expand.setAttribute('aria-label', `${t('Développer')} · ${monthNameLong(m)} ${y}`);
         expand.title='Développer le mois';
         expand.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        expand.onclick=()=>openExpandedMonth(y,m,'tasks');
+        expand.onclick=()=>openExpandedMonth(y,m,expandedMonthMode);
         titleRow.append(mtitle, expand);
     }
     month.appendChild(titleRow);
@@ -1099,7 +1118,7 @@ function makeHomeMonthCard(y, m){
             btn.setAttribute('aria-label', calendarDateLabel.format(date));
             applyDayCellStyle(btn, dk);
             syncCurrentDayMarker(btn, dk);
-            btn.onclick=()=>openExpandedMonth(y,m,'tasks',dk);
+            btn.onclick=()=>openExpandedMonth(y,m,expandedMonthMode,dk);
             days.appendChild(btn);
         }
         month.appendChild(days);
@@ -1696,7 +1715,7 @@ function reorderRowsInContainer(container, rowSelector, dateKey, beforeSelector 
 
 function reorderRenderedTaskRows(dateKey){
     if(!dayPage.classList.contains('hidden') && mobileDayMode === 'tasks' && focusedDateKey === dateKey){
-        reorderRowsInContainer(dayHabitsList, '.mobile-task-row', dateKey, '.mobile-task-gesture-hint, .mobile-add-task-button');
+        reorderRowsInContainer(dayHabitsList, '.mobile-task-row', dateKey, '.mobile-task-gesture-hint');
     }
     const date = parseDateKey(dateKey);
     const card = expandedMonthCard(date.getFullYear(), date.getMonth());
@@ -1733,7 +1752,7 @@ function reorderRowAtPointer(row, container, rowSelector, clientY){
         return clientY < rect.top + rect.height / 2;
     });
     if(before) container.insertBefore(row, before);
-    else container.insertBefore(row, container.querySelector('.mobile-task-gesture-hint, .mobile-add-task-button'));
+    else container.insertBefore(row, container.querySelector('.mobile-task-gesture-hint'));
 }
 
 function bindTaskPointerGestures({ row, activationElement:surface, revealElement:reveal, task }){
@@ -2299,7 +2318,8 @@ function renderVisibleDataAfterFullChange(){
     refreshOpenSummaries();
     if(!dayPage.classList.contains('hidden') && focusedDateKey){
         markHomeRenderDirty();
-        showDayPage(focusedDateKey);
+        if(mobileDayMode === 'notes') refreshNotes(focusedDateKey.slice(0,7));
+        else showDayPage(focusedDateKey);
         return;
     }
     refreshExpandedHomeMonth();
@@ -2434,7 +2454,7 @@ function setSyncStatus(state, detail = ''){
     syncStatus.title = typeof detail === 'string' && detail ? detail : descriptions[state] || labels[state];
     syncStatus.setAttribute('aria-label', syncStatus.title);
     const blocked = !initialSynced && !localPreviewMode;
-    addHabitBtn.disabled = blocked;
+    addHabitBtn.disabled = dayAdd.disabled = blocked;
     menuImport.disabled = blocked;
     menuExport.disabled = blocked;
     const showNotice = !localPreviewMode && (state === 'error' || (state === 'offline' && blocked));
@@ -2629,7 +2649,7 @@ document.addEventListener('freeze', () => { flushPersistence(); });
 window.addEventListener('storage', event => {
     if(!syncClient || !event.key?.startsWith(syncClient.prefix)) return;
     try {
-        const cached = syncClient.read('cache');
+        const cached = syncClient.read('cache-v4');
         if(cached) syncClient.receive(cached, false);
         else syncClient.rebase();
         flushPersistence();
@@ -3155,16 +3175,18 @@ function populateMobileTasks(dateKey, container){
     hint.className = 'mobile-task-gesture-hint';
     hint.textContent = `${t('Maintenir pour sélectionner')} · ${t('Glisser à gauche pour marquer, à droite pour supprimer')}`;
     container.appendChild(hint);
-    const add = document.createElement('button');
-    add.type = 'button';
-    add.className = 'mobile-add-task-button w-4/5 px-4 py-3 rounded-full border transition text-xl font-semibold';
-    add.textContent = t('+ Tâche');
-    add.setAttribute('aria-label', `${t('Ajouter une tâche')} · ${parseDateKey(dateKey).toLocaleDateString(locale())}`);
-    add.onclick = () => addCompactTask(dateKey);
-    container.appendChild(add);
 }
 
+dayAdd.onclick = () => {
+    if(!focusedDateKey) return;
+    if(mobileDayMode === 'habits') addHabitBtn.click();
+    else if(mobileDayMode === 'notes') notesUI.add(focusedDateKey.slice(0,7));
+    else addCompactTask(focusedDateKey);
+};
+
 function syncMobileDayMode(){
+    dayAdd.title = t({notes:'Nouvelle note',habits:'Ajouter une habitude',tasks:'Ajouter une tâche'}[mobileDayMode]);
+    dayAdd.setAttribute('aria-label',dayAdd.title);
     dayPage.dataset.contentMode = mobileDayMode;
     syncModeToggleVisual(document.getElementById('mobileDayModeToggle'), mobileDayMode);
 }
@@ -3187,7 +3209,7 @@ function bindModeToggleSwipe(toggle, onModeChange){
     const selected = () => options.findIndex(option => option.dataset.mode === toggle.dataset.selectedMode);
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const commit = index => {
-        if(index === selected() || !options[index]) return;
+        if(!options[index] || (index === selected() && (toggle !== homeModeToggle || expandedMonthKey))) return;
         const mode = options[index].dataset.mode;
         syncModeToggleVisual(toggle, mode);
         onModeChange(mode);
@@ -3319,7 +3341,7 @@ function savePreference(key,value){
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
     applyPreferences(key === 'language');
     if(key !== 'language') return;
-    syncOrientationButton();
+    syncViewButton();
     calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
     shortMonths = localizedMonths('short');
     longMonths = localizedMonths('long');
@@ -3364,8 +3386,7 @@ bindModeToggleSwipe(
 bindModeToggleSwipe(
     homeModeToggle,
     mode => {
-        if(!expandedMonthKey) return;
-        const [year, month] = expandedMonthKey.split('-').map(Number);
+        const [year, month] = (expandedMonthKey || lastMonthKey || currentYear+'-'+currentMonth).split('-').map(Number);
         setExpandedMonthMode(mode, year, month);
     }
 );
@@ -3390,12 +3411,13 @@ if(mobileDayColor){
 
 function showDayPage(dateKey,replaceRoute = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
+    notesUI.clear();
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
     const fromCalendar = dayPage.classList.contains('hidden');
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
     if(fromCalendar || focusedDateKey !== dateKey || replaceRoute) window.scrollTo({ top:0, behavior:'instant' });
-    syncOrientationButton();
+    syncViewButton();
     const d=parseDateKey(dateKey);
     const notes = mobileDayMode === 'notes';
     const month = d.toLocaleDateString(locale(), { month:'long'});
@@ -3436,7 +3458,7 @@ function showDayPage(dateKey,replaceRoute = false){
 // or month instead of reusing a pixel offset from the old layout.
 let calendarAnchor = null;
 function rememberCalendarPosition(){
-    if(homePage.classList.contains('hidden') || landscape.pending) return;
+    if(homePage.classList.contains('hidden')) return;
     const x = window.innerWidth / 2;
     const y = window.innerHeight / 2;
     const center = document.elementFromPoint(x, y);
@@ -3460,28 +3482,13 @@ window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
     });
 });
 
-function syncOrientationButton(){
-    if(isSmall()){
-        appTitle.setAttribute('aria-pressed', String(landscape.locked));
-        appTitle.title = t(landscape.locked ? 'Déverrouiller la rotation' : 'Passer en paysage');
-    } else {
-        appTitle.removeAttribute('aria-pressed');
-        appTitle.title = t(dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier');
-    }
-    appTitle.setAttribute('aria-label', `HBTRK · ${appTitle.title}`);
+function syncViewButton(){
+    appTitle.title = t(dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier');
+    appTitle.setAttribute('aria-label', 'HBTRK · ' + appTitle.title);
 }
 
-syncOrientationButton();
-phoneViewport.addEventListener('change', syncOrientationButton);
-appTitle.onclick = () => {
-    if(landscape.pending) return;
-    if(isSmall()){
-        rememberCalendarPosition();
-        return landscape.toggle();
-    }
-    if(dayPage.classList.contains('hidden')) showDayPage(focusedDateKey || formatDateKey(new Date()));
-    else goHome();
-};
+syncViewButton();
+appTitle.onclick = menuCalendar.onclick;
 
 function refreshOpenSummaries(){
     if(!monthModal.classList.contains('hidden') && monthModal.dataset.year){
@@ -3561,16 +3568,16 @@ function openYearModal(year, {focus=true} = {}){
     displayRecap(String(year),yearConfig,focus);
 }
 
-function goHome(){
+function goHome(targetDate){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
-    const today = new Date();
+    const today = targetDate ? parseDateKey(targetDate) : new Date();
     const dateKey = formatDateKey(today);
     const year = today.getFullYear(), month = today.getMonth();
     if(homeRenderDirty) renderYears();
     mountYearCalendar(document.getElementById(`year-${year}`));
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
-    syncOrientationButton();
+    syncViewButton();
     updateRouteHash('#/home', !window.location.hash);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
@@ -3580,7 +3587,8 @@ addHabitBtn.onclick = ()=>{
     if(!initialSynced && !localPreviewMode) return;
     // reset champs de base
     document.getElementById('habitNameInput').value = '';
-    document.getElementById('habitStartInput').value = formatDateKey(new Date());
+    document.getElementById('habitStartInput').value = !dayPage.classList.contains('hidden') && focusedDateKey
+        ? focusedDateKey : formatDateKey(new Date());
 
     // weekly par défaut
     activateMode('weekly');
@@ -3750,6 +3758,18 @@ function router(){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     const hash = window.location.hash || '';
     const [, route, a] = hash.split('/');
+    try {
+        const resume = JSON.parse(sessionStorage.getItem('hbtrk:resume') || 'null');
+        sessionStorage.removeItem('hbtrk:resume');
+        if(resume?.hash === hash && ['habits','tasks','notes'].includes(resume.mode)){
+            if(route === 'day') mobileDayMode = resume.mode;
+            if(route === 'home'){
+                expandedMonthMode = resume.mode;
+                const [y,m] = (resume.month || '').split('-').map(Number);
+                if(y && m >= 0 && m < 12) return goHome(isValidDateKey(resume.date) ? resume.date : formatDateKey(new Date(y,m,1)));
+            }
+        }
+    } catch {}
     const small = isSmall();
     const today = formatDateKey(new Date());
 
@@ -3997,7 +4017,7 @@ function refreshNotes(month, focusId, action){
     }
 }
 const notesUI = createNotesUI({
-    t,label:monthLabel,notify:showToast,read:month => data.monthlyNotes?.[month] || [],
+    t,label:monthLabel,notify:showToast,bindModeToggleSwipe,read:month => data.monthlyNotes?.[month] || [],
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
         const next = {...data.monthlyNotes};
@@ -4255,6 +4275,10 @@ function createSyncClient(uid, send, storage = window.localStorage){
         },
         onConflict:conflicts => {
             setSyncStatus('conflict');
+            if(conflicts.some(change => change.reason === 'writer-downgrade')){
+                showToast(t('Ancienne version détectée. Exporte la copie précédente via « À vérifier ».'),'error');
+                return;
+            }
             if(conflicts.some(change => change.reason === 'notes-omitted')){
                 showToast(t('Ancienne version détectée. Exporte la copie locale de tes notes via « À vérifier ».'),'error');
                 return;
@@ -4292,7 +4316,7 @@ function applyRealtimeSnapshot(snap){
         return;
     }
     const value = snap.data();
-    if(value._syncVersion !== SYNC_VERSION){
+    if(!supportsDocument(value)){
         syncClient.failRead(new Error('unsupported-sync-version'));
         return;
     }
@@ -4544,6 +4568,20 @@ function initLocalPreview(){
         await showFirebaseDiagnostic();
         return;
     }
+    watchRelease({
+        current:document.documentElement.dataset.release,
+        ready:() => !taskSelection && !taskDrag && !syncClient?.inFlight &&
+            !document.querySelector('.exporting, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
+            !document.activeElement?.matches('input, textarea, [contenteditable=true]'),
+        reload:() => {
+            try {
+                sessionStorage.setItem('hbtrk:resume',JSON.stringify({hash:location.hash,
+                    mode:dayPage.classList.contains('hidden') ? expandedMonthMode : mobileDayMode,
+                    month:expandedMonthKey, date:expandedMonthFocusDateKey}));
+            } catch {}
+            location.reload();
+        }
+    });
     scheduleCalendarDateRefresh();
     const localPreview = ['127.0.0.1', 'localhost'].includes(window.location.hostname) && new URLSearchParams(window.location.search).has('preview');
     if(localPreview){

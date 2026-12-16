@@ -1,4 +1,4 @@
-import { changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
+import { WRITER_VERSION, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
 
 // Every unacknowledged batch has its own immutable localStorage key. Two tabs
 // cannot overwrite one another's queue; only the server acknowledgement removes it.
@@ -15,7 +15,7 @@ export class SyncClient {
         this.retryAttempt = 0;
         this.readError = null;
         this.writeError = null;
-        const cached = this.read('cache');
+        const cached = this.read('cache-v4') ?? this.read('cache');
         if(cached) this.receive(cached, false);
     }
     read(suffix){
@@ -29,9 +29,13 @@ export class SyncClient {
         const groups = new Map();
         for(let i = 0; i < this.storage.length; i++){
             const key = this.storage.key(i);
-            if(!key?.startsWith(this.prefix + 'op:')) continue;
+            // Older tabs must never acknowledge or remove a new operation.
+            // Still replay legacy journals through the field-level conflict checks.
+            if(!key?.startsWith(this.prefix + 'op4:') && !key?.startsWith(this.prefix + 'op:')) continue;
             const batch = JSON.parse(this.storage.getItem(key));
             if(!batch || !Array.isArray(batch.changes) || !batch.stream || !Number.isInteger(batch.sequence)) throw new Error('invalid-local-operation');
+            if(![this.prefix+'op:'+batch.id,this.prefix+'op4:'+batch.id].includes(key)) throw new Error('invalid-local-operation');
+            Object.defineProperty(batch,'storageKey',{value:key});
             if(!groups.has(batch.stream)) groups.set(batch.stream, []);
             groups.get(batch.stream).push(batch);
         }
@@ -80,10 +84,23 @@ export class SyncClient {
             return;
         }
         const incoming = this.normalize(remote);
+        if(remote._writerVersion === WRITER_VERSION) incoming._writerVersion = WRITER_VERSION;
+        // A pre-upgrade writer can still reach a project until its rules have
+        // been published. Keep the last confirmed state for explicit recovery.
+        const downgraded = this.remote?._writerVersion === WRITER_VERSION && !remote._writerVersion;
+        if(downgraded && !confirmed){ this.rebase(); return; }
+        if(downgraded && incoming._rev > this.remote._rev){
+            const saved = this.savedConflicts();
+            if(!saved.some(entry => entry.writerRevision === this.remote._rev)){
+                const conflicts = [{reason:'writer-downgrade',before:this.remote}];
+                this.write('conflicts',[...saved,{writerRevision:this.remote._rev,conflicts}].slice(-20));
+                this.onConflict(conflicts);
+            }
+        }
         // Current clients send {} after deleting the last note. If an older
         // full-document writer strips the field, retain the last verified copy
         // for recovery, without silently resurrecting potentially stale notes.
-        if(confirmed && incoming.monthlyNotes === undefined && this.remote?.monthlyNotes &&
+        if(!downgraded && confirmed && incoming.monthlyNotes === undefined && this.remote?.monthlyNotes &&
             Object.keys(this.remote.monthlyNotes).length && incoming._rev > this.remote._rev){
             const saved = this.savedConflicts();
             const revision = this.remote._rev;
@@ -98,7 +115,7 @@ export class SyncClient {
         if(confirmed){
             // Cache is disposable; failure to cache must not lose a pending operation.
             try {
-                if((this.read('cache')?._rev || 0) <= (this.remote._rev || 0)) this.write('cache', this.remote);
+                if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) this.write('cache-v4', this.remote);
             } catch { this.onStatus('error', 'Le stockage local est plein. Exporte une sauvegarde.'); }
         }
         this.rebase();
@@ -120,7 +137,7 @@ export class SyncClient {
         if(restoring) changes.forEach(change => { if(change.kind === 'add') change.restore = true; });
         const batch = { id:this.id(), stream:this.stream, sequence:++this.sequence, createdAt:Date.now(), changes };
         // Synchronous durability BEFORE advancing the baseline or starting network I/O.
-        this.write('op:' + batch.id, batch);
+        this.write('op4:' + batch.id, batch);
         if(undoable){
             try { this.storeHistory([...this.history(), { id:batch.id, changes:inverseChanges(changes) }]); }
             catch { /* Undo storage is optional; the durable pending write is not. */ }
@@ -171,7 +188,7 @@ export class SyncClient {
                         this.onConflict(result.conflicts);
                     }
                 }
-                this.storage.removeItem(this.prefix + 'op:' + batch.id);
+                this.storage.removeItem(batch.storageKey);
                 this.receive(result.data, true);
             }
             this.retryAttempt = 0;

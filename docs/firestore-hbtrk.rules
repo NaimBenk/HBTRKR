@@ -24,6 +24,12 @@ service cloud.firestore {
       allow create, update: if isHbtrkOwner() && (
         (documentId == 'fourpill-v3'
           && request.resource.data._syncVersion == 3
+          && request.resource.data._writerVersion == 4
+          && (resource == null ? request.resource.data._rev == 1
+              : (request.resource.data._rev == resource.data._rev + 1
+                && resource.data.get('_writerVersion', 3) <= 4
+                && request.resource.data.keys().hasAll(resource.data.keys())))
+          && request.resource.data.get('monthlyNotes', {}) is map
           && request.resource.data._rev is int
           && request.resource.data._rev > 0
           && request.resource.data.habits is list
@@ -35,6 +41,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['sequence', 'conflicts'])
           && request.resource.data.sequence is int
           && request.resource.data.sequence > 0
+          && (resource == null || request.resource.data.sequence > resource.data.sequence)
           && request.resource.data.conflicts is list)
       );
 

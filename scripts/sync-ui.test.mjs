@@ -10,11 +10,11 @@ const extract = name => source.match(new RegExp(`function ${name}\\([^]*?\\n\\}`
 test('an initial access failure shows a visible explanation and prevents empty imports/exports',()=>{
     const context={initialSynced:false,localPreviewMode:false,
         syncStatus:{dataset:{},setAttribute(){}},syncStatusLabel:{},
-        syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},menuImport:{},menuExport:{},
+        syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},dayAdd:{},menuImport:{},menuExport:{},
         t:value=>value, updateUndoButton(){},showInitialSyncState(){}};
     runInNewContext(`${extract('setSyncStatus')}\nsetSyncStatus('error','Accès Firebase refusé');`,context);
     assert.equal(context.syncNotice.hidden,false);assert.equal(context.syncNoticeMessage.textContent,'Accès Firebase refusé');
-    assert.equal(context.addHabitBtn.disabled,true);assert.equal(context.menuImport.disabled,true);assert.equal(context.menuExport.disabled,true);
+    assert.equal(context.dayAdd.disabled,true);assert.equal(context.addHabitBtn.disabled,true);assert.equal(context.menuImport.disabled,true);assert.equal(context.menuExport.disabled,true);
     context.initialSynced=true;
     runInNewContext("setSyncStatus('saved');",context);
     assert.equal(context.syncNotice.hidden,true);assert.equal(context.addHabitBtn.disabled,false);assert.equal(context.menuExport.disabled,false);
@@ -23,7 +23,7 @@ test('an initial access failure shows a visible explanation and prevents empty i
 test('a cached calendar remains usable and exportable during an access error',()=>{
     const context={initialSynced:true,localPreviewMode:false,
         syncStatus:{dataset:{},setAttribute(){}},syncStatusLabel:{},
-        syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},menuImport:{},menuExport:{},
+        syncNotice:{hidden:true},syncNoticeMessage:{},addHabitBtn:{},dayAdd:{},menuImport:{},menuExport:{},
         t:value=>value, updateUndoButton(){},showInitialSyncState(){throw Error('must not replace cached calendar');}};
     runInNewContext(`${extract('setSyncStatus')}\nsetSyncStatus('error','Accès Firebase refusé');`,context);
     assert.equal(context.syncNotice.hidden,false);assert.equal(context.menuExport.disabled,false);
