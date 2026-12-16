@@ -1,3 +1,7 @@
+import { insights } from './insights.mjs';
+import { icon } from './icons.mjs';
+import { enter } from './motion.mjs';
+
 function node(tag, className, text){
     const element = document.createElement(tag);
     if(className) element.className = className;
@@ -9,7 +13,7 @@ const ratio = item => item.planned ? item.done + ' / ' + item.planned : '—';
 const fraction = (done,total) => total ? done + ' / ' + total : '—';
 const tone = delta => delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
 
-export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
+export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNotes = {}}){
     const {annual,task,goal,previous,earlier,points} = stats;
     const format = options => new Intl.DateTimeFormat(locale,{timeZone:'UTC',...options});
     const short = format({month:'short'});
@@ -33,8 +37,64 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
     heading.append(brand,node('h3','',dateRange(stats)));
     slide.append(heading);
     host.replaceChildren(slide);
+    const tips = insights(stats,t);
+    function tip(items){
+        const box = node('aside','recap-tip no-export');
+        const text = node('p');
+        text.setAttribute('aria-live','polite');
+        const label = node('strong','',t('Piste de réflexion'));
+        const inner = node('div');
+        inner.append(label,text);
+        box.append(icon('tip'),inner);
+        const counter = node('bdi','');
+        let index = 0;
+        function update(){
+            text.textContent = items[index];
+            counter.textContent = (index+1)+' / '+items.length;
+        }
+        update();
+        if(items.length > 1){
+            const next = node('button','tip-next');
+            next.type = 'button';
+            next.setAttribute('aria-label',t('Piste suivante'));
+            next.title = t('Piste suivante');
+            next.append(counter,icon('next'));
+            next.onclick = () => {
+                index = (index+1)%items.length;
+                update();
+                enter(text,1);
+            };
+            box.append(next);
+        }
+        return box;
+    }
+    function emptySection(className,text){
+        const section = node('section',className+' no-export');
+        section.append(node('p','recap-empty',t(text)));
+        host.append(section);
+    }
+    const notebook = node('section','recap-stories no-export');
+    notebook.append(node('p','recap-privacy',t('Notes privées · hors présentation et export PNG')));
+    for(const [month, list] of Object.entries(monthlyNotes).sort(([a],[b]) => a.localeCompare(b))){
+        if(!month.startsWith(stats.period) || !list.length) continue;
+        const group = node('article','recap-detail');
+        const heading = node('h3','',format({month:'long',year:'numeric'}).format(asDate(month)));
+        const entries = node('ol','story-list');
+        for(const note of list){
+            const item = node('li','story-copy',note.text);
+            item.dir = 'auto';
+            entries.append(item);
+        }
+        group.append(heading,entries);
+        notebook.append(group);
+    }
+    if(notebook.children.length === 1) notebook.append(node('p','recap-empty',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')));
+    host.append(notebook);
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));
+        slide.append(tip(tips.overview));
+        emptySection('recap-rhythm','Cette période n’a pas encore commencé.');
+        emptySection('recap-details','Cette période n’a pas encore commencé.');
         return;
     }
     const scores = node('div','recap-scores');
@@ -98,7 +158,8 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
                     for(const button of available) button.tabIndex = button === col ? 0 : -1;
                     reveal();
                 };
-                col.onblur = col.onpointerleave = () => { tooltip.hidden = true; };
+                col.onblur = () => { tooltip.hidden = true; };
+                col.onpointerleave = event => { if(event.pointerType !== 'touch') tooltip.hidden = true; };
                 col.onkeydown = event => {
                     const step = document.documentElement.dir === 'rtl' ? -1 : 1;
                     const target = {ArrowLeft:position-step,ArrowRight:position+step,Home:0,End:available.length-1}[event.key];
@@ -108,12 +169,14 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
                 };
             }
             const bar = node('span','recap-bar');
+            bar.style.setProperty('--delay',Math.min(14,index)*9+'ms');
             if(point.planned){
                 bar.style.height = point.percent + '%';
                 if(!point.done) bar.classList.add('is-zero');
                 else if(point.done === point.planned) bar.classList.add('is-perfect');
             }
             const tick = node('span','recap-tick',label);
+            if(annual && !isWeek) tick.dataset.month = String(day);
             if(!annual && !isWeek && day !== 1 && day % 5 !== 0) tick.classList.add('minor');
             col.append(bar,tick);
             if((annual || isWeek) && point.planned) col.append(node('bdi','recap-point',pct(point.percent)));
@@ -154,6 +217,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
         note('Tâches',t('Non fait'),String(task.missed),-1);
     }
     if(notes.children.length) slide.append(notes);
+    slide.append(tip(tips.overview));
 
     if(stats.planned){
         const rhythm = node('section','recap-slide recap-rhythm');
@@ -172,8 +236,9 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
             t('Après une habitude manquée, à quelle fréquence l’as-tu validée dès la prochaine occasion prévue ?')));
         if(previous.recovery.planned) info.append(node('bdi','',dateRange(previous) + ' · ' + pct(previous.recovery.percent)));
         rhythm.append(rhythmTitle,metrics,drawChart(stats.weekdays,true),info);
+        rhythm.append(tip(tips.rhythm));
         host.append(rhythm);
-    }
+    } else emptySection('recap-rhythm','Aucune habitude planifiée');
 
     const details = node('div','recap-details');
     const section = label => {
@@ -240,7 +305,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
             facts.append(node('span',key,t(label) + ' · ' + task[key]));
         }
         if(task.priority.planned) facts.append(node('span','',t('Prioritaires terminées') + ' · ' + ratio(task.priority)));
-        card.append(track,facts);
+        card.append(track,facts,tip(tips.tasks));
     }
     if(!annual) details.append(goalsPanel(stats.period));
     else if(goal.planned || goal.pending){
@@ -257,5 +322,6 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
             card.append(list);
         }
     }
+    if(!details.children.length) details.append(node('p','recap-empty',t('Aucune donnée pour cette période.')));
     host.append(details);
 }

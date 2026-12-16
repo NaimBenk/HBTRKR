@@ -1,4 +1,7 @@
-import { SyncClient } from './src/sync-client.mjs?v=20260909-2';
+import { createNotesUI } from './src/notes-ui.mjs';
+import { enter, feedback, move } from './src/motion.mjs';
+import { icon } from './src/icons.mjs';
+import { SyncClient } from './src/sync-client.mjs?v=20261216-3';
 import { SYNC_DOCUMENT, SYNC_VERSION, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -280,10 +283,28 @@ function normalizeData(raw){
         taskRolloverSkips,
         dayColors,
         completions,
+        ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes) } : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
         _rev: Number.isFinite(Number(safe._rev)) ? Number(safe._rev) : 0,
         ...(typeof safe._lastWriteId === 'string' ? { _lastWriteId:safe._lastWriteId } : {})
     };
+}
+
+function normalizeNotes(raw){
+    const months = {};
+    if(!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('invalid-notes');
+    for(const [key, list] of Object.entries(raw)){
+        if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key) || !Array.isArray(list)) throw new Error('invalid-period');
+        const ids = new Set();
+        const entries = list.map(entry => {
+            if(typeof entry?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) || ids.has(entry.id)
+                || typeof entry.text !== 'string' || !entry.text.trim()) throw new Error('invalid-note');
+            ids.add(entry.id);
+            return { id:entry.id, text:entry.text };
+        });
+        if(entries.length) months[key] = entries;
+    }
+    return months;
 }
 
 function exportableData(source = data){
@@ -315,6 +336,7 @@ function exportableData(source = data){
         taskRolloverSkips: normalized.taskRolloverSkips,
         dayColors: normalized.dayColors,
         completions: normalized.completions,
+        ...(normalized.monthlyNotes ? { monthlyNotes:normalized.monthlyNotes } : {}),
         ...(normalized.monthlyGoals ? { monthlyGoals:normalized.monthlyGoals } : {})
     };
 }
@@ -344,6 +366,9 @@ function validateBackupData(payload){
     if(!payload.completions || typeof payload.completions !== 'object' || Array.isArray(payload.completions)) return false;
     if(payload.taskRolloverSkips !== undefined && (!payload.taskRolloverSkips || typeof payload.taskRolloverSkips !== 'object' || Array.isArray(payload.taskRolloverSkips))) return false;
     if(payload.dayColors !== undefined && (!payload.dayColors || typeof payload.dayColors !== 'object' || Array.isArray(payload.dayColors))) return false;
+    if(payload.monthlyNotes !== undefined){
+        try { normalizeNotes(payload.monthlyNotes); } catch { return false; }
+    }
     if(payload.monthlyGoals !== undefined && (!payload.monthlyGoals || typeof payload.monthlyGoals !== 'object' || Array.isArray(payload.monthlyGoals))) return false;
     const habitsValid = payload.habits.every(habit => habit?.mode === 'once'
         ? Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate)
@@ -370,7 +395,8 @@ function backupSummary(source){
     const tasks = source.tasks.filter(task => task.kind !== 'separator').length;
     const separators = source.tasks.length - tasks;
     const completedHabits = Object.values(source.completions).reduce((total, day) => total + Object.keys(day).length, 0);
-    return `${source.habits.length} habitude${source.habits.length !== 1 ? 's' : ''}, ${tasks} tâche${tasks !== 1 ? 's' : ''}, ${separators} séparation${separators !== 1 ? 's' : ''} et ${completedHabits} validation${completedHabits !== 1 ? 's' : ''}`;
+    const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,0);
+    return `${source.habits.length} habitude${source.habits.length !== 1 ? 's' : ''}, ${tasks} tâche${tasks !== 1 ? 's' : ''}, ${separators} séparation${separators !== 1 ? 's' : ''} et ${completedHabits} validation${completedHabits !== 1 ? 's' : ''}` + (notes ? ' · '+t('Notes')+' '+notes : '');
 }
 
 function getHabitStatus(dateKey, habitName){
@@ -401,7 +427,11 @@ function showToast(message, tone = 'info'){
     toast.className = `app-toast${tone === 'error' ? ' app-toast--error' : ''}`;
     toast.textContent = message;
     stack.appendChild(toast);
-    window.setTimeout(() => toast.remove(), 3200);
+    window.setTimeout(() => {
+        const fade = move(toast,[{opacity:1},{opacity:0,transform:'translateY(4px)'}],140);
+        if(fade) fade.finished.then(()=>toast.remove(),()=>toast.remove());
+        else toast.remove();
+    },3000);
 }
 
 function bindInputEnterSubmit(form, submitButton){
@@ -523,6 +553,7 @@ fileInput.addEventListener('change', async (e) => {
 
     const previousRevision = Number.isFinite(Number(data._rev)) ? Number(data._rev) : 0;
     const normalized = normalizeData(imported);
+    if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
@@ -532,7 +563,7 @@ fileInput.addEventListener('change', async (e) => {
     clearAllCaches();
     closeDayColorPicker();
     renderVisibleDataAfterFullChange();
-    persistDebounced(0);
+    if(!await persistDebounced(0)) return;
     showToast(`Importation réussie · ${backupSummary(data)}.`);
 
     } catch (err) {
@@ -589,6 +620,7 @@ const landscape = createLandscapeToggle({
     onUnavailable:() => showToast(t('Tourne ton téléphone pour passer en paysage.'))
 });
 let mobileDayMode = 'tasks';
+let preferredNoteDay = null;
 let expandedMonthKey = null;
 let expandedMonthMode = 'tasks';
 let expandedMonthFocusDateKey = null;
@@ -956,7 +988,7 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
     const targetDateKey = dateKey || (today.getFullYear() === year && today.getMonth() === month ? todayKey : null);
     const previousMonthKey = expandedMonthKey;
     expandedMonthKey = `${year}-${month}`;
-    expandedMonthMode = mode === 'tasks' ? 'tasks' : 'habits';
+    expandedMonthMode = mode;
     expandedMonthFocusDateKey = targetDateKey;
     closeDayPanel();
     if(previousMonthKey && previousMonthKey !== expandedMonthKey){
@@ -969,11 +1001,10 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
 }
 
 function setExpandedMonthMode(mode, year, month){
-    const nextMode = mode === 'tasks' ? 'tasks' : 'habits';
-    if(expandedMonthKey !== `${year}-${month}`) return openExpandedMonth(year, month, nextMode);
-    if(expandedMonthMode === nextMode) return;
+    if(expandedMonthKey !== `${year}-${month}`) return openExpandedMonth(year, month, mode);
+    if(expandedMonthMode === mode) return;
     clearTaskSelection();
-    expandedMonthMode = nextMode;
+    expandedMonthMode = mode;
     closeDayColorPicker();
     refreshHomeMonthCard(year, month);
     syncHomeModeControl();
@@ -1005,7 +1036,7 @@ function makeHomeMonthCard(y, m){
     const mtitle=document.createElement('button');
     mtitle.type='button';
     mtitle.className='month-name-button';
-    mtitle.textContent=expanded ? monthNameLong(m) : monthNameShort(m);
+    mtitle.textContent=expanded ? monthNameLong(m)+' '+y : monthNameShort(m);
     mtitle.dataset.year=y;
     mtitle.dataset.month=m;
     mtitle.setAttribute('aria-label', `${t('Voir le bilan')} · ${monthNameLong(m)} ${y}`);
@@ -1035,6 +1066,10 @@ function makeHomeMonthCard(y, m){
     month.appendChild(titleRow);
 
     if(expanded){
+        if(expandedMonthMode === 'notes'){
+            month.append(notesUI.panel(formatDateKey(new Date(y,m,1)).slice(0,7)));
+            return month;
+        }
         const meta=document.createElement('div');
         meta.className='compact-month-meta';
         meta.textContent=expandedMonthMeta(y,m,expandedMonthMode);
@@ -1934,6 +1969,7 @@ function bindTaskRow(row, task, shell, button){
         const currentIndex = TASK_STATUS_CYCLE.indexOf(task.status);
         task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
         syncRenderedTaskState(task);
+        feedback(button);
         refreshCompactProgress(task.date);
         persistDebounced();
     };
@@ -1969,6 +2005,7 @@ async function addCompactTask(dateKey){
     });
     if(rawTasks === null) return;
     const added = { task:0, child:0, title:0, separator:0 };
+    const inserted = new Set();
     const parentIds = new Map();
     let skippedDuplicates = 0;
     let skippedChildren = 0;
@@ -1986,6 +2023,7 @@ async function addCompactTask(dateKey){
             continue;
         }
         const id = makeTaskId();
+        if(inserted.size < 10) inserted.add(id);
         data.tasks.push({ id, name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false,
             rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) });
         if(!isChild && kind === 'task') parentIds.set(index, id);
@@ -1997,6 +2035,9 @@ async function addCompactTask(dateKey){
         return;
     }
     rerenderTaskViews(dateKey);
+    for(const row of document.querySelectorAll('[data-task-id]')){
+        if(inserted.has(row.dataset.taskId) && row.getClientRects().length) enter(row);
+    }
     persistDebounced();
     const summary = [
         added.task ? `${added.task} tâche${added.task > 1 ? 's' : ''}` : '',
@@ -2501,14 +2542,19 @@ function syncCurrentDayMarker(element, dateKey, todayKey = formatDateKey(new Dat
 function syncDayNavigationState(){
     if(!focusedDateKey) return;
     const todayButton = document.getElementById('todayBtn');
-    const selected = focusedDateKey === formatDateKey(new Date());
+    const today = formatDateKey(new Date());
+    const monthMode = dayPage.dataset.contentMode === 'notes';
+    const selected = monthMode ? focusedDateKey.slice(0,7) === today.slice(0,7) : focusedDateKey === today;
     dayPage.classList.toggle('is-current-day', selected);
     todayButton.classList.toggle('is-selected-day', selected);
     todayButton.setAttribute('aria-pressed', String(selected));
-    if(selected) todayButton.setAttribute('aria-current', 'date');
+    if(selected) todayButton.setAttribute('aria-current', monthMode ? 'time' : 'date');
     else todayButton.removeAttribute('aria-current');
     // Resolve on click, not when this page was first opened before midnight.
-    todayButton.onclick = () => showDayPage(formatDateKey(new Date()));
+    todayButton.onclick = () => {
+        if(monthMode) preferredNoteDay = null;
+        showDayPage(formatDateKey(new Date()));
+    };
 }
 
 function refreshCalendarDate(){
@@ -2680,6 +2726,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
     setHabitStatus(dateKey, h.name, done ? HABIT_STATUS.PENDING : HABIT_STATUS.DONE);
     clearHabitCaches(h.name);
     syncHabitToggleButtonState(btn, h, dateKey, opts);
+    feedback(btn);
     scheduleHabitRefresh(h, dateKey);
     if (typeof onChanged === 'function') onChanged();
     updateDayCell(dateKey);
@@ -3118,9 +3165,8 @@ function populateMobileTasks(dateKey, container){
 }
 
 function syncMobileDayMode(){
-    const tasksMode=mobileDayMode === 'tasks';
     dayPage.dataset.contentMode = mobileDayMode;
-    syncModeToggleVisual(document.getElementById('mobileDayModeToggle'), tasksMode ? 'tasks' : 'habits');
+    syncModeToggleVisual(document.getElementById('mobileDayModeToggle'), mobileDayMode);
 }
 
 function syncModeToggleVisual(toggle, mode){
@@ -3301,9 +3347,13 @@ bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 
 function setMobileDayMode(mode){
     clearTaskSelection();
-    mobileDayMode=mode === 'tasks' ? 'tasks' : 'habits';
-    syncMobileDayMode();
-    if(focusedDateKey) showDayPage(focusedDateKey);
+    preferredNoteDay = mode === 'notes' && focusedDateKey ? parseDateKey(focusedDateKey).getDate() : null;
+    mobileDayMode = mode;
+    closeDayColorPicker();
+    if(focusedDateKey){
+        showDayPage(focusedDateKey,true);
+        enter(dayHabitsList);
+    }
 }
 
 bindModeToggleSwipe(
@@ -3338,30 +3388,48 @@ if(mobileDayColor){
     });
 }
 
-function showDayPage(dateKey){
+function showDayPage(dateKey,replaceRoute = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
     const fromCalendar = dayPage.classList.contains('hidden');
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
-    if(fromCalendar) window.scrollTo({ top:0, behavior:'instant' });
+    if(fromCalendar || focusedDateKey !== dateKey || replaceRoute) window.scrollTo({ top:0, behavior:'instant' });
     syncOrientationButton();
     const d=parseDateKey(dateKey);
-    const month = d.toLocaleDateString(locale(), { month: 'long'});
-    const rest = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' });
-    dayTitle.innerHTML = `${month}<br> ${rest}`;
-    dayTitleSub.textContent=dateKey;
+    const notes = mobileDayMode === 'notes';
+    const month = d.toLocaleDateString(locale(), { month:'long'});
+    const rest = d.toLocaleDateString(locale(), { weekday:'long', day:'numeric' });
+    if(notes) preferredNoteDay ??= d.getDate();
+    if(notes) dayTitle.textContent = monthLabel(dateKey.slice(0,7));
+    else dayTitle.innerHTML = `${month}<br> ${rest}`;
+    dayTitleSub.textContent = notes ? '' : dateKey;
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
     applyMobileDayAppearance(dateKey);
     syncMobileDayMode();
-    if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
+    if(notes) dayHabitsList.replaceChildren(notesUI.panel(dateKey.slice(0,7)));
+    else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList, true);
+    document.querySelector('#todayBtn span').textContent = t(notes ? 'Ce mois' : 'Aujourd’hui');
     syncDayNavigationState();
-    document.getElementById('prevDay').onclick=()=>{ const p=new Date(d); p.setDate(p.getDate()-1); showDayPage(formatDateKey(p)); };
-    document.getElementById('nextDay').onclick=()=>{ const n=new Date(d); n.setDate(n.getDate()+1); showDayPage(formatDateKey(n)); };
+    for(const step of [-1,1]){
+        const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');
+        button.setAttribute('aria-label',t(notes ? (step < 0 ? 'Mois précédent' : 'Mois suivant') : (step < 0 ? 'Jour précédent' : 'Jour suivant')));
+        button.onclick = () => {
+            const next = new Date(d);
+            if(notes){
+                next.setMonth(next.getMonth()+step,1);
+                const last = new Date(next.getFullYear(),next.getMonth()+1,0).getDate();
+                next.setDate(Math.min(last,preferredNoteDay));
+            } else next.setDate(next.getDate()+step);
+            showDayPage(formatDateKey(next));
+            enter(dayHabitsList,step);
+            enter(dayTitle,step);
+        };
+    }
     syncHomeModeControl();
-    updateRouteHash(`#/day/${dateKey}`);
+    updateRouteHash(`#/${notes ? 'notes' : 'day'}/${dateKey}`,replaceRoute);
 }
 
 // The calendar changes its column count on rotation. Preserve a visible day
@@ -3417,14 +3485,14 @@ appTitle.onclick = () => {
 
 function refreshOpenSummaries(){
     if(!monthModal.classList.contains('hidden') && monthModal.dataset.year){
-        const scrollTop = monthSummary.parentElement.scrollTop;
+        const scrollTop = monthSummary.scrollTop;
         openMonthModal(Number(monthModal.dataset.year), Number(monthModal.dataset.month), { focus:false });
-        monthSummary.parentElement.scrollTop = scrollTop;
+        monthSummary.scrollTop = scrollTop;
     }
     if(!yearModal.classList.contains('hidden') && yearModal.dataset.year){
-        const scrollTop = yearSummary.parentElement.scrollTop;
+        const scrollTop = yearSummary.scrollTop;
         openYearModal(Number(yearModal.dataset.year), { focus:false });
-        yearSummary.parentElement.scrollTop = scrollTop;
+        yearSummary.scrollTop = scrollTop;
     }
 }
 
@@ -3443,7 +3511,17 @@ function displayRecap(period, config, focus){
     title.textContent = stats.annual ? period : monthNameLong(Number(period.slice(5)) - 1) + ' ' + period.slice(0,4);
     root.dataset.year = period.slice(0,4);
     root.classList.toggle('has-regularity',stats.planned > 0);
-    if(focus || !stats.planned){
+    config.subtitle.textContent = t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel');
+    if(stats.current){
+        const dateFormat = new Intl.DateTimeFormat(locale(),{day:'numeric', month:'short',timeZone:'UTC'});
+        config.subtitle.textContent += ' · ' + dateFormat.format(new Date(stats.start)) + ' – ' + dateFormat.format(new Date(stats.end));
+    }
+    if(focus){
+        syncModeToggleVisual(config.tabs,'overview');
+        setActionLabel(config.prettyBtn,t('Présentation'));
+        if(!config.downloadBtn.disabled) setActionLabel(config.downloadBtn,t('Télécharger PNG'));
+    }
+    if(focus || (!stats.planned && root.classList.contains('is-presenting'))){
         host.dataset.slide = 'overview';
         syncModeToggleVisual(slider,'overview');
     }
@@ -3465,11 +3543,12 @@ function displayRecap(period, config, focus){
         }
         return best ? Math.round(best * 100) : null;
     };
-    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record});
+    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record,monthlyNotes:data.monthlyNotes});
     root.classList.remove('hidden');
     root.classList.add('flex');
     if(focus){
-        host.parentElement.scrollTop = 0;
+        host.querySelector('[data-view=overview]')?.classList.add('play-chart');
+        host.scrollTop = 0;
         requestAnimationFrame(() => closeBtn.focus({preventScroll:true}));
     }
 }
@@ -3674,7 +3753,12 @@ function router(){
     const small = isSmall();
     const today = formatDateKey(new Date());
 
-    if (route === 'day') {
+    if (route === 'day' || route === 'notes') {
+    if(route === 'notes'){
+        if(mobileDayMode !== 'notes') preferredNoteDay = null;
+        mobileDayMode = 'notes';
+    }
+    else if(mobileDayMode === 'notes') mobileDayMode = 'tasks';
     const dateKey = isValidDateKey(a) ? a : today;
     if(a !== dateKey) history.replaceState(null, '', `#/day/${dateKey}`);
     showDayPage(dateKey);
@@ -3717,25 +3801,47 @@ const showAuthModal = () => {
     requestAnimationFrame(() => (authEmail.value ? authPass : authEmail).focus());
 };
 const hideAuthModal = () => { authModal.classList.add('hidden'); authModal.classList.remove('flex'); };
+function setActionLabel(button,label){
+    button.querySelector('span').textContent = label;
+    button.title = label;
+    button.setAttribute('aria-label',label);
+}
 function bindRecap(root,host,title,prefix){
     const prettyBtn = document.getElementById(prefix + 'PrettyBtn');
     const downloadBtn = document.getElementById(prefix + 'DownloadBtn');
     const closeBtn = root.querySelector('.close-button');
     const slider = root.querySelector('.recap-switch');
-    bindModeToggleSwipe(slider, mode => {
+    const tabs = root.querySelector('.recap-tabs');
+    const subtitle = recapNode('p', '', 'recap-subtitle');
+    const heading = recapNode('div', undefined, 'recap-title-group');
+    title.replaceWith(heading);
+    heading.append(title,subtitle);
+    prettyBtn.prepend(icon('screen'));
+    downloadBtn.prepend(icon('download'));
+    const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
+    for(const button of tabs.children) button.prepend(icon(symbols[button.dataset.mode]));
+    function select(mode){
         host.dataset.slide = mode;
-        host.parentElement.scrollTop = 0;
-    });
+        host.scrollTop = 0;
+        const panel = Array.from(host.children).find(child => child.getClientRects().length);
+        if(panel){
+            panel.classList.add('play-chart');
+            enter(panel);
+        }
+    }
+    bindModeToggleSwipe(slider,select);
+    bindModeToggleSwipe(tabs,select);
     function present(active){
         root.classList.toggle('is-presenting',active);
-        if(!active) {
-            host.dataset.slide = 'overview';
-            syncModeToggleVisual(slider,'overview');
-        }
+        // Never reveal the notebook automatically when returning to a live audience.
+        if(active && tabs.dataset.selectedMode === 'notes') syncModeToggleVisual(tabs,'overview');
+        const mode = tabs.dataset.selectedMode;
+        const slide = mode === 'regularity' && root.classList.contains('has-regularity') ? 'regularity' : 'overview';
+        syncModeToggleVisual(slider,slide);
+        select(active ? slide : mode);
         prettyBtn.setAttribute('aria-pressed',String(active));
-        prettyBtn.textContent = t(active ? 'Vue normale' : 'Présentation');
-        if(!downloadBtn.disabled) downloadBtn.textContent = active ? 'PNG 16:9' : t('Télécharger PNG');
-        host.parentElement.scrollTop = 0;
+        setActionLabel(prettyBtn,t(active ? 'Vue normale' : 'Présentation'));
+        if(!downloadBtn.disabled) setActionLabel(downloadBtn,active ? 'PNG 16:9' : t('Télécharger PNG'));
     }
     prettyBtn.onclick = () => present(!root.classList.contains('is-presenting'));
     closeBtn.onclick = () => {
@@ -3748,7 +3854,7 @@ function bindRecap(root,host,title,prefix){
         host, downloadBtn, presentation:root.classList.contains('is-presenting'),
         filename:'HBTRK-' + title.textContent.trim().replace(/\s+/g,'-') + (root.classList.contains('is-presenting') ? '-' + host.dataset.slide + '-16x9' : '') + '.png'
     });
-    return {root,host,title,closeBtn,slider};
+    return {root,host,title,subtitle,closeBtn,slider,tabs,prettyBtn,downloadBtn};
 }
 const monthConfig = bindRecap(monthModal,monthSummary,monthModalTitle,'month');
 const yearConfig = bindRecap(yearModal,yearSummary,yearModalTitle,'year');
@@ -3795,7 +3901,7 @@ function loadImageExportLibrary(){
 
 async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
     downloadBtn.disabled = true;
-    downloadBtn.textContent = t('Création…');
+    setActionLabel(downloadBtn,t('Création…'));
     downloadBtn.dataset.exportState = 'loading';
     const exportRoot = host.cloneNode(true);
     try {
@@ -3803,6 +3909,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
         exportRoot.classList.add('exporting');
         exportRoot.classList.toggle('is-presenting',presentation);
         exportRoot.removeAttribute('id');
+        exportRoot.removeAttribute('aria-labelledby');
         exportRoot.setAttribute('aria-hidden','true');
         exportRoot.inert = true;
         exportRoot.querySelectorAll('.no-export').forEach(element => element.remove());
@@ -3831,7 +3938,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
     } finally {
         exportRoot?.remove();
         downloadBtn.disabled = false;
-        downloadBtn.textContent = host.closest('.is-presenting') ? 'PNG 16:9' : t('Télécharger PNG');
+        setActionLabel(downloadBtn,host.closest('.is-presenting') ? 'PNG 16:9' : t('Télécharger PNG'));
     }
 }
 
@@ -3879,14 +3986,40 @@ document.addEventListener('keydown', event => {
     else if(modalInstall?.classList.contains('flex')) closeInstall?.click();
 });
 
+function monthLabel(key){
+    const [year,month] = key.split('-').map(Number);
+    return `${monthNameLong(month - 1)} ${year}`;
+}
+function refreshNotes(month, focusId, action){
+    for(const panel of document.querySelectorAll('.month-notes')){
+        if(month && panel.dataset.month !== month) continue;
+        panel.updateNotes(focusId,action);
+    }
+}
+const notesUI = createNotesUI({
+    t,label:monthLabel,notify:showToast,read:month => data.monthlyNotes?.[month] || [],
+    write:async (month,list,focusId,action) => {
+        if(!initialSynced) return false;
+        const next = {...data.monthlyNotes};
+        if(list.length) next[month] = list;
+        else delete next[month];
+        // Keep a margin on the shared Firestore document and allow shortening/removal.
+        const bytes = value => new Blob([JSON.stringify(value)]).size;
+        if(bytes(list) > bytes(data.monthlyNotes?.[month] || []) && bytes({...data,monthlyNotes:next}) > 1000000){
+            throw new RangeError(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'));
+        }
+        data.monthlyNotes = next;
+        if(!await persistDebounced(0)) return false;
+        refreshNotes(month,focusId,action);
+        return true;
+    }
+});
+
 const goalDialog = document.getElementById('goalDialog');
 const goalUI = createGoalUI({
     dialog:goalDialog, translate:t,
     todayMonth:() => formatDateKey(new Date()).slice(0,7),
-    monthLabel:key => {
-        const [year,month] = key.split('-').map(Number);
-        return `${monthNameLong(month - 1)} ${year}`;
-    },
+    monthLabel,
     readPlans:() => data.monthlyGoals,
     createId:makeTaskId,
     savePlan:async (month,plan,previous) => {
@@ -4064,7 +4197,8 @@ function receiveSyncedView(value){
     const habitsChanged = !equal(data.habits, next.habits) || !equal(data.completions, next.completions);
     const colorsChanged = !equal(data.dayColors, next.dayColors);
     const goalsChanged = !equal(data.monthlyGoals, next.monthlyGoals);
-    const changed = tasksChanged || habitsChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
+    const notesChanged = !equal(data.monthlyNotes, next.monthlyNotes);
+    const changed = notesChanged || tasksChanged || habitsChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){
         const dates = tasksChanged ? reconcileTaskDays(next) : [];
@@ -4077,8 +4211,9 @@ function receiveSyncedView(value){
             if(taskSelection) refreshTaskSelection();
             for(const date of dates) rerenderTaskViews(date);
         }
+        if(notesChanged) refreshNotes();
         if(goalsChanged) repaintGoals();
-        else if(dates.length) refreshOpenSummaries();
+        else if(notesChanged || dates.length) refreshOpenSummaries();
         return;
     }
     data = next;
@@ -4120,6 +4255,10 @@ function createSyncClient(uid, send, storage = window.localStorage){
         },
         onConflict:conflicts => {
             setSyncStatus('conflict');
+            if(conflicts.some(change => change.reason === 'notes-omitted')){
+                showToast(t('Ancienne version détectée. Exporte la copie locale de tes notes via « À vérifier ».'),'error');
+                return;
+            }
             const placement = conflicts.find(change => change.table === 'tasks' && change.field === 'parentId');
             const reasons = {
                 'task-missing':'Une tâche sélectionnée a été supprimée sur un autre appareil.',
@@ -4231,6 +4370,8 @@ async function initFirebaseAll(){
         resetScheduledPersistence();
         initialSynced = false;
         goalUI.reset();
+        notesUI.close();
+        preferredNoteDay = null;
         focusedDateKey = null;
         docRef = null;
         data = normalizeData({});

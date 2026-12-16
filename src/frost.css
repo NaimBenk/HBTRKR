@@ -279,3 +279,103 @@
   #dayHabitsList > .goal-panel { width:94%; }
   .goal-panel-header { flex-wrap:wrap; }
 }
+/* Keep long paragraphs readable up to the edge of the floating dock. */
+#dayPage:not(.hidden)[data-content-mode="notes"] + .day-bottom-stack::before {
+  content:""; position:absolute; bottom:0; left:50%; transform:translateX(-50%); z-index:-1;
+  width:100vw; height:calc(100% + 1.8rem); background:linear-gradient(transparent,var(--bg) 26%);
+  pointer-events:none;
+}
+/* Monthly notebook */
+.line-icon {
+  width:1.15rem; height:1.15rem; flex:none; fill:none; stroke:currentColor;
+  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
+}
+#dayPage[data-content-mode="notes"] { --day-page-background:var(--bg); }
+#dayPage[data-content-mode="notes"] #dayTitle { font-size:clamp(1.7rem,5vw,2.4rem); text-transform:capitalize; text-shadow:none; }
+#dayPage[data-content-mode="notes"] .mobile-day-subline,
+#dayPage[data-content-mode="notes"] + .day-bottom-stack #mobileDayColor { display:none; }
+:is(#mobileDayModeToggle,#homeModeToggle) { width:16rem; max-width:100%; }
+:is(#mobileDayModeToggle,#homeModeToggle) .mobile-mode-option { min-width:0; padding-inline:.18rem; }
+.month-notes { width:min(100%,42rem); text-align:start; margin-inline:auto; }
+.month-task-card.is-expanded:has(.month-notes) { width:min(47rem,100%); scroll-margin-top:8.5rem; }
+.month-task-card .month-notes { padding:.85rem 0 1.5rem; }
+.notes-head, .notes-head h3, .month-notes .app-button, .note-actions, .note-moves:not([hidden]) {
+  display:flex; align-items:center; gap:.5rem;
+}
+.notes-head { justify-content:space-between; margin:0 .15rem 1rem; }
+.notes-head h3 { font-size:1rem; font-weight:750; }
+.notes-head h3 svg { color:var(--accent); }
+.notes-count { display:grid; place-items:center; min-width:1.5rem; padding:.2rem .4rem; border-radius:1rem; background:var(--hover); font-size:.75rem; }
+.notes-head button { scroll-margin-block:9rem 10rem; min-height:2.55rem; padding-inline:1rem; }
+.notes-empty { text-align:center; color:var(--frost-muted); padding:2rem 1rem; line-height:1.6; text-wrap:balance; }
+.notes-list { display:grid; gap:.68rem; }
+.note-row, .notes-empty {
+  background:var(--control); border:1px solid var(--toolbar-edge); border-radius:1.25rem;
+  min-width:0; scroll-margin-block:9rem 10rem;
+}
+.note-row { position:relative; transition:background-color .15s,opacity .15s; }
+.note-row.is-moving { opacity:.5; }
+.note-before::before, .note-after::after {
+  content:""; position:absolute; inset-inline:.7rem; top:-.45rem; height:3px; border-radius:1rem; background:var(--accent);
+}
+.note-after::after { top:auto; bottom:-.45rem; }
+.note-line { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; padding:.55rem .35rem; align-items:start; }
+.note-copy, .note-preview, .story-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.63; font-size:1rem; }
+.note-copy { padding:.45rem .5rem; }
+.note-action { scroll-margin-block:9rem 10rem; border-radius:50%; width:2.5rem; height:2.5rem; display:grid; place-items:center; color:var(--frost-muted); }
+.note-action:disabled { opacity:.33; cursor:default; }
+.note-action:not(:disabled):hover, .note-action[aria-expanded=true] { background:var(--hover); color:var(--frost-ink); }
+.note-action.remove-note:hover, .note-danger, .app-button.note-danger:hover { color:var(--missed-ink); background:var(--missed-bg); }
+.note-action[data-action="grip"]:enabled { touch-action:none; cursor:grab; }
+.note-action[data-action="grip"]:active { cursor:grabbing; }
+.note-moves { justify-content:center; padding:.2rem .4rem .8rem; }
+.note-dialog { width:min(34rem,calc(100% - 1.6rem)); max-height:calc(100dvh - 2rem); margin:auto; border-radius:var(--panel-radius); padding:1.1rem; }
+.note-dialog::backdrop { background:var(--shade); backdrop-filter:blur(4px); }
+.note-caption { font-size:.78rem; color:var(--frost-muted); margin-top:.15rem; text-transform:capitalize; }
+.note-dialog textarea, .note-preview { display:block; line-height:1.65; width:100%; border:1px solid var(--toolbar-edge); border-radius:1rem; padding:.8rem 1rem; max-height:44dvh; }
+.note-preview { overflow:auto; background:var(--control); }
+.note-dialog textarea { min-height:7rem; height:min(16rem,35dvh); resize:vertical; }
+.note-dialog textarea:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+.note-actions { margin-top:1rem; justify-content:flex-end; flex-wrap:wrap; }
+.note-actions button { min-height:2.7rem; font-size:.84rem; padding-inline:1.1rem; }
+.note-error:not(:empty) { font-size:.85rem; color:var(--error); margin-top:.5rem; }
+@media (max-width:780px) {
+  .notes-head h3 { font-size:.88rem; gap:.36rem; }
+  .note-line { padding:.42rem .18rem; }
+  .note-copy { padding-inline:.24rem; }
+  .note-action { width:2.25rem; }
+  .notes-head button { padding-inline:.7rem; gap:.25rem; }
+  .long-note .note-copy { grid-area:2/1/3/5; padding:.25rem .86rem .75rem; }
+  .long-note .note-action[data-action=edit] { grid-column:3; }
+}
+@media (max-width:375px) {
+  .notes-head h3 svg { display:none; }
+  .month-task-card .note-line { grid-template-columns:auto 1fr auto auto; }
+  .month-task-card .note-copy { grid-area:2/1/3/5; padding:.2rem .75rem .7rem; }
+  .month-task-card .note-action[data-action=edit] { grid-column:3; }
+}
+@media(max-width:415px) {
+  .mobile-day-mode:has(.task-selection-bar:not([hidden])) #mobileDayModeToggle { width:calc(100vw - 9rem); }
+  .mobile-day-mode:has(.task-selection-bar:not([hidden])) .mobile-mode-option { font-size:.64rem; }
+}
+@media(max-width:350px) {
+  .mobile-day-mode:has(.task-selection-bar:not([hidden])) #mobileDayModeToggle { width:calc(100vw - 7.7rem); }
+  .mobile-day-mode:has(.task-selection-bar:not([hidden])) .mobile-mode-option { font-size:.59rem; }
+}
+@media (orientation:landscape) and (max-height:520px) and (min-width:540px) {
+  .day-bottom-stack { width:min(46rem,calc(100% - 1rem)); }
+  #mobileDayModeToggle { width:clamp(12.4rem,calc(100vw - 24rem),16rem); }
+  #mobileDayModeToggle .mobile-mode-option { font-size:.64rem; }
+  #dayPage[data-content-mode="notes"] #dayTitle { font-size:1.45rem; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .modal-form-card, .goal-dialog[open], .task-selection-bar:not([hidden]), .status-palette, .day-color-picker {
+    animation:surface-in .2s cubic-bezier(.2,.8,.25,1);
+  }
+  .task-status-mark, .task-important-mark, .habit-is-done::before, .is-task-selected .mobile-task-main::after,
+  .is-task-selected .task-swipe-shell::after { animation:mark-in .17s ease-out; }
+  :is(.glass-toolbar,.app-button,.note-action,.nav-action) svg { transition:transform .18s ease; }
+  :is(.glass-toolbar button,.app-button,.note-action,.nav-action):active:not(:disabled) svg { transform:scale(.92); }
+}
+@keyframes surface-in { from { opacity:0; transform:translateY(6px) scale(.99); } }
+@keyframes mark-in { from { opacity:.3; transform:scale(.88); } }

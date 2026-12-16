@@ -1,0 +1,23 @@
+const paths = {
+    next:'m9 6 6 6-6 6',
+    notes:'M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-4a2 2 0 0 1 2-2h4M8 8h8M8 12h5',
+    add:'M12 5v14M5 12h14', edit:'m14.5 5.5 4 4M4 16l12.5-12.5a2.83 2.83 0 0 1 4 4L8 20l-5 1Z',
+    grip:'M9 5h.2M9 12h.2M9 19h.2M15 5h.2M15 12h.2M15 19h.2',
+    up:'M12 20V4m-7 7 7-7 7 7', down:'M12 4v16m-7-7 7 7 7-7',
+    trash:'M3 6h18m-12 0V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7',
+    chart:'M4 20V10m8 10V4m8 16v-7',
+    screen:'M3 4h18v12H3zM12 16v5m-4 0h8', download:'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+    tip:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9H9Zm1 4h4',
+    rhythm:'M2 12h5l3-9 4 18 3-9h5', list:'M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11'
+};
+export function icon(name){
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    svg.classList.add('line-icon');
+    const path = document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',paths[name]);
+    if(name === 'grip') path.setAttribute('stroke-width','3.4');
+    svg.append(path);
+    return svg;
+}

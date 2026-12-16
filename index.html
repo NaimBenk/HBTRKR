@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261216-2">
+  <link rel="stylesheet" href="./dist/style.css?v=20261216-3">
 
   <style>
     html { background: var(--bg); }
@@ -206,7 +206,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 }
 .month-name-button:hover { color:var(--frost-ink); background:var(--control); }
 .month-task-card.is-expanded .month-title-row { min-height: 2.25rem; flex-wrap: wrap; }
-.month-task-card.is-expanded .month-name-button { padding-inline: .5rem; font-size: 1rem; }
+.month-task-card.is-expanded .month-name-button { padding-inline:.5rem; font-size:1.04rem; text-transform:capitalize; }
 .month-expand-button {
   display: grid;
   place-items: center;
@@ -750,10 +750,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   #dayPage { padding-top: calc(5rem + env(safe-area-inset-top)); }
   .app-toast { max-width: calc(100vw - 2rem); }
   .toast-stack { left:1rem; right:1rem; justify-items:center; }
-  .month-task-card.is-expanded .month-title-row { justify-content:center; padding-inline-end:0; }
-  .month-task-card.is-expanded .month-name-button { width:100%; text-align:center; }
-  .expanded-month-controls { width:100%; justify-content:center; margin-inline-start:0; }
-  .expanded-month-mode-option { min-width:4.6rem; }
   .month-task-card.is-expanded .compact-calendar-wrap { padding-inline:.55rem; }
   .month-task-card.is-expanded .compact-calendar-wrap { overflow-x:hidden; }
   .month-task-card.is-expanded .compact-calendar { min-width:100%; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.28rem; }
@@ -796,8 +792,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261216-2">
-  <link rel="stylesheet" href="./src/recap.css?v=20261216-1">
+  <link rel="stylesheet" href="./src/frost.css?v=20261216-3">
+  <link rel="stylesheet" href="./src/recap.css?v=20261216-3">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -816,6 +812,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         <div id="homeModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du mois" data-selected-mode="tasks">
           <button type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
           <button type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
+          <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
         </div>
       </div>
       <div class="app-header-actions glass-toolbar">
@@ -876,6 +873,7 @@ button:active:not(:disabled) { transform: scale(.97); }
       <div id="mobileDayModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du jour" data-selected-mode="tasks">
         <button id="mobileHabitsMode" type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
         <button id="mobileTasksMode" type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
+        <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
       </div>
       <div id="taskSelectionBar" class="task-selection-bar glass-toolbar" role="group" aria-label="Actions sur la sélection" hidden>
         <button type="button" data-selection-rename title="Renommer" aria-label="Renommer" aria-haspopup="dialog" disabled>
@@ -1015,11 +1013,17 @@ button:active:not(:disabled) { transform: scale(.97); }
           <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true">Synthèse</button>
           <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false">Régularité</button>
         </div>
-        <button id="monthPrettyBtn" class="app-button" type="button" aria-pressed="false">Présentation</button>
-        <button id="monthDownloadBtn" class="app-button app-button--primary" type="button">Télécharger PNG</button>
+        <button id="monthPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
+        <button id="monthDownloadBtn" class="app-button app-button--primary" type="button"><span>Télécharger PNG</span></button>
         <button id="closeMonth" class="close-button" type="button" aria-label="Fermer"></button>
       </div>
-      <div id="monthSummary" class="recap-body"></div>
+      <div class="recap-tabs mobile-mode-toggle" role="group" aria-label="Vue du bilan">
+        <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true"><span>Synthèse</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Rythme</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="details" aria-pressed="false"><span>Détail</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false"><span>Notes</span></button>
+      </div>
+      <div id="monthSummary" class="recap-body" tabindex="0" role="region" aria-labelledby="monthModalTitle"></div>
     </div>
   </div>
 
@@ -1031,11 +1035,17 @@ button:active:not(:disabled) { transform: scale(.97); }
           <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true">Synthèse</button>
           <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false">Régularité</button>
         </div>
-        <button id="yearPrettyBtn" class="app-button" type="button" aria-pressed="false">Présentation</button>
-        <button id="yearDownloadBtn" class="app-button app-button--primary" type="button">Télécharger PNG</button>
+        <button id="yearPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
+        <button id="yearDownloadBtn" class="app-button app-button--primary" type="button"><span>Télécharger PNG</span></button>
         <button id="closeYear" class="close-button" type="button" aria-label="Fermer"></button>
       </div>
-      <div id="yearSummary" class="recap-body"></div>
+      <div class="recap-tabs mobile-mode-toggle" role="group" aria-label="Vue du bilan">
+        <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true"><span>Synthèse</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Rythme</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="details" aria-pressed="false"><span>Détail</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false"><span>Notes</span></button>
+      </div>
+      <div id="yearSummary" class="recap-body" tabindex="0" role="region" aria-labelledby="yearModalTitle"></div>
     </div>
   </div>
 
@@ -1176,6 +1186,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261216-2"></script>
+  <script type="module" src="./app.js?v=20261216-3"></script>
 </body>
 </html>

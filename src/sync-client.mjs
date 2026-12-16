@@ -79,7 +79,21 @@ export class SyncClient {
             this.rebase();
             return;
         }
-        this.remote = this.normalize(remote);
+        const incoming = this.normalize(remote);
+        // Current clients send {} after deleting the last note. If an older
+        // full-document writer strips the field, retain the last verified copy
+        // for recovery, without silently resurrecting potentially stale notes.
+        if(confirmed && incoming.monthlyNotes === undefined && this.remote?.monthlyNotes &&
+            Object.keys(this.remote.monthlyNotes).length && incoming._rev > this.remote._rev){
+            const saved = this.savedConflicts();
+            const revision = this.remote._rev;
+            if(!saved.some(entry => entry.notesRevision === revision)){
+                const conflicts = [{ table:'notes', reason:'notes-omitted', before:this.remote.monthlyNotes }];
+                this.write('conflicts', [...saved, { notesRevision:revision, conflicts }].slice(-20));
+                this.onConflict(conflicts);
+            }
+        }
+        this.remote = incoming;
         this.serverConfirmed ||= confirmed;
         if(confirmed){
             // Cache is disposable; failure to cache must not lose a pending operation.

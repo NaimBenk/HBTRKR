@@ -32,17 +32,27 @@ function model(data){
         taskOrder[task.date] ||= [];
         taskOrder[task.date].push(task.id);
     }
-    return { habits, tasks:records((data.tasks || []).map(t => [t.id, t])),
+    // Each month has its own ordering. Text edits and moves can merge independently.
+    const notes = Object.create(null), noteOrder = {};
+    for(const [month, list] of Object.entries(data.monthlyNotes || {})){
+        noteOrder[month] = list.map(({id,text}) => {
+            const key = month + '/' + id;
+            notes[key] = { month, text };
+            return key;
+        });
+    }
+    return { notes, noteOrder, habits, tasks:records((data.tasks || []).map(t => [t.id, t])),
         completions, skips, dayColors:data.dayColors || {}, monthlyGoals:data.monthlyGoals || {},
         habitOrder:Object.keys(habits), taskOrder };
 }
 
 export function changesBetween(beforeData, afterData){
     const before = model(beforeData), after = model(afterData), changes = [];
-    for(const table of ['habits', 'tasks']){
+    for(const table of ['habits', 'tasks', 'notes']){
         for(const id of new Set([...Object.keys(before[table]), ...Object.keys(after[table])])){
             const old = before[table][id], next = after[table][id];
-            const listFor = (state, value) => table === 'habits' ? state.habitOrder : state.taskOrder[value?.date] || [];
+            const listFor = (state, value) => table === 'habits' ? state.habitOrder
+                : table === 'notes' ? state.noteOrder[value?.month] || [] : state.taskOrder[value?.date] || [];
             const previous = (state, value) => {
                 const list = listFor(state, value);
                 return list[list.indexOf(id)-1] || null;
@@ -81,6 +91,9 @@ export function changesBetween(beforeData, afterData){
     order('habits', '', before.habitOrder, after.habitOrder);
     for(const date of new Set([...Object.keys(before.taskOrder), ...Object.keys(after.taskOrder)])){
         order('tasks', date, before.taskOrder[date] || [], after.taskOrder[date] || []);
+    }
+    for(const month of new Set([...Object.keys(before.noteOrder), ...Object.keys(after.noteOrder)])){
+        order('notes', month, before.noteOrder[month] || [], after.noteOrder[month] || []);
     }
     return changes;
 }
@@ -129,7 +142,8 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     for(const change of ordered){
         const { kind, table, id } = change;
         if(kind === 'order'){
-            const current = table === 'habits' ? next.habitOrder : next.taskOrder[id] || [];
+            const byPeriod = table === 'notes' ? next.noteOrder : next.taskOrder;
+            const current = table === 'habits' ? next.habitOrder : byPeriod[id] || [];
             const currentIds = new Set(current);
             const shared = new Set(change.before.filter(key => currentIds.has(key)));
             const currentShared = current.filter(key => shared.has(key));
@@ -142,7 +156,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             let index = 0;
             const result = current.map(key => movable.has(key) ? desired[index++] : key);
             if(table === 'habits') next.habitOrder = result;
-            else next.taskOrder[id] = result;
+            else byPeriod[id] = result;
             continue;
         }
         const current = next[table][id];
@@ -159,7 +173,8 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                 conflict(change); continue;
             }
             put(next[table], id, clone(change.after));
-            const list = table === 'habits' ? next.habitOrder : (next.taskOrder[change.after.date] ||= []);
+            const list = table === 'habits' ? next.habitOrder
+                : table === 'notes' ? (next.noteOrder[change.after.month] ||= []) : (next.taskOrder[change.after.date] ||= []);
             const position = change.afterPrevious ? list.indexOf(change.afterPrevious) + 1 : 0;
             list.splice(position, 0, id);
         } else if(kind === 'remove'){
@@ -242,6 +257,13 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         taskRolloverSkips[date].push(root);
     }
     const data = { ...source, habits, tasks, completions, taskRolloverSkips, dayColors:next.dayColors };
+    if(source.monthlyNotes || Object.keys(next.notes).length){
+        data.monthlyNotes = {};
+        for(const [month,ids] of Object.entries(next.noteOrder)){
+            const list = ids.filter(key => next.notes[key]).map(key => ({id:key.slice(8), text:next.notes[key].text}));
+            if(list.length) data.monthlyNotes[month] = list;
+        }
+    }
     if(source.monthlyGoals || Object.keys(next.monthlyGoals).length) data.monthlyGoals = next.monthlyGoals;
     return { data, conflicts };
 }

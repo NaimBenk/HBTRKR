@@ -499,3 +499,62 @@ test('permission denial identifies the right Firebase project, distinct from exp
     assert.match(syncErrorMessage({code:'firestore/permission-denied'},'habit-8d57f'),/refuse/);
     assert.match(syncErrorMessage({code:'unauthenticated'},'habit-8d57f'),/session Firebase/);
 });
+test('monthly notes survive backup including paragraphs, Arabic, punctuation and empty months',()=>{
+    const notes={'2026-12':[{id:'one',text:'Question ?\n\nUne réponse. 🎙️'},{id:'two',text:'فكرة جميلة'}]};
+    const backup = clone(appModel.exportableData({...base(),monthlyNotes:notes}));
+    assert.ok(appModel.validateBackupData(backup));
+    assert.deepEqual(normalize(backup).monthlyNotes,notes);
+    assert.deepEqual(normalize({...backup,monthlyNotes:{'2026-12':[]}}).monthlyNotes,{});
+    assert.equal('monthlyNotes' in normalize(base()),false);
+    const entry = notes['2026-12'][0];
+    for(const monthlyNotes of [null,[],{'2025-13':[entry]},{'2026-02':{}},{'2026-02':[entry,entry]},
+        {'2026-02':[null]},{'2026-02':[{id:'null',text:'\n'}]},{'2026-02':[{id:'a/b',text:'👋'}]}]){
+        assert.equal(appModel.validateBackupData({...backup,monthlyNotes}),false);
+    }
+});
+
+test('moving a note and concurrently editing its paragraphs preserves both, including on undo',()=>{
+    const month='2026-12';
+    const original = {...base(),monthlyNotes:{[month]:['a','b','c'].map(id=>({id,text:id})), '2027-01':[{id:'a',text:'janvier'}]}};
+    const moved=edit(original,d=>d.monthlyNotes[month].reverse());
+    const changed=edit(original,d=>d.monthlyNotes[month][2].text='version 2\n\nfin');
+    const changes=changesBetween(original,moved);
+    assert.deepEqual(changes.map(c=>c.kind),['order']);
+    const result=applyChanges(changed,changes);
+    assert.deepEqual(result.conflicts,[]);
+    assert.deepEqual(result.data.monthlyNotes[month].map(n=>n.text),['version 2\n\nfin','b','a']);
+    assert.deepEqual(applyChanges(result.data,inverseChanges(changes)).data.monthlyNotes,changed.monthlyNotes);
+    const remove=changesBetween(original,edit(original,d=>d.monthlyNotes[month].pop()));
+    const deleted=applyChanges(original,remove).data;
+    assert.deepEqual(applyChanges(deleted,inverseChanges(remove)).data.monthlyNotes,original.monthlyNotes);
+    assert.equal(applyChanges(changed,remove).conflicts.length,1);
+    assert.equal(merge(changed,original,edit(original,d=>d.monthlyNotes[month][2].text='concurrent')).conflicts.length,1);
+    assert.equal(merge(deleted,original,changed).conflicts.length,1);
+});
+
+test('offline note merges with a different note from another device in the same month',async()=>{
+    const server=new Server(), storage=new Storage(), phone=client(server,{storage,online:()=>false}), pc=client(server);
+    const add=(id)=>d=>d.monthlyNotes={'2026-12':[{id,text:id}]};
+    phone.record(edit(phone.view,add('phone')));phone.stop();
+    pc.record(edit(pc.view,add('desktop')));await pc.flush();
+    const reopened=client(server,{storage});await reopened.flush();
+    assert.deepEqual(server.value.monthlyNotes['2026-12'].map(n=>n.text).sort(),['desktop','phone']);
+    assert.equal(reopened.conflicts.length,0);
+    reopened.undo();await reopened.flush();
+    assert.deepEqual(server.value.monthlyNotes['2026-12'],[{id:'desktop',text:'desktop'}]);
+    assert.deepEqual(server.value.tasks,base().tasks);
+    pc.stop();reopened.stop();
+});
+test('an older client omitting notes leaves a recovery copy, an explicit empty notebook does not',()=>{
+    for(const removed of [false,true]){
+        const server = new Server(), tab = client(server);
+        const monthlyNotes={'2026-12':[{id:'n',text:'une longue réflexion'}]};
+        tab.receive({...base(),monthlyNotes,_rev:2});
+        tab.receive({...base(),...(removed ? {monthlyNotes:{}} : {}),_rev:3});
+        const copies = tab.savedConflicts();
+        assert.equal(copies.length,removed ? 0 : 1);
+        if(!removed) assert.deepEqual(copies[0].conflicts[0].before,monthlyNotes);
+        assert.equal(tab.batches().length,0);
+        tab.stop();
+    }
+});
