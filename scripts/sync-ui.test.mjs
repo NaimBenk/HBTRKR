@@ -40,11 +40,12 @@ test('remote task edits refresh only affected dates and keep other task controls
     const first = { id:'first', date:'2026-09-09', status:'pending' };
     const second = { id:'second', date:'2026-09-10', status:'pending' };
     const refreshed = [];
+    let summaries = 0;
     const context = {
         data:{ tasks:[first,second], habits:[], completions:{}, dayColors:{}, _rev:1 },
         equal, normalizeData:value => structuredClone(value),
         initialSynced:true, taskSelection:null, endTaskDrag(){}, updateUndoButton(){},
-        rerenderTaskViews:date => refreshed.push(date)
+        rerenderTaskViews:date => refreshed.push(date), refreshOpenSummaries:() => summaries++
     };
     runInNewContext(['tasksByDate','reconcileTaskDays','receiveSyncedView'].map(extract).join('\n'),context);
     context.receiveSyncedView({ ...context.data, _rev:2, tasks:[{ ...first, status:'done' },second] });
@@ -53,5 +54,6 @@ test('remote task edits refresh only affected dates and keep other task controls
     assert.equal(context.data.tasks[1],second);
     context.receiveSyncedView({ ...context.data, _rev:3 });
     assert.equal(context.data._rev,3);
+    assert.equal(summaries,1);
     assert.deepEqual(refreshed,['2026-09-09']);
 });

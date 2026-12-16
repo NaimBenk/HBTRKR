@@ -1,0 +1,164 @@
+.recap-modal { z-index:80; padding:clamp(.45rem,2.4vw,2rem); }
+.summary-card.modal-card { padding:0; }
+.summary-card {
+  width:min(100%,61rem); max-height:94dvh; overflow:auto;
+  border-radius:1.55rem; overscroll-behavior:contain; scrollbar-width:thin;
+}
+.summary-toolbar {
+  position:sticky; top:0; z-index:2; display:flex; gap:.55rem; align-items:center;
+  padding:.85rem 1.15rem; border-bottom:1px solid var(--frost-edge);
+  background:var(--frost-base); backdrop-filter:blur(16px);
+}
+.summary-title { font-weight:750; font-size:1.1rem; text-transform:capitalize; margin-inline-end:auto; }
+.summary-toolbar .app-button[aria-pressed="true"] { border-color:var(--success-edge); background:var(--success-bg); color:var(--success-ink); }
+.recap-body { container:recap / inline-size; font-variant-numeric:tabular-nums; color:var(--frost-ink); }
+.recap-slide {
+  font-size:1rem; display:flex; flex-direction:column; gap:1.25em; padding:1.55em 1.8em;
+  background:radial-gradient(ellipse at 2% -10%,rgba(var(--accent-rgb),.14),transparent 65%),var(--bg);
+}
+.recap-switch.mobile-mode-toggle { display:none; }
+.is-presenting.has-regularity .recap-switch { display:grid; flex:0 1 16rem; }
+.is-presenting [data-slide="overview"] .recap-rhythm,
+.is-presenting [data-slide="regularity"] .recap-slide[data-view="overview"] { display:none; }
+.recap-rhythm { border-top:1px solid var(--frost-edge); }
+.recap-reference::before { content:""; display:inline-block; width:1.6em; border-top:2px dashed currentColor; margin-inline-end:.55em; vertical-align:middle; }
+.recap-baseline { position:absolute; inset-inline:0; border-top:2px dashed var(--frost-ink); opacity:.72; pointer-events:none; }
+.recap-definition { font-size:.82em; border-inline-start:.23em solid var(--success-edge); padding-inline-start:1em; }
+.recap-definition p, .recap-definition bdi { color:var(--frost-muted); }
+
+[dir="rtl"] .recap-value { justify-content:flex-end; }
+.recap-slide > *, .recap-notes > *, .recap-scores > * { min-width:0; }
+.recap-heading, .recap-brand, .recap-legend, .recap-row { display:flex; align-items:center; gap:.6em; }
+.recap-heading, .recap-legend { justify-content:space-between; }
+.recap-brand { font-size:.96em; font-weight:900; letter-spacing:.075em; }
+.recap-brand span { font-size:.83em; font-weight:600; letter-spacing:0; color:var(--frost-muted); padding-inline-start:.85em; border-inline-start:1px solid var(--frost-edge); }
+.recap-heading h3 { font-weight:750; font-size:1.15em; text-align:end; }
+.recap-scores { display:grid; grid-template-columns:1.38fr repeat(3,1fr); align-items:center; gap:.8em; }
+.recap-score { display:grid; gap:.2em; border-inline-start:1px solid var(--frost-edge); padding-inline-start:1.3em; }
+.recap-score:first-child { padding:0; border:0; }
+.recap-score > span, .recap-note > span { font-size:.8em; color:var(--frost-muted); font-weight:650; }
+.recap-score small, .recap-legend span { font-size:.77em; color:var(--frost-muted); }
+.recap-value { display:flex; align-items:center; gap:.25em; flex-wrap:wrap; line-height:1.12; font-weight:770; font-size:1.78em; letter-spacing:-.04em; }
+.recap-score:first-child .recap-value { font-size:2.55em; color:var(--accent); }
+.recap-delta { display:inline-block; padding:.28em .62em; font-weight:750; font-size:.76rem; border-radius:2em; color:var(--frost-ink); background:var(--control); letter-spacing:0; white-space:nowrap; line-height:1.25; }
+.recap-value .recap-delta { font-size:.31em; }
+.recap-delta.is-up { color:var(--success-ink); background:var(--success-bg); }
+.recap-delta.is-down { color:var(--missed-ink); background:var(--missed-bg); }
+.recap-figure { position:relative; border:1px solid var(--frost-edge); border-radius:1.12em; padding:1em 1.2em; background:var(--panel); }
+.recap-legend strong { font-size:.9em; }
+.recap-legend span { text-align:end; }
+.recap-plot { display:flex; gap:.7em; margin:1.25em .15em 1.45em 0; height:8.1em; }
+.recap-plot:is(.is-year,.is-week) { margin-top:1.9em; }
+.recap-axis { color:var(--frost-muted); display:flex; flex-direction:column; justify-content:space-between; font-size:.68em; text-align:end; line-height:0; }
+.recap-columns {
+  position:relative; display:flex; align-items:stretch; flex:1; gap:.32em; min-width:0;
+  border-block:1px solid var(--frost-edge);
+}
+.recap-gridline { position:absolute; inset-inline:0; top:50%; border-top:1px solid var(--frost-edge); pointer-events:none; }
+.recap-col {
+  position:relative; display:flex; align-items:end; justify-content:center; flex:1 1 0; min-width:0;
+  border-radius:.3em; font-size:inherit; border:0; padding:0;
+}
+button.recap-col { cursor:crosshair; }
+button.recap-col:hover, button.recap-col:focus-visible { background:var(--control); }
+.recap-bar { width:100%; min-height:2px; border-radius:.32em .32em .06em .06em; background:var(--success-edge); }
+.is-year .recap-bar { width:78%; }
+.is-week .recap-bar { width:66%; }
+.recap-bar.is-perfect { background:var(--accent); box-shadow:inset 0 3px var(--success-ink); }
+.recap-bar.is-zero { height:.27em !important; background:var(--missed-edge); border-radius:.25em; }
+.is-empty .recap-bar { background:var(--frost-muted); height:2px; width:35%; }
+.recap-tick, .recap-point { position:absolute; color:var(--frost-muted); font-size:.7em; top:calc(100% + .52em); line-height:1.25; white-space:nowrap; }
+.recap-point { top:auto; bottom:calc(100% + .15em); color:var(--frost-ink); font-weight:700; }
+.recap-tooltip {
+  position:absolute; top:.6em; inset-inline-end:1em; border:1px solid var(--frost-edge); border-radius:2rem;
+  padding:.36em .85em; color:var(--success-ink); background:var(--success-bg); font-size:.81em; pointer-events:none; font-weight:700;
+}
+.recap-notes { display:flex; gap:.72em; }
+.recap-notes > * { flex:1; }
+.recap-note { display:grid; gap:.26em .4em; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:.85em 1em; background:var(--control); border-radius:1em; }
+.recap-note > span { grid-column:1/-1; font-size:.74em; }
+.recap-note strong { min-width:0; overflow-wrap:anywhere; font-size:.96em; line-height:1.25; }
+.recap-note bdi { font-size:1.05em; font-weight:770; white-space:nowrap; }
+.recap-note.is-up bdi, .recap-facts .done { color:var(--accent); }
+.recap-note.is-down bdi, .recap-facts .missed { color:var(--negative); }
+.recap-empty { margin:auto 0; text-align:center; padding:2em; font-size:.94em; color:var(--frost-muted); }
+.recap-details { padding:1.25rem; display:grid; gap:1rem; }
+.recap-detail, .recap-details .goal-panel { background:var(--panel); border:1px solid var(--frost-edge); border-radius:1.15rem; padding:1.2rem; box-shadow:none; }
+.recap-detail h3 { font-size:1rem; font-weight:770; }
+.recap-explain, .recap-facts { font-size:.8rem; color:var(--frost-muted); }
+.recap-explain { margin:.3rem 0 .55rem; }
+.recap-habit { padding:1rem 0; border-top:1px solid var(--frost-edge); }
+.recap-row { flex-wrap:wrap; font-weight:650; }
+.recap-row h4 { margin-inline-end:auto; overflow-wrap:anywhere; }
+.recap-row > bdi:not(.recap-delta) { color:var(--frost-muted); font-size:.8rem; }
+.recap-meter, .recap-track { background:var(--control); overflow:hidden; border-radius:.35rem; display:flex; }
+.recap-meter { margin:.7rem 0; height:.5rem; }
+.recap-meter i, .recap-track i { background:var(--success-edge); }
+.recap-meter .missed { background:var(--missed-edge); }
+.recap-meter .pending { background:var(--frost-edge); }
+.recap-facts { display:flex; gap:.4rem 1.25rem; flex-wrap:wrap; }
+.recap-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.55rem; margin:.8rem 0; }
+.recap-month { text-align:center; font-size:.74rem; color:var(--frost-muted); }
+.recap-month bdi { font-weight:700; color:var(--frost-ink); }
+.recap-track { height:3rem; align-items:end; margin:.28rem 0; }
+.recap-track i { width:100%; }
+.is-presenting .recap-details { display:none; }
+.is-presenting .summary-card { width:min(100%,80rem); }
+.is-presenting .recap-slide { font-size:clamp(1rem,1.58vw,1.3rem); }
+@container recap (max-width:760px) {
+  .recap-slide { padding:1.1rem; gap:1rem; }
+  .recap-heading { align-items:start; }
+  .recap-brand { display:grid; gap:.1rem; }
+  .recap-brand span { border:0; padding:0; }
+  .recap-heading h3 { font-size:1em; }
+  .recap-scores { grid-template-columns:1fr 1fr; gap:1rem .5rem; }
+  .recap-score:nth-child(odd) { padding:0; border:0; }
+  .recap-score { padding-inline-start:.75rem; }
+  .recap-score:first-child .recap-value { font-size:1.9em; }
+  .recap-value .recap-delta { font-size:.68rem; }
+  .recap-notes { flex-direction:column; gap:.45rem; }
+  .recap-note { padding:.66rem .88rem; gap:.15rem; }
+  .recap-note bdi { grid-row:1/3; grid-column:2; }
+  .recap-note > span { grid-column:1; }
+  .recap-details { padding:.7rem; }
+  .recap-detail, .recap-details .goal-panel { padding:.9rem; }
+  .recap-months { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .recap-figure { padding:.9rem .65rem; }
+  .recap-plot { margin-inline-end:0; gap:.45em; }
+  .recap-columns { gap:.14em; }
+  .recap-col .minor, .is-year .recap-point { display:none; }
+  .is-year .recap-tick { font-size:.61em; }
+  .recap-legend { align-items:start; flex-direction:column; gap:.1em; }
+  .recap-legend span { text-align:start; }
+  .recap-tooltip { top:2.35em; }
+}
+@media (max-width:740px) {
+  .summary-toolbar { padding:.6rem .8rem; display:grid; grid-template-columns:1fr 1fr auto; gap:.38rem; }
+  .summary-title { grid-column:1/3; }
+  .summary-toolbar .recap-switch { grid-column:1/-1; grid-row:2; }
+  .summary-toolbar .close-button { grid-column:3; grid-row:1; }
+  .summary-toolbar .app-button--primary { grid-column:2/4; }
+  .summary-toolbar .app-button { padding-inline:.36rem; }
+}
+@container recap (max-width:560px) {
+  .recap-slide { padding:.85rem; font-size:.94rem; }
+  .is-year .recap-tick { overflow:hidden; }
+  .is-year .recap-col:nth-child(even) .recap-tick { top:calc(100% + 1.9em); }
+  .is-year .recap-tick { max-width:215%; }
+  .recap-plot.is-year { margin-bottom:2.2em; }
+  .recap-plot.is-week .recap-tick { font-size:.62em; }
+}
+@container recap (max-width:345px) {
+  .is-week .recap-point { font-size:.59em; }
+  .recap-value { font-size:1.55em; }
+}
+.recap-body.exporting {
+  position:fixed; top:0; left:-20000px; width:1280px; background:var(--bg);
+}
+.exporting .recap-slide {
+  box-sizing:border-box; width:1280px; height:720px; padding:40px 48px; gap:24px;
+  font-size:21px; justify-content:space-between;
+}
+.exporting .recap-note strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.exporting .recap-details { padding:0 3rem 3rem; }
+.exporting .recap-details .goal-panel { backdrop-filter:none; }

@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildRecap } from '../src/recap.mjs';
+import { colorPalettes } from '../src/preferences.mjs';
+
+const recap = options => buildRecap({
+    period:'2026-03',today:'2026-03-16',habits:[{name:'Lecture'}],tasks:[],
+    goals:{periods:new Map(),achievements:[]},isActive:() => true,isDone:() => true,...options
+});
+
+test('live months use matching cutoffs and distinguish future days from zero completions',()=>{
+    const result = recap({isDone:key => key !== '2026-03-03'});
+    assert.equal(result.previous.end,'2026-02-16');
+    assert.equal(result.earlier.end,'2026-01-16');
+    assert.equal(result.planned,16);
+    assert.equal(result.points.length,31);
+    assert.equal(result.points[2].percent,0);
+    assert.equal(result.points[16].percent,null);
+    assert.equal(result.delta,-6);
+    assert.equal(result.perfect,15);
+    assert.equal(result.longest,13);
+    assert.equal(recap({today:'2026-03-31'}).previous.end,'2026-02-28');
+});
+
+test('comparisons cross New Year and respect leap days without inventing February 29',()=>{
+    const january = recap({period:'2026-01',today:'2026-01-11'});
+    assert.equal(january.previous.end,'2025-12-11');
+    const leap = recap({period:'2024',today:'2024-02-29'});
+    assert.equal(leap.previous.end,'2023-02-28');
+    assert.equal(leap.planned,60);
+    assert.equal(leap.previous.planned,59);
+    assert.equal(leap.points[1].planned,29);
+    assert.equal(leap.points[2].percent,null);
+    assert.equal(recap({period:'2024'}).planned,366);
+    assert.equal(recap({period:'2025'}).planned,365);
+    assert.equal(recap({period:'2025-02'}).previous.planned,31);
+});
+
+test('weekday, weekend and overall rates weight scheduled occurrences, not daily percentages',()=>{
+    const result = recap({today:'2026-03-02',habits:[{name:'A'},{name:'B'}],
+        isActive:(habit,key) => habit.name === 'A' || key.endsWith('-01'),
+        isDone:key => key.endsWith('-02')});
+    assert.equal(result.weekdays[6].planned,2);
+    assert.equal(result.weekdays[0].done,1);
+    assert.equal(result.weekend.percent,0);
+    assert.equal(result.workweek.percent,100);
+    assert.equal(result.percent,33);
+    assert.equal(result.perfect,1);
+    assert.equal(result.recovery.planned,1);
+    assert.equal(result.recovery.percent,100);
+});
+
+test('a rest day does not break a streak and a trailing miss has no next opportunity yet',()=>{
+    const result = recap({isActive:(_,key) => /-(01|03|05|07|09)$/.test(key),isDone:key=>/-(05|07)$/.test(key)});
+    assert.equal(result.plannedDays,5);
+    assert.equal(result.longest,2);
+    assert.equal(result.rows[0].best,2);
+    assert.equal(result.recovery.planned,2);
+    assert.equal(result.recovery.done,1);
+    assert.equal(recap({}).recovery.percent,null);
+});
+
+test('a new or rarely scheduled habit is never presented as a big gain or loss',()=>{
+    const result = recap({habits:['new','rare','rise','fall'].map(name=>({name})),
+        isActive:({name},key) => name==='new' ? key.startsWith('2026-03') : name!=='rare' || key.endsWith('01'),
+        isDone:(key,name) => name==='fall' ? !key.startsWith('2026-03') : key.startsWith('2026-03')});
+    assert.equal(result.rise.habit.name,'rise');
+    assert.equal(result.fall.habit.name,'fall');
+    assert.equal(result.rows[0].delta,null);
+    assert.equal(result.rise.delta,100);
+    assert.equal(result.fall.delta,-100);
+});
+
+test('headings, separators, future tasks and unreviewed goals are excluded from assessed counts',()=>{
+    const tasks = ['done','skipped','pending'].map(status => ({kind:'task',date:'2026-03-02',status,important:status==='done'}));
+    tasks.push({kind:'separator',name:'Titre',date:'2026-03-02'},{kind:'separator',date:'2026-03-01'},
+        {kind:'task',date:'2026-03-20',status:'done'});
+    const goals = {periods:new Map([['2026-03',[{success:true},{success:false},{success:null}]],['2026-04',[{success:true}]]]),
+        achievements:[{month:'2026-03'},{month:'2026-04'}]};
+    const result=recap({habits:[],tasks,goals});
+    assert.equal(result.percent,null);
+    assert.equal(result.task.planned,3);
+    assert.equal(result.task.done,1);
+    assert.equal(result.task.priority.percent,100);
+    assert.equal(result.task.pending,1);
+    assert.equal(result.task.missed,1);
+    assert.equal(result.goal.planned,2);
+    assert.equal(result.goal.percent,50);
+    assert.equal(result.goal.pending,1);
+    assert.equal(result.goal.achievements.length,1);
+    const future=recap({period:'2026-04',tasks,goals});
+    assert.ok(future.future);
+    assert.equal(future.percent,null);
+    assert.equal(future.delta,null);
+    assert.equal(future.goal.planned,0);
+});
+
+function luminance(hex){
+    const channels=hex.slice(1).match(/../g).map(value=>parseInt(value,16)/255)
+        .map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
+    return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+}
+function contrast(a,b){
+    const [low,high] = [luminance(a),luminance(b)].sort((x,y)=>x-y);
+    return (high+.05)/(low+.05);
+}
+test('all accent palettes have legible text on filled controls in both themes',()=>{
+    for(const [name,variants] of Object.entries(colorPalettes)){
+        for(const [theme,[bg,ink,edge]] of Object.entries(variants)){
+            assert.ok(contrast(bg,ink)>=4.5,name+' '+theme);
+            assert.ok((theme==='dark'?contrast(edge,'#101113'):contrast(ink,'#ffffff'))>=4.5,name+' '+theme);
+            assert.ok(contrast(edge,theme==='dark'?'#222225':'#ffffff')>=3,name+' '+theme);
+        }
+    }
+});
+
+test('legacy green is not tied to weekly selection or used outside the independent day palette',()=>{
+    const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
+    const source = read('../app.js') + read('../index.html').split('\n').filter(line=>!line.includes('data-day-color')&&!line.includes('data-color=')).join('\n');
+    assert.doesNotMatch(source,/#31d874|#68ef9c|49,216,116|--green\b/i);
+    assert.match(source,/filter\(btn => btn.getAttribute\('aria-pressed'\) === 'true'\)/);
+});

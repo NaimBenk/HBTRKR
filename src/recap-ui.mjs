@@ -1,0 +1,261 @@
+function node(tag, className, text){
+    const element = document.createElement(tag);
+    if(className) element.className = className;
+    if(text !== undefined) element.textContent = text;
+    return element;
+}
+const pct = value => value === null ? '—' : value + '%';
+const ratio = item => item.planned ? item.done + ' / ' + item.planned : '—';
+const fraction = (done,total) => total ? done + ' / ' + total : '—';
+const tone = delta => delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
+
+export function renderRecap(host, stats, {t,locale,goalsPanel,record}){
+    const {annual,task,goal,previous,earlier,points} = stats;
+    const format = options => new Intl.DateTimeFormat(locale,{timeZone:'UTC',...options});
+    const short = format({month:'short'});
+    const period = format(annual ? {year:'numeric'} : {month:'long',year:'numeric'});
+    const date = format({day:'numeric',month:'short'});
+    const full = format({day:'numeric',month:'short',year:'numeric'});
+    const asDate = key => new Date(key.length === 7 ? key + '-01' : key);
+    const periodName = item => {
+        const label = period.format(asDate(item.start));
+        return label[0].toLocaleUpperCase(locale) + label.slice(1);
+    };
+    const dateRange = item => stats.current ? date.format(asDate(item.start)) + ' – ' + full.format(asDate(item.end)) : periodName(item);
+    const delta = value => '\u2066' + (value > 0 ? '+' : '') + value + '\u2069 ' + t('pts');
+    const badge = value => node('bdi','recap-delta ' + tone(value),delta(value));
+
+    const slide = node('section','recap-slide');
+    slide.dataset.view = 'overview';
+    const heading = node('header','recap-heading');
+    const brand = node('div','recap-brand','HBTRK');
+    brand.append(node('span','',t(annual ? 'Bilan annuel' : 'Bilan mensuel')));
+    heading.append(brand,node('h3','',dateRange(stats)));
+    slide.append(heading);
+    host.replaceChildren(slide);
+    if(stats.future){
+        slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));
+        return;
+    }
+    const scores = node('div','recap-scores');
+    function score(label,value,caption,container = scores){
+        const cell = node('div','recap-score');
+        const small = node('small','',caption);
+        if(typeof caption === 'string' && /^\d+ \/ /.test(caption)) small.dir = 'ltr';
+        cell.append(node('span','',t(label)),node('bdi','recap-value',value),small);
+        container.append(cell);
+        return cell;
+    }
+    const main = score('Habitudes réalisées',pct(stats.percent),stats.planned ? '\u2066' + ratio(stats) + '\u2069 ' + t('validations') : t('Aucune habitude planifiée'));
+    if(stats.delta !== null) main.querySelector('.recap-value').append(badge(stats.delta));
+    score('Jours complets',fraction(stats.perfect,stats.plannedDays),t('Toutes les habitudes'));
+    score('Tâches terminées',ratio(task),task.planned ? pct(task.percent) : t('Aucune tâche'));
+    score('Objectifs réussis',ratio(goal),goal.pending ? goal.pending + ' ' + t('à évaluer') : goal.planned ? t('Objectifs évalués') : t('Aucun objectif'));
+    slide.append(scores);
+
+    const weekday = format({weekday:'short'});
+    function drawChart(series,isWeek = false){
+        const figure = node('figure','recap-figure');
+        const legend = node('figcaption','recap-legend');
+        legend.append(node('strong','',t(isWeek ? 'Habitudes par jour de la semaine' : annual ? 'Habitudes par mois' : 'Habitudes par jour')));
+        const benchmark = isWeek ? stats : previous;
+        if(benchmark.planned) legend.append(node('span','recap-reference',(isWeek ? t('Moyenne') : dateRange(previous)) + ' · ' + pct(benchmark.percent)));
+        figure.append(legend);
+        const chart = node('div','recap-plot' + (isWeek ? ' is-week' : annual ? ' is-year' : ''));
+        const labels = node('div','recap-axis');
+        labels.setAttribute('aria-hidden','true');
+        labels.append(...['100%','50%','0%'].map(label => node('span','',label)));
+        const columns = node('div','recap-columns');
+        columns.append(node('span','recap-gridline'));
+        const tooltip = node('output','recap-tooltip no-export');
+        tooltip.hidden = true;
+        const available = [];
+        for(const [index,point] of series.entries()){
+            const day = index + 1;
+            // 1 June 2026 is a Monday. The caption follows the same Monday-first order as the calendar.
+            const key = isWeek ? new Date(Date.UTC(2026,5,day)) : asDate(point.key);
+            const label = isWeek ? weekday.format(key) : annual ? short.format(key) : String(day);
+            const value = point.planned ? pct(point.percent) + ' · ' + ratio(point) :
+                !isWeek && point.key > stats.end.slice(0,point.key.length) ? t('À venir') : t('Aucune habitude planifiée');
+            const title = (annual || isWeek ? label : date.format(key)) + ' · ' + value;
+            const col = node(point.planned ? 'button' : 'span','recap-col');
+            col.setAttribute('aria-label',title);
+            if(!point.planned){
+                col.setAttribute('role','img');
+                col.classList.add('is-empty');
+            } else {
+                const position = available.length;
+                available.push(col);
+                col.type = 'button';
+                col.tabIndex = position ? -1 : 0;
+                const reveal = () => {
+                    tooltip.textContent = title;
+                    tooltip.hidden = false;
+                };
+                col.onpointerenter = reveal;
+                col.onclick = reveal;
+                col.onfocus = () => {
+                    for(const button of available) button.tabIndex = button === col ? 0 : -1;
+                    reveal();
+                };
+                col.onblur = col.onpointerleave = () => { tooltip.hidden = true; };
+                col.onkeydown = event => {
+                    const step = document.documentElement.dir === 'rtl' ? -1 : 1;
+                    const target = {ArrowLeft:position-step,ArrowRight:position+step,Home:0,End:available.length-1}[event.key];
+                    if(!Number.isInteger(target)) return;
+                    event.preventDefault();
+                    available[target]?.focus({preventScroll:true});
+                };
+            }
+            const bar = node('span','recap-bar');
+            if(point.planned){
+                bar.style.height = point.percent + '%';
+                if(!point.done) bar.classList.add('is-zero');
+                else if(point.done === point.planned) bar.classList.add('is-perfect');
+            }
+            const tick = node('span','recap-tick',label);
+            if(!annual && !isWeek && day !== 1 && day % 5 !== 0) tick.classList.add('minor');
+            col.append(bar,tick);
+            if((annual || isWeek) && point.planned) col.append(node('bdi','recap-point',pct(point.percent)));
+            columns.append(col);
+        }
+        if(benchmark.planned){
+            const reference = node('span','recap-baseline');
+            reference.style.bottom = benchmark.percent + '%';
+            reference.setAttribute('aria-hidden','true');
+            columns.append(reference);
+        }
+        chart.append(labels,columns);
+        figure.append(chart,tooltip);
+        return figure;
+    }
+    if(stats.planned) slide.append(drawChart(points));
+    else slide.append(node('p','recap-empty',t('Aucune habitude planifiée')));
+    const notes = node('div','recap-notes');
+    function note(label,title,value,trend = 0){
+        const card = node('div','recap-note ' + tone(trend));
+        const name = node('strong','',title);
+        name.dir = 'auto';
+        card.append(node('span','',t(label)),name,node('bdi','',value));
+        notes.append(card);
+    }
+    if(stats.planned){
+        const best = stats.rows.reduce((a,b) => a.percent > b.percent || (a.percent === b.percent && a.planned >= b.planned) ? a : b);
+        const least = stats.rows.reduce((a,b) => a.planned - a.done >= b.planned - b.done ? a : b);
+        const movement = (label,row) => note(label,row.habit.name,delta(row.delta),row.delta);
+        if(stats.rise) movement('Plus forte progression',stats.rise);
+        else if(stats.fall !== best) note('Meilleur taux',best.habit.name,pct(best.percent));
+        if(stats.fall) movement('Plus fort recul',stats.fall);
+        else if(least !== (stats.rise || best) && least.planned > least.done)
+            note('Le plus de validations manquées',least.habit.name,String(least.planned - least.done),-1);
+        note('Meilleure série',t('Jours complets de suite'),String(stats.longest));
+    } else if(task.planned){
+        note('Tâches',t('À faire'),String(task.pending));
+        note('Tâches',t('Non fait'),String(task.missed),-1);
+    }
+    if(notes.children.length) slide.append(notes);
+
+    if(stats.planned){
+        const rhythm = node('section','recap-slide recap-rhythm');
+        rhythm.dataset.view = 'regularity';
+        const rhythmTitle = heading.cloneNode(true);
+        rhythmTitle.querySelector('.recap-brand span').textContent = t('Régularité');
+        const metrics = node('div','recap-scores');
+        const {recovery,workweek,weekend} = stats;
+        const rebound = score('Reprise après un écart',pct(recovery.percent),ratio(recovery),metrics);
+        if(recovery.delta !== null) rebound.querySelector('.recap-value').append(badge(recovery.delta));
+        score('Du lundi au vendredi',pct(workweek.percent),ratio(workweek),metrics);
+        score('Samedi et dimanche',pct(weekend.percent),ratio(weekend),metrics);
+        score('Jours complets',pct(Math.round(100 * stats.perfect / stats.plannedDays)),fraction(stats.perfect,stats.plannedDays),metrics);
+        const info = node('div','recap-definition');
+        info.append(node('strong','',t('Reprise après un écart')),node('p','',
+            t('Après une habitude manquée, à quelle fréquence l’as-tu validée dès la prochaine occasion prévue ?')));
+        if(previous.recovery.planned) info.append(node('bdi','',dateRange(previous) + ' · ' + pct(previous.recovery.percent)));
+        rhythm.append(rhythmTitle,metrics,drawChart(stats.weekdays,true),info);
+        host.append(rhythm);
+    }
+
+    const details = node('div','recap-details');
+    const section = label => {
+        const card = node('section','recap-detail');
+        card.append(node('h3','',t(label)));
+        details.append(card);
+        return card;
+    };
+    if(stats.rows.length){
+        const card = section('Détail des habitudes');
+        const comparison = [previous,earlier].filter(item => item?.planned).map(dateRange);
+        if(comparison.length) card.append(node('p','recap-explain',t('Comparaison') + ' · ' + comparison.join(' / ')));
+        for(const row of stats.rows){
+            const item = node('article','recap-habit');
+            const header = node('header','recap-row');
+            const name = node('h4','',row.habit.name);
+            name.dir = 'auto';
+            header.append(name,node('bdi','',ratio(row)),node('strong','',pct(row.percent)));
+            if(row.delta !== null) header.append(badge(row.delta));
+            item.append(header);
+            if(annual){
+                const months = node('div','recap-months');
+                row.months.forEach((month,index) => {
+                    const cell = node('div','recap-month');
+                    const label = short.format(asDate(points[index].key));
+                    const track = node('span','recap-track');
+                    const bar = node('i');
+                    bar.style.height = (month.percent || 0) + '%';
+                    track.append(bar);
+                    cell.title = label + ' · ' + ratio(month);
+                    cell.append(node('bdi','',pct(month.percent)),track,node('span','',label));
+                    months.append(cell);
+                });
+                item.append(months);
+            } else {
+                const track = node('div','recap-meter');
+                const fill = node('i');
+                fill.style.width = row.percent + '%';
+                track.append(fill);
+                item.append(track);
+            }
+            const facts = node('div','recap-facts');
+            for(const [index,other] of [row.previous,row.earlier].entries()){
+                if(other?.planned) facts.append(node('span','',periodName([previous,earlier][index]) + ' · ' + pct(other.percent)));
+            }
+            facts.append(node('span','',t('Série de validations') + ' · ' + row.best));
+            if(!annual){
+                const high = record(row.habit);
+                if(high !== null) facts.append(node('span','',t('Record mensuel') + ' · ' + pct(high)));
+            }
+            item.append(facts);
+            card.append(item);
+        }
+        card.append(node('p','recap-explain',t('Seuls les jours planifiés comptent. Les progressions et reculs mis en avant exigent trois occasions par période.')));
+    }
+    if(task.planned){
+        const card = section('Tâches');
+        const track = node('div','recap-meter');
+        const facts = node('div','recap-facts');
+        for(const [key,label] of [['done','Fait'],['missed','Non fait'],['pending','À faire']]){
+            const segment = node('i',key);
+            segment.style.width = 100 * task[key] / task.planned + '%';
+            track.append(segment);
+            facts.append(node('span',key,t(label) + ' · ' + task[key]));
+        }
+        if(task.priority.planned) facts.append(node('span','',t('Prioritaires terminées') + ' · ' + ratio(task.priority)));
+        card.append(track,facts);
+    }
+    if(!annual) details.append(goalsPanel(stats.period));
+    else if(goal.planned || goal.pending){
+        const card = section('Objectifs mensuels');
+        card.append(node('p','recap-explain',t('Objectifs réussis') + ' · ' + ratio(goal) + '   /   ' + goal.pending + ' ' + t('à évaluer')));
+        if(goal.achievements.length){
+            card.append(node('h4','',t('Trois mois consécutifs réussis')));
+            const list = node('ul','goal-items');
+            for(const item of goal.achievements){
+                const li = node('li');
+                li.append(node('span','',item.title),node('span','goal-status goal-success',short.format(asDate(item.month))));
+                list.append(li);
+            }
+            card.append(list);
+        }
+    }
+    host.append(details);
+}

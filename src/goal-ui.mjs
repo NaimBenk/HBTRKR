@@ -9,6 +9,17 @@ function node(tag, label, className){
 
 export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, readPlans, savePlan, createId }){
     const prompted = new Set();
+    function outside(event){
+        const box = dialog.getBoundingClientRect();
+        return event.target === dialog && (event.clientX < box.left || event.clientX > box.right
+            || event.clientY < box.top || event.clientY > box.bottom);
+    }
+    let startedOutside = false;
+    dialog.addEventListener('pointerdown', event => { startedOutside = outside(event); });
+    dialog.addEventListener('click', event => {
+        if(startedOutside && outside(event)) dialog.close();
+        startedOutside = false;
+    });
     const plans = () => readPlans() || {};
     const overview = () => goalsByMonth(plans(), todayMonth());
     const open = (title, month, body, save = null) => {
@@ -19,10 +30,11 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
         if(month) header.append(node('p', monthLabel(month), 'frost-muted'));
         const form = node('form', null, 'goal-form');
         const actions = node('div', null, 'goal-actions');
-        const close = node('button', t(save ? 'Plus tard' : 'Fermer'), 'app-button app-button--ghost');
+        const close = node('button', null, 'close-button');
         close.type = 'button';
+        close.setAttribute('aria-label', t('Fermer'));
         close.onclick = () => dialog.close();
-        actions.append(close);
+        header.append(close);
         const feedback = node('p',null,'goal-feedback');
         feedback.setAttribute('role','alert');
         if(save){
@@ -38,12 +50,16 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
                 }
                 finally { submit.disabled = false; }
             };
-            actions.append(submit);
+            const later = node('button', t('Plus tard'), 'app-button app-button--ghost');
+            later.type = 'button';
+            later.onclick = close.onclick;
+            actions.append(later,submit);
         }
-        form.append(header, body, feedback, actions);
+        form.append(header, body, feedback);
+        if(save) form.append(actions);
         dialog.replaceChildren(form);
         if(!dialog.open) dialog.showModal();
-        form.querySelector('textarea, select, button')?.focus();
+        (form.querySelector('textarea, select') || close).focus();
     };
 
     function setup(month = todayMonth()){
@@ -104,7 +120,7 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
         header.append(node('h3', t('Objectifs du mois')));
         const current = todayMonth();
         if(allowAction && month <= current){
-            const button = node('button', t(month < current ? 'Bilan des objectifs' : 'Objectifs du mois'), 'summary-action');
+            const button = node('button', t(month < current ? 'Bilan des objectifs' : 'Objectifs du mois'), 'app-button app-button--compact');
             button.type = 'button';
             button.classList.add('no-export');
             if(month === current) button.textContent = t('Modifier');

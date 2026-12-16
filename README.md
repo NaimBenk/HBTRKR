@@ -37,7 +37,14 @@ Les habitudes, tâches, couleurs et complétions sont synchronisées avec Fireba
 
 La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
 
-Le titre d’un mois ou d’une année ouvre son bilan. Les compteurs de la période en cours couvrent les jours écoulés jusqu’à aujourd’hui. Les bilans restent exportables en PNG.
+Le menu **Préférences** regroupe le thème, la langue et les couleurs. La couleur de réussite s’applique aussi aux sélections, aux boutons principaux et aux graphiques. Les couleurs choisies pour les jours, les repères dorés et les alertes restent indépendants.
+
+Clique sur le titre du mois ou de l’année pour ouvrir le bilan. **Télécharger PNG** enregistre le bilan complet. Pour le podcast, choisis **Présentation**, puis **Synthèse** ou **Régularité** et **PNG 16:9**. Chaque vue produit une image de 1920 × 1080 pixels. Tu peux toucher les barres ou utiliser les flèches du clavier pour consulter les valeurs.
+
+- La synthèse compte les validations sur les occurrences prévues, jusqu’à aujourd’hui inclus. Pour une période en cours, la comparaison s’arrête au même jour de la période précédente, ou à son dernier jour si elle est plus courte. Le trait pointillé donne le taux global de cette période précédente.
+- Un jour complet comporte au moins une habitude planifiée et toutes ses habitudes sont cochées. Les jours de repos ne cassent pas la série. Les progressions et reculs mis en avant portent sur les habitudes planifiées au moins trois fois dans chaque période comparée.
+- La régularité présente les résultats par jour de la semaine. Le trait pointillé indique la moyenne de la période affichée. Après un écart, la reprise correspond à une validation de la même habitude dès l’occurrence prévue suivante. Les deux dates doivent être dans la période et déjà atteintes.
+- Chaque tâche et sous-tâche compte une fois. Les titres et séparations sont exclus. Les objectifs en attente sont séparés des objectifs évalués. Un tiret indique qu’aucun taux ne peut être calculé.
 
 Ouvrir `?diagnostic=firebase` depuis un navigateur déjà connecté à HBTRK mesure cinq lectures Firestore du document du compte. Cette page affiche les durées et fonctionne en lecture seule.
 
