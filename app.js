@@ -6,6 +6,7 @@ import { normalizeMonthlyGoals } from './src/monthly-goals.mjs';
 import { colorPalettes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
+import { createLandscapeToggle } from './src/orientation.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
@@ -437,6 +438,7 @@ function closeTextInputModal(value = null){
 function requestTextInput({ title, description = '', value = '', placeholder = 'Nom', confirmLabel = 'Ajouter', multiline = false }){
     if(textInputResolver) closeTextInputModal(null);
     textInputUsesMultiline = multiline;
+    textInputForm.dataset.list = String(multiline);
     textInputTitle.textContent = title;
     textInputDescription.textContent = description;
     const activeInput = multiline ? textInputMultiline : textInputValue;
@@ -449,10 +451,10 @@ function requestTextInput({ title, description = '', value = '', placeholder = '
     textInputConfirm.textContent = confirmLabel;
     textInputModal.classList.remove('hidden');
     textInputModal.classList.add('flex');
-    requestAnimationFrame(() => {
-        activeInput.focus();
-        if(value) activeInput.select();
-    });
+    // Focus within the original tap so mobile keyboards open on the first attempt.
+    dialogOpeners.set(textInputModal, document.activeElement);
+    activeInput.focus({ preventScroll:true });
+    if(value) activeInput.select();
     return new Promise(resolve => { textInputResolver = resolve; });
 }
 
@@ -581,8 +583,11 @@ let focusedDateKey = null;
 let taskSelection = null;
 let taskDrag = null;
 const now = new Date(); let currentYear = now.getFullYear(); let currentMonth = now.getMonth();
-let mobileLandscapeLocked = false;
-let landscapeFullscreenOwned = false;
+const phoneViewport = window.matchMedia('(max-width:639px), (pointer:coarse) and (orientation:landscape) and (max-height:639px)');
+const landscape = createLandscapeToggle({
+    orientation:screen.orientation, page:document, onChange:syncOrientationButton,
+    onUnavailable:() => showToast(t('Tourne ton téléphone pour passer en paysage.'))
+});
 let mobileDayMode = 'tasks';
 let expandedMonthKey = null;
 let expandedMonthMode = 'tasks';
@@ -591,8 +596,7 @@ let homeRenderDirty = false;
 let calendarYearObserver = null;
 let dayCellRefreshToken = 0;
 let minYear = 2025; let maxYear = currentYear + 5;
-const viewportIsSmall = () => window.matchMedia('(max-width: 639px)').matches;
-const isSmall = () => mobileLandscapeLocked || viewportIsSmall();
+const isSmall = () => landscape.locked || phoneViewport.matches;
 
 const formatDateKey = (d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 let calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
@@ -918,8 +922,11 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
         const card = expandedMonthCard(year, month);
         if(!card) return;
         const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
-        const behavior = calendarScrollBehavior();
-        (focusedDay || card).scrollIntoView({ block:focusedDay ? 'center' : 'start', inline:'nearest', behavior });
+        const target = focusedDay || card;
+        // Don't animate through years of lazy calendar placeholders on entry.
+        const farAway = Math.abs(target.getBoundingClientRect().top) > window.innerHeight * 1.5;
+        const behavior = farAway ? 'instant' : calendarScrollBehavior();
+        target.scrollIntoView({ block:focusedDay ? 'center' : 'start', inline:'nearest', behavior });
         if(!focusedDay) return;
         const wrap = focusedDay.closest('.compact-calendar-wrap');
         if(wrap){
@@ -1340,7 +1347,7 @@ async function renameTask(task){
     const isTitle = task.kind === 'separator';
     const proposed = await requestTextInput({
         title:t(isTitle ? 'Renommer le titre' : 'Renommer la tâche'),
-        description:isTitle ? '' : 'Le nom doit rester unique dans cette liste.',
+        description:isTitle ? '' : t('Le nom doit rester unique dans cette liste.'),
         value:task.name,
         placeholder:t(isTitle ? 'Titre' : 'Nom de la tâche'),
         confirmLabel:t('Enregistrer')
@@ -1380,14 +1387,12 @@ function setTaskButtonContent(button, task){
         const status = document.createElement('span');
         status.className = 'task-status-mark';
         status.setAttribute('aria-hidden', 'true');
-        status.textContent = task.status === TASK_STATUS.DONE ? '✓' : '×';
         button.appendChild(status);
     }
     if(task.important){
         const flag = document.createElement('span');
         flag.className = 'task-important-mark';
         flag.setAttribute('aria-hidden', 'true');
-        flag.textContent = '⚑';
         button.appendChild(flag);
     }
     if(task.rolloverFromId){
@@ -1401,6 +1406,9 @@ function setTaskButtonContent(button, task){
     name.className = 'task-name';
     name.textContent = task.name;
     button.appendChild(name);
+    const label = `${task.name}, ${t(taskStatusLabel[task.status])}`;
+    button.setAttribute('aria-label', `${label}. ${t('Appuyer pour changer le statut')}. ${t('Maintenir pour sélectionner')}.`);
+    if(button.classList.contains('compact-task')) button.title = label;
 }
 
 function renderedTaskRows(taskId){
@@ -1638,11 +1646,6 @@ function syncRenderedTaskState(task){
         setTaskButtonContent(button, task);
         button.dataset.status = normalizeTaskStatus(task.status);
         applyTaskSelectionToRow(row, task);
-        const compact = button.classList.contains('compact-task');
-        button.title = compact ? `${task.name} — ${t(taskStatusLabel[task.status])}. Cliquer pour changer.` : '';
-        button.setAttribute('aria-label', compact
-            ? `${task.name}, ${t(taskStatusLabel[task.status])}. Cliquer pour passer au statut suivant.`
-            : `${task.name}, ${t(taskStatusLabel[task.status])}. Appuyer pour changer. Maintenir pour sélectionner.`);
     });
 }
 
@@ -1903,7 +1906,7 @@ function setTaskTitle(button, name){
     text.className = 'task-section-title';
     text.textContent = name;
     button.replaceChildren(document.createElement('span'), text, document.createElement('span'));
-    button.setAttribute('aria-label', `${t('Titre')} ${name}. Maintenir pour sélectionner.`);
+    button.setAttribute('aria-label', `${t('Titre')} ${name}. ${t('Maintenir pour sélectionner')}.`);
 }
 
 function bindTaskRow(row, task, shell, button){
@@ -1914,7 +1917,6 @@ function bindTaskRow(row, task, shell, button){
         setTaskButtonContent(button, task);
         button.dataset.status = task.status;
         button.classList.toggle('is-important', task.important);
-        button.setAttribute('aria-label', `${task.name}, ${t(taskStatusLabel[task.status])}. Maintenir pour sélectionner.`);
     } else if(task.name){
         setTaskTitle(button, task.name);
         row.classList.add('task-section-row');
@@ -1960,8 +1962,8 @@ async function addCompactTask(dateKey){
     const dateLabel = parseDateKey(dateKey).toLocaleDateString(locale(), { weekday:'long', day:'numeric', month:'long' });
     const rawTasks = await requestTextInput({
         title: t('Ajouter des tâches'),
-        description: `${dateLabel} · ${t('Une tâche par ligne. « . » pour un titre, « - » pour une sous-tâche.')} ${t('Une ligne vide crée une séparation.')}`,
-        placeholder: `.${t('Titre')}\n${t('Nom de la tâche')}\n-${t('Nom de la tâche')}`,
+        description: dateLabel,
+        placeholder: t('Une tâche par ligne'),
         confirmLabel: t('Ajouter la liste'),
         multiline: true
     });
@@ -2197,7 +2199,6 @@ function updateDayCell(dk){ const el = document.querySelector(`button.day-cell[d
 function renderYears(){
     homeRenderDirty = false;
     dayCellRefreshToken++;
-    syncPrimaryActionButton();
     calendarYearObserver?.disconnect();
     calendarYearObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
         for(const entry of entries){
@@ -2689,11 +2690,11 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
 
 async function renameHabit(habit, onChanged){
     const proposed = await requestTextInput({
-        title:'Renommer l’habitude',
-        description:'Le nom doit rester unique parmi tes habitudes.',
+        title:t('Renommer l’habitude'),
+        description:t('Le nom doit rester unique parmi tes habitudes.'),
         value:habit.name,
-        placeholder:'Nom de l’habitude',
-        confirmLabel:'Enregistrer'
+        placeholder:t('Nom de l’habitude'),
+        confirmLabel:t('Enregistrer')
     });
     if(proposed === null) return false;
     habit = data.habits.find(current => current.id === habit.id);
@@ -3105,7 +3106,7 @@ function populateMobileTasks(dateKey, container){
     tasks.forEach(task => container.appendChild(makeMobileTaskRow(task)));
     const hint = document.createElement('div');
     hint.className = 'mobile-task-gesture-hint';
-    hint.textContent = 'Maintenir pour sélectionner · Glisser à gauche pour marquer, à droite pour supprimer';
+    hint.textContent = `${t('Maintenir pour sélectionner')} · ${t('Glisser à gauche pour marquer, à droite pour supprimer')}`;
     container.appendChild(hint);
     const add = document.createElement('button');
     add.type = 'button';
@@ -3120,7 +3121,6 @@ function syncMobileDayMode(){
     const tasksMode=mobileDayMode === 'tasks';
     dayPage.dataset.contentMode = mobileDayMode;
     syncModeToggleVisual(document.getElementById('mobileDayModeToggle'), tasksMode ? 'tasks' : 'habits');
-    syncPrimaryActionButton();
 }
 
 function syncModeToggleVisual(toggle, mode){
@@ -3209,11 +3209,10 @@ let openStatusPalette = null;
 function renderStatusSettings(){
     statusSettings.replaceChildren();
     statusSettings.parentElement.parentElement.querySelector('.status-palette')?.remove();
-    for(const [key,mark,label,css] of [['success','✓','Réussi','status-success'],['missed','×','Raté','status-missed']]){
+    for(const [key,label,css] of [['success','Réussi','status-success'],['missed','Raté','status-missed']]){
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `status-setting ${css}`;
-        button.textContent = mark;
         button.title = t(label);
         button.setAttribute('aria-label', t(label));
         button.setAttribute('aria-expanded', String(openStatusPalette === key));
@@ -3274,6 +3273,7 @@ function savePreference(key,value){
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
     applyPreferences(key === 'language');
     if(key !== 'language') return;
+    syncOrientationButton();
     calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
     shortMonths = localizedMonths('short');
     longMonths = localizedMonths('long');
@@ -3304,12 +3304,6 @@ function setMobileDayMode(mode){
     mobileDayMode=mode === 'tasks' ? 'tasks' : 'habits';
     syncMobileDayMode();
     if(focusedDateKey) showDayPage(focusedDateKey);
-}
-
-function syncPrimaryActionButton(){
-    addHabitBtn.classList.remove('hidden');
-    addHabitBtn.textContent = t('+ Habitude');
-    addHabitBtn.setAttribute('aria-label', t('Ajouter une habitude'));
 }
 
 bindModeToggleSwipe(
@@ -3347,13 +3341,15 @@ if(mobileDayColor){
 function showDayPage(dateKey){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
-    if(dayPage.classList.contains('hidden') || focusedDateKey !== dateKey) clearTaskSelection();
+    const fromCalendar = dayPage.classList.contains('hidden');
+    if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
+    if(fromCalendar) window.scrollTo({ top:0, behavior:'instant' });
     syncOrientationButton();
     const d=parseDateKey(dateKey);
     const month = d.toLocaleDateString(locale(), { month: 'long'});
     const rest = d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric' });
-    dayTitle.innerHTML = `${month}<br>${rest}`;
+    dayTitle.innerHTML = `${month}<br> ${rest}`;
     dayTitleSub.textContent=dateKey;
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
@@ -3368,72 +3364,55 @@ function showDayPage(dateKey){
     updateRouteHash(`#/day/${dateKey}`);
 }
 
+// The calendar changes its column count on rotation. Preserve a visible day
+// or month instead of reusing a pixel offset from the old layout.
+let calendarAnchor = null;
+function rememberCalendarPosition(){
+    if(homePage.classList.contains('hidden') || landscape.pending) return;
+    const x = window.innerWidth / 2;
+    const y = window.innerHeight / 2;
+    const center = document.elementFromPoint(x, y);
+    const month = center?.closest('.month-task-card');
+    if(month?.classList.contains('is-expanded')){
+        calendarAnchor = center.closest('.compact-day') || document.elementFromPoint(x + 10, y + 10)?.closest('.compact-day') || month;
+    } else {
+        calendarAnchor = month || document.elementFromPoint(x + 20, y)?.closest('.month-task-card');
+    }
+}
+document.addEventListener('scrollend', event => {
+    if(event.target === document || event.target.classList?.contains('compact-calendar-wrap')) rememberCalendarPosition();
+}, { capture:true, passive:true });
+window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
+    if(homePage.classList.contains('hidden') || !calendarAnchor?.isConnected) return;
+    const anchor = calendarAnchor;
+    requestAnimationFrame(() => {
+        if(homePage.contains(anchor) && !homePage.classList.contains('hidden')){
+            anchor.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
+        }
+    });
+});
+
 function syncOrientationButton(){
-    if(viewportIsSmall() || mobileLandscapeLocked){
-        appTitle.setAttribute('aria-pressed', String(mobileLandscapeLocked));
-        appTitle.title=mobileLandscapeLocked ? 'Déverrouiller la rotation' : 'Passer en paysage';
+    if(isSmall()){
+        appTitle.setAttribute('aria-pressed', String(landscape.locked));
+        appTitle.title = t(landscape.locked ? 'Déverrouiller la rotation' : 'Passer en paysage');
     } else {
         appTitle.removeAttribute('aria-pressed');
-        appTitle.title=dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier';
+        appTitle.title = t(dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier');
     }
     appTitle.setAttribute('aria-label', `HBTRK · ${appTitle.title}`);
-    document.documentElement.classList.toggle('mobile-landscape-lock', mobileLandscapeLocked);
-}
-
-async function toggleMobileLandscape(){
-    if(mobileLandscapeLocked){
-        try {
-            if(screen.orientation?.lock) await screen.orientation.lock('portrait');
-        } catch(error){
-            console.warn('portrait restore unavailable', error);
-        }
-        try { screen.orientation?.unlock?.(); } catch(error){ console.warn('orientation unlock unavailable', error); }
-        if(landscapeFullscreenOwned && document.fullscreenElement){
-            try { await document.exitFullscreen(); } catch(error){ console.warn('fullscreen exit unavailable', error); }
-        }
-        mobileLandscapeLocked=false;
-        landscapeFullscreenOwned=false;
-        syncOrientationButton();
-        router();
-        return;
-    }
-
-    mobileLandscapeLocked=true;
-    syncOrientationButton();
-    try {
-        if(!screen.orientation?.lock) throw new Error('Orientation lock unsupported');
-        try {
-            await screen.orientation.lock('landscape');
-        } catch(firstError){
-            if(!document.fullscreenElement && document.documentElement.requestFullscreen){
-                await document.documentElement.requestFullscreen({ navigationUI:'hide' });
-                landscapeFullscreenOwned=true;
-                await screen.orientation.lock('landscape');
-            } else {
-                throw firstError;
-            }
-        }
-        router();
-    } catch(error){
-        mobileLandscapeLocked=false;
-        if(landscapeFullscreenOwned && document.fullscreenElement){
-            try { await document.exitFullscreen(); } catch(exitError){}
-        }
-        landscapeFullscreenOwned=false;
-        syncOrientationButton();
-        showToast("Le verrouillage paysage n’est pas disponible dans ce navigateur.", 'error');
-    }
 }
 
 syncOrientationButton();
-appTitle.onclick = async ()=>{
-    if(viewportIsSmall() || mobileLandscapeLocked){
-        await toggleMobileLandscape();
-        return;
+phoneViewport.addEventListener('change', syncOrientationButton);
+appTitle.onclick = () => {
+    if(landscape.pending) return;
+    if(isSmall()){
+        rememberCalendarPosition();
+        return landscape.toggle();
     }
-    const hash=window.location.hash||'';
-    if(hash.startsWith('#/day')) goHome();
-    else showDayPage(focusedDateKey || formatDateKey(new Date()));
+    if(dayPage.classList.contains('hidden')) showDayPage(focusedDateKey || formatDateKey(new Date()));
+    else goHome();
 };
 
 function refreshOpenSummaries(){
@@ -3513,7 +3492,6 @@ function goHome(){
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
     syncOrientationButton();
-    syncPrimaryActionButton();
     updateRouteHash('#/home', !window.location.hash);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
@@ -3689,9 +3667,6 @@ addHabitForm.addEventListener('submit', async (event)=>{
 });
 
 
-let lastIsSmall = null;
-let resizeTimer = null;
-
 function router(){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     const hash = window.location.hash || '';
@@ -3714,20 +3689,6 @@ function router(){
 
     goHome();
 }
-
-window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-    const small = isSmall();
-    syncOrientationButton();
-    if (lastIsSmall === null || small !== lastIsSmall) {
-        lastIsSmall = small;
-        showViewportDefault();
-    }
-    }, 120);
-});
-
-lastIsSmall = isSmall();
 
 window.addEventListener('popstate', router);
 
@@ -3872,15 +3833,6 @@ async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
         downloadBtn.disabled = false;
         downloadBtn.textContent = host.closest('.is-presenting') ? 'PNG 16:9' : t('Télécharger PNG');
     }
-}
-
-function showViewportDefault(){
-    if(window.location.hash === '#/home') return;
-    if(isSmall()){
-        showDayPage(focusedDateKey || formatDateKey(new Date()));
-        return;
-    }
-    goHome();
 }
 
 const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'));
