@@ -1,3 +1,4 @@
+import { renderActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { animateOrder, enter } from './motion.mjs';
@@ -24,16 +25,16 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         return button;
     }
 
-    function edit(month, original, deleting = false){
+    function edit(month, original){
         const form = el('form');
         const head = el('div','menu-head input-heading');
-        const title = el('h2','',t(deleting ? 'Supprimer cette note ?' : original ? 'Modifier la note' : 'Nouvelle note'));
+        const title = el('h2','',t(original ? 'Modifier la note' : 'Nouvelle note'));
         title.id = 'noteDialogTitle';
         const copy = el('div');
         copy.append(title,el('p','note-caption',label(month)));
         const close = control(null,t('Fermer'),cancel);
         close.className = 'close-button';
-        head.append(icon(deleting ? 'trash' : 'notes'),copy,close);
+        head.append(icon('notes'),copy,close);
         const input = el('textarea','app-input');
         input.dir = 'auto';
         input.value = original?.text || '';
@@ -60,19 +61,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const actions = el('div','note-actions');
         const message = el('p','note-error');
         message.setAttribute('role','alert');
-        const save = control(null,t(deleting ? 'Supprimer' : 'Enregistrer'),null,true);
+        const save = control(null,t('Enregistrer'),null,true);
         save.type = 'submit';
-        save.classList.add(deleting ? 'note-danger' : 'app-button--primary');
+        save.classList.add('app-button--primary');
         const dismiss = control(null,t('Annuler'),cancel,true);
         actions.append(dismiss,save);
-        const preview = el('p','note-preview',original?.text);
-        preview.dir = 'auto';
-        form.append(head,deleting ? preview : input);
+        form.append(head,input);
         if(!original) form.append(format,hint);
         form.append(message,actions);
         let discard = false;
         function cancel(){
-            if(!deleting && !discard && input.value !== (original?.text || '')){
+            if(!discard && input.value !== (original?.text || '')){
                 discard = true;
                 message.textContent = t('Abandonner les modifications ?');
                 dismiss.textContent = t('Abandonner');
@@ -103,16 +102,15 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         };
         form.onsubmit = async event => {
             event.preventDefault();
-            if(save.disabled || (!deleting && !input.value.trim())) return;
-            let list = read(month).slice();
+            if(save.disabled || !input.value.trim()) return;
+            const list = read(month).slice();
             const idx = list.findIndex(entry => entry.id === original?.id);
             if(original && list[idx]?.text !== original.text){
                 message.textContent = t('Cette note a changé ailleurs. Copie ton texte avant de rouvrir la note.');
                 return;
             }
             let id = original?.id;
-            if(deleting) list = withoutNote(list,id);
-            else if(original) list[idx] = {...list[idx],text:input.value.trim()};
+            if(original) list[idx] = {...list[idx],text:input.value.trim()};
             else {
                 const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection');
                 id = entries[0].id;
@@ -120,7 +118,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             }
             save.disabled = true;
             try {
-                const ok = await write(month,list,deleting ? (list[idx]?.id ?? list[idx-1]?.id ?? null) : id);
+                const ok = await write(month,list,id);
                 if(!ok) throw new Error('save-failed');
             } catch(error){
                 save.disabled = false;
@@ -129,7 +127,6 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             }
             clear();
             dialog.close();
-            if(deleting) notify(t('Note supprimée'));
         };
         dialog.replaceChildren(form);
         dialog.oncancel = event => { event.preventDefault(); cancel(); };
@@ -138,13 +135,13 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
                 event.clientY < rect.top || event.clientY > rect.bottom)) cancel();
         };
-        save.disabled = !deleting && !input.value;
+        save.disabled = !input.value;
         dialog.showModal();
-        (deleting ? dismiss : input).focus();
+        input.focus();
         enter(form);
     }
 
-    const tools = el('div','note-tools glass-toolbar');
+    const tools = el('div','note-tools selection-tools glass-toolbar');
     tools.hidden = true;
     tools.setAttribute('role','group');
     document.querySelector('.mobile-day-mode').append(tools);
@@ -166,18 +163,10 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const section = el('section','month-notes');
         section.dataset.month = month;
         section.setAttribute('aria-label',t('Notes du mois')+' · '+label(month));
-        const head = el('div','notes-head');
-        const title = el('h3','',t('Notes du mois'));
-        const count = el('span','notes-count');
-        title.prepend(icon('notes'));
-        title.append(count);
-        const add = control('add',t('Nouvelle note'),()=>edit(month));
-        add.classList.add('note-add');
-        head.append(title,add);
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.'));
         const hint = el('p','mobile-task-gesture-hint',t('Maintenir pour sélectionner')+' · '+t('Glisser à gauche pour marquer, à droite pour supprimer'));
-        section.append(head,list,empty,hint);
+        section.append(list,empty,hint);
         const ids = new Set();
         const state = {list,reset:()=>{ ids.clear(); paint(); }};
         const entries = () => orderedNotes(read(month));
@@ -186,9 +175,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             try {
                 if(!await write(month,next,id)) throw new Error();
                 clear();
+                return true;
             } catch(error){
                 notify(error instanceof RangeError ? error.message : t('Enregistrement impossible. Garde une copie du texte et réessaie.'),'error');
             }
+        }
+        async function remove(note){
+            const rows = entries();
+            const index = rows.findIndex(row => row.id === note.id);
+            if(index < 0 || rows[index].text !== note.text) return;
+            const next = withoutNote(rows,note.id);
+            if(await save(next,next[index]?.id ?? next.at(-1)?.id ?? null)) notify(t('Note supprimée'));
         }
         function flag(note){
             const next = read(month).map(item => {
@@ -205,28 +202,21 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             for(const row of list.children){
                 const selected = ids.has(row.dataset.id);
                 row.classList.toggle('is-selected',selected);
-                row.querySelector('.note-more').setAttribute('aria-pressed',String(selected));
+                const copy = row.querySelector('.note-copy');
+                if(ids.size) copy.setAttribute('aria-pressed',String(selected));
+                else copy.removeAttribute('aria-pressed');
             }
             if(!ids.size) return;
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
-            const actions = [];
-            function action(name,title,fn,disabled){
-                const button = control(name,t(title),fn);
-                button.disabled = !!disabled;
-                button.dataset.action = name;
-                actions.push(button);
-            }
-            action('edit','Modifier la note',()=>edit(month,note),!single);
+            const actions = [['edit','Modifier la note',()=>edit(month,note),!single]];
             for(const [name,key] of [['up','Monter'],['down','Descendre'],['indent',note.parentId ? 'Désindenter' : 'Indenter']]){
                 const plan = noteStep(rows,ids,name);
-                action(name,key,()=>save(plan.list,note.id),!plan);
+                actions.push([name,key,()=>save(plan.list,note.id),!plan]);
             }
-            action('flag',note.important ? 'Retirer le drapeau' : 'Marquer la note',()=>flag(note),!single || note.kind === 'separator');
-            action('trash','Supprimer',()=>edit(month,note,true),!single);
-            tools.setAttribute('aria-label',t('Actions sur la sélection'));
-            tools.replaceChildren(...actions);
-            tools.hidden = false;
+            actions.push(['flag',note.important ? 'Retirer le drapeau' : 'Marquer la note',()=>flag(note),
+                !single || note.kind === 'separator',!!note.important],['trash','Supprimer',()=>remove(note),!single]);
+            renderActions(tools,t,actions);
         }
         function select(id){
             if(active !== state){ clear(); active = state; }
@@ -239,6 +229,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const row = el('li','note-row');
             row.dataset.id = note.id;
             row.dataset.kind = note.kind || 'note';
+            row.classList.toggle('is-spacer',!note.text);
             row.classList.toggle('is-child',!!note.parentId);
             row.classList.toggle('is-flagged',!!note.important);
             const line = el('div','note-line');
@@ -249,19 +240,20 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(note.important) copy.append(icon('flag'));
             if(!note.text) copy.setAttribute('aria-label',t('Séparateur'));
             copy.append(body);
-            const more = control('more',t('Réorganiser')+' · '+(note.text.slice(0,55) || t('Séparateur')),()=>{
-                select(note.id);
-                if(ids.size) tools.querySelector('button:enabled')?.focus({preventScroll:true});
-            });
-            more.classList.add('note-more');
-            more.setAttribute('aria-pressed','false');
-            line.append(copy,more);
+            line.append(copy);
             row.append(line);
             const reveal = el('div','note-reveal');
             reveal.append(icon('trash'),icon(note.kind === 'separator' ? 'trash' : 'flag'));
             row.prepend(reveal);
-            copy.setAttribute('aria-keyshortcuts','Alt+ArrowUp Alt+ArrowDown');
+            copy.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
             copy.onkeydown = event => {
+                if(event.shiftKey && event.code === 'Space'){
+                    event.preventDefault();
+                    select(note.id);
+                    if(ids.size) tools.querySelector('button:enabled')?.focus({preventScroll:true});
+                    return;
+                }
+                if(event.key === 'Delete' && !ids.size){ event.preventDefault(); remove(note); return; }
                 if(!event.altKey || !['ArrowUp','ArrowDown'].includes(event.key)) return;
                 event.preventDefault();
                 const group = ids.has(note.id) ? ids : new Set([note.id]);
@@ -272,13 +264,12 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             copy.oncontextmenu = event => event.preventDefault();
             gestures({row,copy,line,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),
-                swipe:dx => dx > 0 || note.kind === 'separator' ? edit(month,note,true) : flag(note)});
+                swipe:dx => dx > 0 || note.kind === 'separator' ? remove(note) : flag(note)});
             return row;
         }
         section.updateNotes = focusId => {
             if(active === state) clear();
             const notes = entries();
-            count.textContent = notes.filter(n => n.kind !== 'separator').length;
             empty.hidden = !!notes.length;
             hint.hidden = !notes.length;
             const render = () => list.replaceChildren(...notes.map(rowFor));
@@ -286,7 +277,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             else render();
             if(focusId !== undefined) requestAnimationFrame(()=>{
                 if(!section.isConnected || dialog.open || section.closest('.hidden')) return;
-                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy') || (add.getClientRects().length ? add : document.getElementById('dayAdd'));
+                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy') || section.closest('.month-task-card')?.querySelector('.note-add') || document.getElementById('dayAdd');
                 target.focus({preventScroll:true});
                 target.scrollIntoView({block:'nearest',behavior:'instant'});
             });

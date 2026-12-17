@@ -1,6 +1,7 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Nom modifié sur un autre appareil.','Name changed on another device.','تغيّر الاسم على جهاز آخر.','Nombre modificado en otro dispositivo.'],
     ['Ancienne version détectée. Exporte la copie précédente via « À vérifier ».','Older version detected. Export the previous copy using “Needs review”.','تم اكتشاف إصدار قديم. صدّر النسخة السابقة عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia previa desde «Por revisar».'],
     ['Ancienne version détectée. Exporte la copie locale de tes notes via « À vérifier ».','Older version detected. Export your local notes using “Needs review”.','تم اكتشاف إصدار قديم. صدّر نسخة ملاحظاتك المحلية عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia local de tus notas desde «Por revisar».'],
     ['Notes','Notes','ملاحظات','Notas'],
@@ -19,7 +20,6 @@ const translations = new Map([
     ['Mois suivant','Next month','الشهر التالي','Mes siguiente'],
     ['Nouvelle note','New note','ملاحظة جديدة','Nueva nota'],
     ['Modifier la note','Edit note','تعديل الملاحظة','Editar nota'],
-    ['Supprimer cette note ?','Delete this note?','حذف هذه الملاحظة؟','¿Eliminar esta nota?'],
     ['Supprimer','Delete','حذف','Eliminar'],
     ['Note supprimée','Note deleted','حُذفت الملاحظة','Nota eliminada'],
     ['Texte de la note','Note text','نص الملاحظة','Texto de la nota'],
@@ -34,7 +34,11 @@ const translations = new Map([
     ['Enregistrement impossible. Garde une copie du texte et réessaie.','Could not save. Copy your text and try again.','تعذّر الحفظ. انسخ النص وأعد المحاولة.','No se pudo guardar. Copia el texto y vuelve a intentarlo.'],
     ['Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.','Storage almost full. Export a backup before freeing space.','التخزين شبه ممتلئ. صدّر نسخة قبل تحرير المساحة.','Queda poco espacio. Exporta una copia antes de liberar espacio.'],
     ['Rythme','Rhythm','الإيقاع','Ritmo'], ['Détail','Details','التفاصيل','Detalle'],
-    ['Notes privées · hors présentation et export PNG','Private notes · excluded from presentation and PNG','ملاحظات خاصة · لا تظهر في العرض أو صورة PNG','Notas privadas · no se incluyen en la presentación ni en el PNG'],
+    ['Notes privées · hors export PNG','Private notes · excluded from PNG','ملاحظات خاصة · لا تظهر في صورة PNG','Notas privadas · fuera del PNG'],
+    ['Afficher mes notes','Show my notes','عرض ملاحظاتي','Mostrar mis notas'],
+    ['Marquer comme important','Mark as important','وضع علامة مهم','Marcar como importante'],
+    ['Supprimer à partir de cette date','Remove from this date','حذف من هذا التاريخ','Eliminar desde esta fecha'],
+    ['Glisser à droite pour supprimer','Swipe right to delete','اسحب لليمين للحذف','Desliza a la derecha para eliminar'],
     ['Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.','No notes for this period. Add a reflection in the Notes tab of the calendar.','لا ملاحظات لهذه الفترة. أضف تأملاً من تبويب الملاحظات في التقويم.','No hay notas de este período. Añade una reflexión en la pestaña Notas del calendario.'],
     ['Aucune donnée pour cette période.','No data for this period.','لا توجد بيانات لهذه الفترة.','No hay datos de este período.'],
     ['Piste de réflexion','Food for thought','للتفكير','Para reflexionar'],['Piste suivante','Next prompt','الفكرة التالية','Siguiente idea'],

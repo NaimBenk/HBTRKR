@@ -1,7 +1,7 @@
 const paths = {
+    duplicate:'M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1M10 9h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1m1 6h4m-2-2v4',
     flag:'M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1',
     indent:'M3 5h18M3 19h18M13 10h8m-8 4h8M3 12h6m-3-3 3 3-3 3',
-    more:'M5 12h.2M12 12h.2M19 12h.2',
     next:'m9 6 6 6-6 6',
     notes:'M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-4a2 2 0 0 1 2-2h4M8 8h8M8 12h5',
     add:'M12 5v14M5 12h14', edit:'m14.5 5.5 4 4M4 16l12.5-12.5a2.83 2.83 0 0 1 4 4L8 20l-5 1Z',
@@ -20,7 +20,7 @@ export function icon(name){
     svg.classList.add('line-icon');
     const path = document.createElementNS(svg.namespaceURI,'path');
     path.setAttribute('d',paths[name]);
-    if(name === 'grip' || name === 'more') path.setAttribute('stroke-width','3.4');
+    if(name === 'grip') path.setAttribute('stroke-width','3.4');
     svg.append(path);
     return svg;
 }

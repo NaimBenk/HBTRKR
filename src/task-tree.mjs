@@ -83,3 +83,25 @@ export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = fa
         moved, lineId:lineTask?.id, before, indent
     };
 }
+
+export function planTreeStep(rows, ids, direction, drop = planTaskDrop){
+    const moving = rows.filter(row => ids.has(row.id) && !ids.has(row.parentId));
+    if(!moving.length) return null;
+    const first = moving[0], last = moving.at(-1);
+    const up = direction === 'up';
+    const reference = up ? first : last;
+    const skip = row => ids.has(row.id) || ids.has(row.parentId);
+    if(direction === 'indent'){
+        if(first.parentId) return drop(rows,ids,first.parentId);
+        const previous = rows.slice(0,rows.indexOf(first)).findLast(row => !skip(row));
+        return previous && drop(rows,ids,previous.id,{indent:true});
+    }
+    const candidates = up ? rows.slice(0,rows.indexOf(first)).reverse() : rows.slice(rows.indexOf(last)+1);
+    const target = candidates.find(row => !skip(row) && row.parentId === reference.parentId);
+    if(!target) return null;
+    if(reference.parentId && up){
+        const before = rows.slice(0,rows.indexOf(target)).findLast(row => !skip(row));
+        return before && drop(rows,ids,before.id,{indent:true});
+    }
+    return drop(rows,ids,target.id,{before:up,indent:!!reference.parentId});
+}

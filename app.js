@@ -1,10 +1,11 @@
+import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { enter, feedback, move } from './src/motion.mjs';
+import { animateOrder, enter, feedback, move } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-1';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-2';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
-import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 import { normalizeMonthlyGoals } from './src/monthly-goals.mjs';
 import { colorPalettes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
@@ -433,15 +434,18 @@ function showToast(message, tone = 'info'){
     const stack = document.getElementById('toastStack');
     if (!stack) return;
     if(stack.lastElementChild?.textContent === message) return;
+    // A new success supersedes the last one. Keep errors visible.
+    stack.querySelector('.app-toast:not(.app-toast--error)')?.remove();
     const toast = document.createElement('div');
     toast.className = `app-toast${tone === 'error' ? ' app-toast--error' : ''}`;
     toast.textContent = message;
     stack.appendChild(toast);
     window.setTimeout(() => {
+        if(!toast.isConnected) return;
         const fade = move(toast,[{opacity:1},{opacity:0,transform:'translateY(4px)'}],140);
         if(fade) fade.finished.then(()=>toast.remove(),()=>toast.remove());
         else toast.remove();
-    },3000);
+    },tone === 'error' ? 3600 : 2100);
 }
 
 function bindInputEnterSubmit(form, submitButton){
@@ -624,6 +628,8 @@ const taskSelectionBar = document.getElementById('taskSelectionBar');
 
 let focusedDateKey = null;
 let taskSelection = null;
+let habitSelection = null;
+const habitSelectionBar = document.getElementById('habitSelectionBar');
 let taskDrag = null;
 const now = new Date(); let currentYear = now.getFullYear(); let currentMonth = now.getMonth();
 const phoneViewport = window.matchMedia('(max-width:639px), (pointer:coarse) and (orientation:landscape) and (max-height:639px)');
@@ -961,6 +967,7 @@ function refreshHomeMonthCard(year, month, { animate = true } = {}){
     const replacement = makeHomeMonthCard(year, month);
     if(!animate) replacement.classList.add('is-local-refresh');
     current.replaceWith(replacement);
+    if(animate && !replacement.classList.contains('is-expanded')) enter(replacement);
     const wrap = replacement.querySelector('.compact-calendar-wrap');
     if(wrap) wrap.scrollLeft = scrollLeft;
     return replacement;
@@ -999,6 +1006,7 @@ function syncHomeModeControl(){
 
 function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
     notesUI.clear();
+    clearHabitSelection();
     clearTaskSelection();
     const todayKey = formatDateKey(new Date());
     const today = parseDateKey(todayKey);
@@ -1019,6 +1027,7 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
 
 function setExpandedMonthMode(mode, year, month){
     notesUI.clear();
+    clearHabitSelection();
     if(expandedMonthKey !== `${year}-${month}`) return openExpandedMonth(year, month, mode);
     if(expandedMonthMode === mode) return;
     clearTaskSelection();
@@ -1031,6 +1040,7 @@ function setExpandedMonthMode(mode, year, month){
 
 function closeExpandedMonth(year, month){
     notesUI.clear();
+    clearHabitSelection();
     if(expandedMonthKey !== `${year}-${month}`) return;
     clearTaskSelection();
     expandedMonthKey = null;
@@ -1079,14 +1089,27 @@ function makeHomeMonthCard(y, m){
         expand.setAttribute('aria-label', `${t('Développer')} · ${monthNameLong(m)} ${y}`);
         expand.title='Développer le mois';
         expand.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        expand.onclick=()=>openExpandedMonth(y,m,expandedMonthMode);
+        // Keep the title dedicated to the recap. The rest of the card is one target.
+        month.onclick = event => {
+            if(event.target.closest('.month-name-button') || !month.isConnected) return;
+            const key = event.target.closest('.day-cell')?.dataset.dateKey;
+            openExpandedMonth(y,m,expandedMonthMode,key);
+        };
         titleRow.append(mtitle, expand);
     }
     month.appendChild(titleRow);
 
     if(expanded){
         if(expandedMonthMode === 'notes'){
-            month.append(notesUI.panel(formatDateKey(new Date(y,m,1)).slice(0,7)));
+            const key = formatDateKey(new Date(y,m,1)).slice(0,7);
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'note-action note-add';
+            add.setAttribute('aria-label', t('Nouvelle note'));
+            add.append(icon('add'));
+            add.onclick = () => notesUI.add(key);
+            titleRow.querySelector('.expanded-month-controls').prepend(add);
+            month.append(notesUI.panel(key));
             return month;
         }
         const meta=document.createElement('div');
@@ -1118,7 +1141,6 @@ function makeHomeMonthCard(y, m){
             btn.setAttribute('aria-label', calendarDateLabel.format(date));
             applyDayCellStyle(btn, dk);
             syncCurrentDayMarker(btn, dk);
-            btn.onclick=()=>openExpandedMonth(y,m,expandedMonthMode,dk);
             days.appendChild(btn);
         }
         month.appendChild(days);
@@ -1399,6 +1421,7 @@ function findTaskNameConflict(name, dateKey, parentId, excludedTask = null){
 async function renameTask(task){
     if(!task?.name) return false;
     const isTitle = task.kind === 'separator';
+    const originalName = task.name;
     const proposed = await requestTextInput({
         title:t(isTitle ? 'Renommer le titre' : 'Renommer la tâche'),
         description:isTitle ? '' : t('Le nom doit rester unique dans cette liste.'),
@@ -1409,6 +1432,7 @@ async function renameTask(task){
     if(proposed === null) return false;
     task = data.tasks.find(current => current.id === task.id);
     if(!task){ showToast('Cette tâche a été supprimée sur un autre appareil.', 'error'); return false; }
+    if(task.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const nextName = proposed.trim().replace(/\s+/g, ' ');
     if(!nextName || nextName === task.name) return false;
     if(!isTitle && findTaskNameConflict(nextName, task.date, task.parentId, task)){
@@ -1492,10 +1516,29 @@ function refreshTaskSelection(){
         if(!taskSelection.ids.size) taskSelection = null;
     }
     taskSelectionBar.hidden = !taskSelection;
-    if(taskSelection){
-        const { ids } = taskSelection;
-        const single = ids.size === 1 ? byId.get(ids.values().next().value) : null;
-        taskSelectionBar.querySelector('[data-selection-rename]').disabled = !single?.name;
+    if(!taskSelection) taskSelectionBar.replaceChildren();
+    else {
+        const { ids, date } = taskSelection;
+        const tasks = tasksForDate(date);
+        const first = tasks.find(task => ids.has(task.id));
+        const single = ids.size === 1 ? first : null;
+        const actions = [['edit','Renommer',async ()=>{
+            if(await renameTask(single)) clearTaskSelection();
+        },!single?.name]];
+        for(const [name,label] of [['up','Monter'],['down','Descendre'],['indent',first.parentId ? 'Désindenter' : 'Indenter']]){
+            const plan = planTreeStep(tasks,ids,name);
+            actions.push([name,label,()=>{
+                commitTaskDrop(date,{...plan,date},true);
+                for(const row of renderedTaskRows(first.id)) feedback(row.querySelector('button'));
+            },!plan]);
+        }
+        actions.push(['flag',single?.important ? 'Retirer le drapeau' : 'Marquer comme important',()=>{
+            clearTaskSelection();
+            setTaskImportant(single,!single.important);
+        },single?.kind !== 'task',!!single?.important],
+        ['duplicate','Dupliquer au lendemain',duplicateSelectedTasksTomorrow],
+        ['trash','Supprimer',()=>deleteTaskDirect(single),!single]);
+        renderActions(taskSelectionBar,t,actions);
     }
     document.querySelectorAll('[data-task-id]').forEach(row => {
         const task = byId.get(row.dataset.taskId);
@@ -1581,7 +1624,7 @@ function positionTaskDrag(x, y){
         anchor = row;
         before = false;
     }
-    const indent = !crossDay && !before && x - drag.startX >= (day ? 16 : 24);
+    const indent = !crossDay && !before && (x - drag.startX) * (document.documentElement.dir === 'rtl' ? -1 : 1) >= (day ? 16 : 24);
     if(crossDay && !drag.destinations.has(date)) drag.destinations.set(date, tasksForDate(date));
     const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor?.dataset.taskId, {
         before, indent, destination:crossDay ? drag.destinations.get(date) : null
@@ -1652,8 +1695,9 @@ function commitTaskDrop(dateKey, plan, closeSelection){
     applyDayTaskOrder(plan.date, plan.order);
     if(closeSelection) clearTaskSelection();
     else if(crossDay) taskSelection.date = plan.date;
-    rerenderTaskViews(dateKey);
-    if(crossDay) rerenderTaskViews(plan.date);
+    rerenderTaskViews(dateKey,true);
+    if(crossDay) rerenderTaskViews(plan.date,true);
+    if(taskSelection) refreshTaskSelection();
     persistDebounced(0);
 }
 
@@ -1671,16 +1715,79 @@ async function duplicateSelectedTasksTomorrow(){
     showToast(`Sélection dupliquée au ${label}.`);
 }
 
-taskSelectionBar.querySelector('[data-selection-tomorrow]').onclick = duplicateSelectedTasksTomorrow;
-taskSelectionBar.querySelector('[data-selection-rename]').onclick = () => {
-    if(taskSelection?.ids.size === 1) renameTask(data.tasks.find(task => isTaskInSelection(task)));
-};
+function clearHabitSelection(){
+    if(!habitSelection) return;
+    habitSelection = null;
+    habitSelectionBar.hidden = true;
+    habitSelectionBar.replaceChildren();
+    for(const button of document.querySelectorAll('.habit-toggle-button[data-selecting]')){
+        button.closest('[data-habit-row]')?.classList.remove('is-habit-selected');
+        button.setAttribute('aria-pressed',String(isHabitDone(button.dataset.dateKey,button.dataset.habitName)));
+        delete button.dataset.selecting;
+    }
+}
+
+function toggleHabitSelection(habit,date){
+    if(habitSelection?.date !== date){
+        clearHabitSelection();
+        habitSelection = {date,ids:new Set()};
+    }
+    const {ids} = habitSelection;
+    if(!ids.delete(habit.id)) ids.add(habit.id);
+    if(!ids.size) return clearHabitSelection();
+    const rows = data.habits.filter(item => isHabitActiveOn(item,date));
+    const selected = rows.filter(item => ids.has(item.id));
+    if(!selected.length) return clearHabitSelection();
+    const single = selected.length === 1 ? selected[0] : null;
+    const names = new Set(selected.map(item => item.name));
+    for(const button of document.querySelectorAll('.habit-toggle-button')){
+        if(button.dataset.dateKey !== date) continue;
+        const active = names.has(button.dataset.habitName);
+        button.closest('[data-habit-row]')?.classList.toggle('is-habit-selected',active);
+        button.dataset.selecting = '';
+        button.setAttribute('aria-pressed',String(active));
+    }
+    const refresh = () => {
+        refreshHomeAfterHabitDefinitionChange(date);
+        if(!dayPage.classList.contains('hidden')) populateHabits(date,dayHabitsList,true);
+        if(dayIsOpen) populateHabits(date,habitsList);
+    };
+    const withSingle = fn => () => {
+        if(!single) return;
+        const current = data.habits.find(item => item.id === single.id);
+        clearHabitSelection();
+        if(current) fn(current);
+    };
+    const actions = [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh)),!single]];
+    for(const direction of ['up','down']){
+        const next = shiftSelection(rows,ids,direction);
+        actions.push([direction,direction === 'up' ? 'Monter' : 'Descendre',()=>{
+            clearHabitSelection();
+            if(applyHabitOrder(next.map(item=>item.name))){
+                persistDebounced(0);
+                refresh();
+                animateHabitRows(date, names);
+            }
+        },!next]);
+    }
+    actions.push(['trash','Supprimer à partir de cette date',withSingle(item => deleteHabitFromDate(item,date,refresh)),!single]);
+    renderActions(habitSelectionBar,t,actions);
+}
+
+function animateHabitRows(date,names){
+    for(const button of document.querySelectorAll('.habit-toggle-button')){
+        if(button.dataset.dateKey === date && names.has(button.dataset.habitName)) feedback(button);
+    }
+}
+
 for(const view of [homePage, dayPage]){
     view.addEventListener('click', event => {
+        if(habitSelection && !event.target.closest('.habit-toggle-button')) clearHabitSelection();
         if(taskSelection && !event.target.closest('[data-task-id] button')) clearTaskSelection();
     });
 }
 document.addEventListener('keydown', event => {
+    if(event.key === 'Escape' && habitSelection && !textInputResolver) clearHabitSelection();
     if(event.key === 'Escape' && taskSelection && !textInputResolver){
         event.preventDefault();
         clearTaskSelection();
@@ -1738,21 +1845,16 @@ async function deleteTaskDirect(task){
         if(child.parentId !== task.id) continue;
         delete child.parentId;
     }
-    renderedTaskRows(task.id).forEach(row => row.remove());
-    rerenderTaskViews(taskDate);
+    rerenderTaskViews(taskDate,true);
     if(taskSelection) refreshTaskSelection();
     persistDebounced();
     showToast(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.');
 }
 
-function reorderRowAtPointer(row, container, rowSelector, clientY){
-    const candidates = Array.from(container.querySelectorAll(rowSelector)).filter(candidate => candidate !== row);
-    const before = candidates.find(candidate => {
-        const rect = candidate.getBoundingClientRect();
-        return clientY < rect.top + rect.height / 2;
-    });
-    if(before) container.insertBefore(row, before);
-    else container.insertBefore(row, container.querySelector('.mobile-task-gesture-hint'));
+function scrollingCalendarGesture(event,row){
+    if(event.pointerType !== 'touch') return false;
+    const scroller = row.closest('.compact-calendar-wrap');
+    return !!scroller && scroller.scrollWidth > scroller.clientWidth;
 }
 
 function bindTaskPointerGestures({ row, activationElement:surface, revealElement:reveal, task }){
@@ -1841,6 +1943,10 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
             event.preventDefault();
             return;
         }
+        if(pointerState.panCalendar){
+            if(Math.hypot(deltaX,deltaY) > 8) clearTimeout(holdTimer);
+            return;
+        }
         const movementSlop = pointerState.pointerType === 'mouse' ? 9 : 18;
         if(Math.hypot(deltaX, deltaY) > movementSlop && (verticalIntent || taskSelection)){
             clearTimeout(holdTimer);
@@ -1912,6 +2018,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
             pointerType:event.pointerType,
             startX:event.clientX,
             startY:event.clientY,
+            panCalendar:scrollingCalendarGesture(event,row),
             selecting:false,
             swiping:false,
             action:null,
@@ -1938,6 +2045,7 @@ function bindTaskKeyboardShortcuts(button, task){
         if(event.shiftKey && event.code === 'Space'){
             event.preventDefault();
             toggleTaskSelection(task);
+            taskSelectionBar.querySelector('button:enabled')?.focus({preventScroll:true});
             return;
         }
         if(taskSelection) return;
@@ -1965,6 +2073,7 @@ function setTaskTitle(button, name){
 
 function bindTaskRow(row, task, shell, button){
     row.dataset.taskId = task.id;
+    button.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
     row.classList.toggle('is-subtask', Boolean(task.parentId));
     row.classList.toggle('is-important', task.important);
     if(task.kind === 'task'){
@@ -2014,6 +2123,7 @@ function makeCompactTaskRow(task){
 }
 
 async function addCompactTask(dateKey){
+    clearTaskSelection();
     const dateLabel = parseDateKey(dateKey).toLocaleDateString(locale(), { weekday:'long', day:'numeric', month:'long' });
     const rawTasks = await requestTextInput({
         title: t('Ajouter des tâches'),
@@ -2067,9 +2177,13 @@ async function addCompactTask(dateKey){
     showToast(`Ajout : ${summary}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}${childNotice}`);
 }
 
-function rerenderTaskViews(dateKey){
+function rerenderTaskViews(dateKey,animate=false){
     if(!dayPage.classList.contains('hidden') && mobileDayMode === 'tasks'){
-        if((focusedDateKey || dateKey) === dateKey) populateMobileTasks(dateKey, dayHabitsList);
+        if((focusedDateKey || dateKey) === dateKey){
+            const update = () => populateMobileTasks(dateKey,dayHabitsList);
+            if(animate) animateOrder(dayHabitsList,update);
+            else update();
+        }
     }
     const date = parseDateKey(dateKey);
     const year = date.getFullYear();
@@ -2078,7 +2192,11 @@ function rerenderTaskViews(dateKey){
     const card = expandedMonthCard(year, monthIndex);
     if(!card) return;
     const currentDay = card.querySelector(`.compact-day[data-date-key="${dateKey}"]`);
-    if(currentDay) currentDay.replaceWith(makeCompactTaskDay(date));
+    if(currentDay){
+        const replacement = makeCompactTaskDay(date);
+        currentDay.replaceWith(replacement);
+        if(animate) enter(replacement.querySelector('.compact-task-list'));
+    }
     const meta = card.querySelector('.compact-month-meta');
     if(meta) meta.textContent = compactMonthMeta(year, monthIndex);
 }
@@ -2178,7 +2296,6 @@ function makeCompactHabitRow(habit, dateKey){
         rowSelector:'.compact-habit-row',
         enableDrag:true,
         enableSwipe:true,
-        onEdited:refreshMonth,
         onDeleted:()=>refreshHomeAfterHabitDefinitionChange(dateKey),
         onReordered:refreshMonth
     });
@@ -2215,6 +2332,9 @@ function makeCompactCalendarWrap(year, month, mode = 'tasks'){
     const wrap = document.createElement('div');
     wrap.className = 'compact-calendar-wrap';
     wrap.dataset.monthMode = mode;
+    wrap.tabIndex = 0;
+    wrap.setAttribute('role','region');
+    wrap.setAttribute('aria-label',monthNameLong(month)+' '+year+' · '+t(mode === 'habits' ? 'Habitudes' : 'Tâches'));
     const calendar = document.createElement('div');
     calendar.className = 'compact-calendar';
     shortWeekdays.forEach(dayName => {
@@ -2313,6 +2433,7 @@ function refreshHomeAfterHabitDefinitionChange(fromDateKey = null){
 }
 
 function renderVisibleDataAfterFullChange(){
+    clearHabitSelection();
     endTaskDrag();
     if(taskSelection) refreshTaskSelection();
     refreshOpenSummaries();
@@ -2739,9 +2860,18 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
     }
     btn.classList.add('habit-toggle-button');
     syncHabitToggleButtonState(btn, h, dateKey, opts);
+    btn.setAttribute('aria-keyshortcuts','Shift+Space');
+    btn.onkeydown = event => {
+        if(event.shiftKey && event.code === 'Space'){
+            event.preventDefault();
+            toggleHabitSelection(h,dateKey);
+            habitSelectionBar.querySelector('button:enabled')?.focus({preventScroll:true});
+        }
+    };
     btn.onclick = () => {
     const row = btn.closest('[data-habit-row]');
     if(row?.dataset.suppressClick === 'true') return;
+    if(habitSelection){ toggleHabitSelection(h,dateKey); return; }
     const done = isHabitDone(dateKey, h.name);
     setHabitStatus(dateKey, h.name, done ? HABIT_STATUS.PENDING : HABIT_STATUS.DONE);
     clearHabitCaches(h.name);
@@ -2756,6 +2886,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
 }
 
 async function renameHabit(habit, onChanged){
+    const originalName = habit.name;
     const proposed = await requestTextInput({
         title:t('Renommer l’habitude'),
         description:t('Le nom doit rester unique parmi tes habitudes.'),
@@ -2766,6 +2897,7 @@ async function renameHabit(habit, onChanged){
     if(proposed === null) return false;
     habit = data.habits.find(current => current.id === habit.id);
     if(!habit){ showToast('Cette habitude a été supprimée sur un autre appareil.', 'error'); return false; }
+    if(habit.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const newName = proposed.trim().replace(/\s+/g, ' ');
     if(!newName || newName === habit.name) return false;
     if(findHabitNameConflict(newName, habit)){
@@ -2828,7 +2960,7 @@ function persistRenderedHabitOrder(container, rowSelector, onReordered){
     if(typeof onReordered === 'function') requestAnimationFrame(onReordered);
 }
 
-function bindHabitPointerGestures({ row, activationElement, swipeSurface, revealElement, habit, dateKey, rowSelector, holdDelay=320, enableDrag=true, enableSwipe=true, dragOnMove=false, onEdited, onDeleted, onReordered }){
+function bindHabitPointerGestures({ row, activationElement, swipeSurface, revealElement, habit, dateKey, rowSelector, holdDelay=320, enableDrag=true, enableSwipe=true, onDeleted, onReordered }){
     let state = null;
     let holdTimer = null;
     const surface = swipeSurface || activationElement;
@@ -2853,21 +2985,32 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
         state = null;
     };
     const startDrag = () => {
-        if(!state || state.dragging || state.swiping) return;
+        if(!state || state.dragging || state.swiping || !row.isConnected) return;
+        if(!habitSelection?.ids.has(habit.id) || habitSelection.date !== dateKey) toggleHabitSelection(habit,dateKey);
+        if(!habitSelection) return;
         state.dragging = true;
         suppressClick();
         resetSwipe();
         activationElement.style.touchAction = 'none';
-        row.classList.add('is-dragging');
+        const names = new Set(data.habits.filter(item=>habitSelection.ids.has(item.id)).map(item=>item.name));
+        state.rows = Array.from(row.parentElement.querySelectorAll(rowSelector));
+        state.group = state.rows.filter(item=>names.has(item.dataset.habitName));
+        state.others = state.rows.filter(item=>!names.has(item.dataset.habitName));
         navigator.vibrate?.(12);
     };
-    const finishDrag = () => {
-        if(!state?.dragging) return false;
-        row.classList.remove('is-dragging');
-        const finalIndex = Array.from(row.parentElement.querySelectorAll(rowSelector)).indexOf(row);
-        const moved = finalIndex !== state.startIndex;
-        if(moved) persistRenderedHabitOrder(row.parentElement, rowSelector, onReordered);
-        return moved;
+    const finishDrag = accept => {
+        if(!state?.dragging) return;
+        state.group.forEach(item=>item.classList.remove('is-dragging'));
+        state.marker?.classList.remove('task-drop-before','task-drop-after');
+        if(!accept || !state.marker || !row.isConnected || !habitSelection) return;
+        const parent = row.parentElement;
+        const next = state.others.slice();
+        next.splice(next.indexOf(state.marker)+(state.before ? 0 : 1),0,...state.group);
+        if(next.every((item,i)=>state.rows[i] === item)) return;
+        const tail = state.rows.at(-1).nextSibling;
+        animateOrder(parent,()=>next.forEach(item=>parent.insertBefore(item,tail)));
+        clearHabitSelection();
+        persistRenderedHabitOrder(parent,rowSelector,onReordered);
     };
     const updateSwipe = deltaX => {
         if(deltaX <= 0){
@@ -2911,10 +3054,24 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
         const deltaX = event.clientX - state.startX;
         const deltaY = event.clientY - state.startY;
         const verticalIntent = Math.abs(deltaY) > Math.abs(deltaX);
-        if(!state.dragging && dragOnMove && verticalIntent && Math.abs(deltaY) >= 5) startDrag();
+        if(!row.isConnected){ cancel(); return; }
+        if(!state.dragging && row.classList.contains('is-habit-selected') && Math.abs(deltaY) >= 6) startDrag();
         if(state.dragging){
             event.preventDefault();
-            reorderRowAtPointer(row, row.parentElement, rowSelector, event.clientY);
+            if(Math.abs(deltaY) < 6 && !state.marker) return;
+            state.group.forEach(item=>item.classList.add('is-dragging'));
+            state.marker?.classList.remove('task-drop-before','task-drop-after');
+            const after = state.others.find(item=>{
+                const rect = item.getBoundingClientRect();
+                return event.clientY < rect.top + rect.height/2;
+            });
+            state.marker = after || state.others.at(-1);
+            state.before = !!after;
+            state.marker?.classList.add(after ? 'task-drop-before' : 'task-drop-after');
+            return;
+        }
+        if(state.panCalendar){
+            if(Math.hypot(deltaX,deltaY) > 8) clearTimeout(holdTimer);
             return;
         }
         const slop = state.pointerType === 'mouse' ? 9 : 18;
@@ -2923,7 +3080,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
             holdTimer = null;
             return;
         }
-        if(enableSwipe && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
+        if(enableSwipe && !habitSelection && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
             clearTimeout(holdTimer);
             holdTimer = null;
             state.swiping = true;
@@ -2937,10 +3094,9 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
         clearTimeout(holdTimer);
         const deltaX = event.clientX - state.startX;
         if(state.dragging){
-            const moved = finishDrag();
+            finishDrag(true);
             releaseClick();
             clearGesture();
-            if(!moved) await renameHabit(habit, onEdited);
             return;
         }
         if(state.swiping){
@@ -2958,12 +3114,17 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
         clearGesture();
     };
     const cancel = () => {
-        finishDrag();
+        finishDrag(false);
         resetSwipe();
         releaseClick();
         clearGesture();
     };
+    activationElement.addEventListener('contextmenu', event=>event.preventDefault());
+    activationElement.addEventListener('touchmove',event=>{
+        if(state?.dragging && event.cancelable) event.preventDefault();
+    },{passive:false});
     activationElement.addEventListener('pointerdown', event => {
+        if(!event.isPrimary) return;
         if(event.pointerType === 'mouse' && event.button !== 0) return;
         if(state) cancel();
         const width = Math.max(1, reveal.getBoundingClientRect().width);
@@ -2972,7 +3133,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
             pointerType:event.pointerType,
             startX:event.clientX,
             startY:event.clientY,
-            startIndex:Array.from(row.parentElement.querySelectorAll(rowSelector)).indexOf(row),
+            panCalendar:scrollingCalendarGesture(event,row),
             dragging:false,
             swiping:false,
             action:null,
@@ -3050,17 +3211,6 @@ function populateHabits(dateKey, container, minimal=false){
         const button=makeHabitToggleButton(h, dateKey, null, { isDayView:isDayContainer });
         main.appendChild(button);
         row.appendChild(main);
-        const refreshEditedRow = () => {
-            if(!isDayContainer){
-                rerenderSelf();
-                return;
-            }
-            row.dataset.habitName = h.name;
-            button.dataset.habitName = h.name;
-            button.textContent = h.name;
-            syncHabitToggleButtonState(button, h, dateKey, { isDayView:true });
-            refreshExpandedHomeMonth();
-        };
         const removeDeletedRow = () => {
             if(!isDayContainer){
                 rerenderSelf();
@@ -3085,16 +3235,15 @@ function populateHabits(dateKey, container, minimal=false){
             rowSelector:'.mobile-habit-row',
             enableDrag:true,
             enableSwipe:true,
-            onEdited:refreshEditedRow,
             onDeleted:removeDeletedRow,
-            onReordered:isDayContainer ? refreshExpandedHomeMonth : rerenderSelf
+            onReordered:isDayContainer ? markHomeRenderDirty : rerenderSelf
         });
         container.appendChild(row);
     });
     if(isDayContainer){
         const hint=document.createElement('div');
         hint.className='mobile-task-gesture-hint mobile-habit-gesture-hint';
-        hint.textContent='Maintenir : déplacer ou renommer · → supprimer';
+        hint.textContent=t('Maintenir pour sélectionner')+' · '+t('Glisser à droite pour supprimer');
         container.appendChild(hint);
     }
     return;
@@ -3341,6 +3490,9 @@ function savePreference(key,value){
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
     applyPreferences(key === 'language');
     if(key !== 'language') return;
+    clearTaskSelection();
+    clearHabitSelection();
+    notesUI.clear();
     syncViewButton();
     calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
     shortMonths = localizedMonths('short');
@@ -3369,12 +3521,15 @@ bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 
 function setMobileDayMode(mode){
     clearTaskSelection();
+    const modes = ['habits','tasks','notes'];
+    const direction = Math.sign(modes.indexOf(mode)-modes.indexOf(mobileDayMode));
     preferredNoteDay = mode === 'notes' && focusedDateKey ? parseDateKey(focusedDateKey).getDate() : null;
     mobileDayMode = mode;
     closeDayColorPicker();
     if(focusedDateKey){
         showDayPage(focusedDateKey,true);
-        enter(dayHabitsList);
+        enter(dayHabitsList,direction);
+        feedback(dayAdd);
     }
 }
 
@@ -3412,6 +3567,7 @@ if(mobileDayColor){
 function showDayPage(dateKey,replaceRoute = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     notesUI.clear();
+    clearHabitSelection();
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
     const fromCalendar = dayPage.classList.contains('hidden');
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
@@ -3451,6 +3607,11 @@ function showDayPage(dateKey,replaceRoute = false){
         };
     }
     syncHomeModeControl();
+    if(fromCalendar){
+        enter(dayTitle);
+        enter(dayHabitsList);
+        enter(document.querySelector('.day-bottom-stack'));
+    }
     updateRouteHash(`#/${notes ? 'notes' : 'day'}/${dateKey}`,replaceRoute);
 }
 
@@ -3514,10 +3675,9 @@ function displayRecap(period, config, focus){
     const today = formatDateKey(new Date());
     const stats = buildRecap({period,today,habits:data.habits,tasks:data.tasks,
         goals:goalUI.overview(),isActive:isHabitActiveOn,isDone:isHabitDone});
-    const {root,host,title,closeBtn,slider} = config;
+    const {root,host,title,closeBtn} = config;
     title.textContent = stats.annual ? period : monthNameLong(Number(period.slice(5)) - 1) + ' ' + period.slice(0,4);
     root.dataset.year = period.slice(0,4);
-    root.classList.toggle('has-regularity',stats.planned > 0);
     config.subtitle.textContent = t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel');
     if(stats.current){
         const dateFormat = new Intl.DateTimeFormat(locale(),{day:'numeric', month:'short',timeZone:'UTC'});
@@ -3526,11 +3686,7 @@ function displayRecap(period, config, focus){
     if(focus){
         syncModeToggleVisual(config.tabs,'overview');
         setActionLabel(config.prettyBtn,t('Présentation'));
-        if(!config.downloadBtn.disabled) setActionLabel(config.downloadBtn,t('Télécharger PNG'));
-    }
-    if(focus || (!stats.planned && root.classList.contains('is-presenting'))){
         host.dataset.slide = 'overview';
-        syncModeToggleVisual(slider,'overview');
     }
     if(!stats.annual) root.dataset.month = Number(period.slice(5)) - 1;
     // Only completed months with a check-in can set a non-zero historical record.
@@ -3553,6 +3709,7 @@ function displayRecap(period, config, focus){
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record,monthlyNotes:data.monthlyNotes});
     root.classList.remove('hidden');
     root.classList.add('flex');
+    if(!config.downloadBtn.disabled) setActionLabel(config.downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
     if(focus){
         host.querySelector('[data-view=overview]')?.classList.add('play-chart');
         host.scrollTop = 0;
@@ -3579,12 +3736,14 @@ function goHome(targetDate){
     dayPage.classList.add('hidden');
     syncViewButton();
     updateRouteHash('#/home', !window.location.hash);
+    enter(homeModeControl);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
 
 const modalAddHabit=document.getElementById('modalAddHabit');
 addHabitBtn.onclick = ()=>{
     if(!initialSynced && !localPreviewMode) return;
+    clearHabitSelection();
     // reset champs de base
     document.getElementById('habitNameInput').value = '';
     document.getElementById('habitStartInput').value = !dayPage.classList.contains('hidden') && focusedDateKey
@@ -3826,11 +3985,15 @@ function setActionLabel(button,label){
     button.title = label;
     button.setAttribute('aria-label',label);
 }
+function wideCapture(host){
+    return !!host.closest('.is-presenting') && ['overview','regularity'].includes(host.dataset.slide)
+        && !!host.querySelector('.recap-slide[data-view="'+host.dataset.slide+'"]');
+}
+
 function bindRecap(root,host,title,prefix){
     const prettyBtn = document.getElementById(prefix + 'PrettyBtn');
     const downloadBtn = document.getElementById(prefix + 'DownloadBtn');
     const closeBtn = root.querySelector('.close-button');
-    const slider = root.querySelector('.recap-switch');
     const tabs = root.querySelector('.recap-tabs');
     const subtitle = recapNode('p', '', 'recap-subtitle');
     const heading = recapNode('div', undefined, 'recap-title-group');
@@ -3841,27 +4004,27 @@ function bindRecap(root,host,title,prefix){
     const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
     for(const button of tabs.children) button.prepend(icon(symbols[button.dataset.mode]));
     function select(mode){
+        const previous = host.dataset.slide;
         host.dataset.slide = mode;
+        if(mode !== 'notes') host.classList.remove('show-stories');
+        if(!downloadBtn.disabled) setActionLabel(downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
         host.scrollTop = 0;
         const panel = Array.from(host.children).find(child => child.getClientRects().length);
         if(panel){
             panel.classList.add('play-chart');
-            enter(panel);
+            enter(panel,Math.sign(Object.keys(symbols).indexOf(mode)-Object.keys(symbols).indexOf(previous)));
         }
     }
-    bindModeToggleSwipe(slider,select);
     bindModeToggleSwipe(tabs,select);
     function present(active){
         root.classList.toggle('is-presenting',active);
+        if(!root.classList.contains('hidden')) enter(root.querySelector('.summary-card'));
         // Never reveal the notebook automatically when returning to a live audience.
         if(active && tabs.dataset.selectedMode === 'notes') syncModeToggleVisual(tabs,'overview');
-        const mode = tabs.dataset.selectedMode;
-        const slide = mode === 'regularity' && root.classList.contains('has-regularity') ? 'regularity' : 'overview';
-        syncModeToggleVisual(slider,slide);
-        select(active ? slide : mode);
+        host.classList.remove('show-stories');
+        select(tabs.dataset.selectedMode);
         prettyBtn.setAttribute('aria-pressed',String(active));
         setActionLabel(prettyBtn,t(active ? 'Vue normale' : 'Présentation'));
-        if(!downloadBtn.disabled) setActionLabel(downloadBtn,active ? 'PNG 16:9' : t('Télécharger PNG'));
     }
     prettyBtn.onclick = () => present(!root.classList.contains('is-presenting'));
     closeBtn.onclick = () => {
@@ -3871,10 +4034,10 @@ function bindRecap(root,host,title,prefix){
     };
     bindOverlayClose(root,() => closeBtn.click());
     downloadBtn.onclick = () => downloadSummaryPng({
-        host, downloadBtn, presentation:root.classList.contains('is-presenting'),
-        filename:'HBTRK-' + title.textContent.trim().replace(/\s+/g,'-') + (root.classList.contains('is-presenting') ? '-' + host.dataset.slide + '-16x9' : '') + '.png'
+        host, downloadBtn, presentation:wideCapture(host),
+        filename:'HBTRK-' + title.textContent.trim().replace(/\s+/g,'-') + (wideCapture(host) ? '-' + host.dataset.slide + '-16x9' : '') + '.png'
     });
-    return {root,host,title,subtitle,closeBtn,slider,tabs,prettyBtn,downloadBtn};
+    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn};
 }
 const monthConfig = bindRecap(monthModal,monthSummary,monthModalTitle,'month');
 const yearConfig = bindRecap(yearModal,yearSummary,yearModalTitle,'year');
@@ -3958,7 +4121,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
     } finally {
         exportRoot?.remove();
         downloadBtn.disabled = false;
-        setActionLabel(downloadBtn,host.closest('.is-presenting') ? 'PNG 16:9' : t('Télécharger PNG'));
+        setActionLabel(downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
     }
 }
 
@@ -4394,6 +4557,7 @@ async function initFirebaseAll(){
         resetScheduledPersistence();
         initialSynced = false;
         goalUI.reset();
+        clearHabitSelection();
         notesUI.close();
         preferredNoteDay = null;
         focusedDateKey = null;
@@ -4570,7 +4734,7 @@ function initLocalPreview(){
     }
     watchRelease({
         current:document.documentElement.dataset.release,
-        ready:() => !taskSelection && !taskDrag && !syncClient?.inFlight &&
+        ready:() => !taskSelection && !habitSelection && !taskDrag && !syncClient?.inFlight &&
             !document.querySelector('.exporting, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
             !document.activeElement?.matches('input, textarea, [contenteditable=true]'),
         reload:() => {

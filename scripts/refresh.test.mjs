@@ -66,7 +66,7 @@ test('one continuous hold and drag closes a single selection after a drop', () =
     };
     const row = {...node(),isConnected:true};
     const task = { id:'one',date:'2026-09-12' };
-    const {context:c,timers} = fixture(['bindTaskPointerGestures'], {
+    const {context:c,timers} = fixture(['bindTaskPointerGestures','scrollingCalendarGesture'], {
         navigator:{}, taskSelection:null, taskDrag:null,
         isTaskInSelection:() => c.taskSelection?.ids.has(task.id),
         toggleTaskSelection:() => { c.taskSelection = { ids:new Set([task.id]) }; },
@@ -253,4 +253,13 @@ test('rapid checkboxes coalesce into one frame and invalidate all historic gold 
     assert.equal(f.frames.length,1);f.flushFrames();
     assert.deepEqual(changed,['Lecture','Sport']);assert.deepEqual(dates,['2026-09-02','2026-09-03']);
     assert.equal(cellRefreshes,1);assert.equal(summaries,1);
+});
+test('only an overflowing touch calendar gives priority to horizontal scrolling',()=>{
+    const {context:c} = fixture(['scrollingCalendarGesture']);
+    const touch = {pointerType:'touch'};
+    const row = {closest:()=>({scrollWidth:1152,clientWidth:320})};
+    assert.equal(c.scrollingCalendarGesture(touch,row),true);
+    assert.equal(c.scrollingCalendarGesture({pointerType:'mouse'},row),false);
+    assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>null}),false);
+    assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>({scrollWidth:1200,clientWidth:1200})}),false);
 });

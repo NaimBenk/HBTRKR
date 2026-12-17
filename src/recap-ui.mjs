@@ -33,7 +33,10 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
     const slide = node('section','recap-slide');
     slide.dataset.view = 'overview';
     const heading = node('header','recap-heading');
-    const brand = node('div','recap-brand','HBTRK');
+    const brand = node('div','recap-brand');
+    const logo = document.querySelector('#appTitle .brand-wordmark');
+    if(logo) brand.append(logo.cloneNode(true));
+    else brand.textContent = 'HBTRK';
     brand.append(node('span','',t(annual ? 'Bilan annuel' : 'Bilan mensuel')));
     heading.append(brand,node('h3','',dateRange(stats)));
     slide.append(heading);
@@ -75,7 +78,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         host.append(section);
     }
     const notebook = node('section','recap-stories no-export');
-    notebook.append(node('p','recap-privacy',t('Notes privées · hors présentation et export PNG')));
+    notebook.append(node('p','recap-privacy',t('Notes privées · hors export PNG')));
     for(const [month, list] of Object.entries(monthlyNotes).sort(([a],[b]) => a.localeCompare(b))){
         if(!month.startsWith(stats.period) || !list.length) continue;
         const group = node('article','recap-detail');
@@ -92,7 +95,17 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         group.append(heading,entries);
         notebook.append(group);
     }
-    if(notebook.children.length === 1) notebook.append(node('p','recap-empty',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')));
+    if(notebook.children.length > 1){
+        const reveal = node('button','app-button recap-reveal',t('Afficher mes notes'));
+        reveal.type = 'button';
+        reveal.onclick = () => {
+            host.classList.add('show-stories');
+            host.focus({preventScroll:true});
+            enter(notebook);
+        };
+        notebook.append(reveal);
+    }
+    if(notebook.children.length === 1) notebook.append(node('p','recap-empty recap-privacy',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')));
     host.append(notebook);
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));

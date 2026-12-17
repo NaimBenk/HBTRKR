@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-release="20261217-1">
+<html lang="fr" data-release="20261217-2">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-1">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-2">
 
   <style>
     html { background: var(--bg); }
@@ -544,7 +544,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
 .month-task-card.is-expanded.is-local-refresh { animation:none; }
 .month-task-card.is-expanded .compact-calendar-wrap { max-width:100%; padding-inline: 1rem; scrollbar-width: thin; scrollbar-color: var(--frost-muted) transparent; }
-.month-task-card.is-expanded .compact-calendar { min-width: 1080px; gap: .55rem; }
 .month-task-card.is-expanded .compact-day { min-height: 10rem; padding: .58rem; }
 .compact-day.is-focused-day { border-color:var(--frost-focus); box-shadow:0 0 0 2px rgba(var(--accent-rgb),.25); }
 
@@ -710,7 +709,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   background:var(--panel); color:var(--frost-ink); border:1px solid var(--frost-focus); border-radius:.6rem;
   font-size:.8rem; font-weight:700; box-shadow:0 4px 18px #0007;
 }
-.task-selection-bar[hidden] { display:none; }
+.selection-tools[hidden] { display:none; }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
 #dayHabitsList:has(.is-task-selected) .mobile-task-gesture-hint { display:none; }
@@ -721,19 +720,14 @@ button:active:not(:disabled) { transform: scale(.97); }
 .app-toast--error { border-color: rgba(240,82,82,.55); }
 @media(max-width:900px) {
   #dayPage:not(.hidden) ~ .toast-stack { bottom:calc(8.75rem + env(safe-area-inset-bottom)); }
-  .day-bottom-stack:has(.task-selection-bar:not([hidden])) ~ .toast-stack { bottom:calc(9.5rem + env(safe-area-inset-bottom)); }
+  .day-bottom-stack:has(.selection-tools:not([hidden])) ~ .toast-stack { bottom:calc(9.5rem + env(safe-area-inset-bottom)); }
 }
 @keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } }
 
 @media (max-width: 900px) {
   .month-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .year-placeholder { min-block-size:96rem; }
-  .month-task-card.is-expanded .compact-calendar-wrap { overflow-x:hidden; }
-  .month-task-card.is-expanded .compact-calendar { min-width:100%; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.35rem; }
   .month-task-card.is-expanded .compact-day { min-width:0; }
-  .compact-habit { grid-template-columns:minmax(0,1fr); min-height:1.75rem; padding:.28rem .24rem; font-size:.54rem; }
-  .compact-habit-name { display:-webkit-box; overflow:hidden; overflow-wrap:normal; word-break:normal; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-  .compact-habit-streak { display:none; }
 }
 @media (max-width: 639px) {
   .app-header-inner { min-height: 3.1rem; }
@@ -748,8 +742,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   .app-toast { max-width: calc(100vw - 2rem); }
   .toast-stack { left:1rem; right:1rem; justify-items:center; }
   .month-task-card.is-expanded .compact-calendar-wrap { padding-inline:.55rem; }
-  .month-task-card.is-expanded .compact-calendar-wrap { overflow-x:hidden; }
-  .month-task-card.is-expanded .compact-calendar { min-width:100%; grid-template-columns:repeat(7,minmax(0,1fr)); gap:.28rem; }
   .month-task-card.is-expanded .compact-day { min-width:0; padding:.38rem; }
   html.has-home-mode-control .app-header-inner { grid-template-columns:1fr auto; }
   html.has-home-mode-control .home-mode-control { grid-column:1 / -1; grid-row:2; margin-top:.45rem; }
@@ -776,10 +768,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   #todayBtn { padding-inline:.35rem; }
   #todayBtn svg { display:none; }
 }
-@media (max-width: 900px) {
-  .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] { overflow-x:auto; }
-  .month-task-card.is-expanded .compact-calendar-wrap[data-month-mode="tasks"] .compact-calendar { min-width:56rem; }
-}
 @media (max-width: 480px) {
   .month-grid { grid-template-columns:minmax(0,1fr); }
   .day-cell { width:100%; min-height:1.75rem; }
@@ -789,8 +777,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-1">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-1">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-2">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-2">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -799,7 +787,14 @@ button:active:not(:disabled) { transform: scale(.97); }
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
       <div class="app-header-brand">
-        <button id="appTitle" class="app-logo text-lg font-extrabold tracking-wide" aria-label="HBTRK — revenir à l’accueil"><svg aria-hidden="true" viewBox="0 0 28 28"><path d="M5 5v18M23 5v18M5 14h5l4 4 9-10"/></svg><span>HBTRK</span></button>
+        <button id="appTitle" class="app-logo text-lg font-extrabold tracking-wide" aria-label="HBTRK — revenir à l’accueil">
+          <svg class="brand-wordmark" aria-hidden="true" viewBox="0 0 118 26" fill="none" stroke="currentColor" stroke-width="4.35" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 4v18M19 4v18M3 13h16M28 4v18h9a4.5 4.5 0 0 0 0-9h-9 8a4.5 4.5 0 0 0 0-9Z"/>
+            <path class="brand-t" d="M49 4h16m-8 0v18"/>
+            <path d="M72 22V4h9a5 5 0 0 1 0 10h-9m8 0 7 8M96 4v18m16-18L96 18m8-7 10 11"/>
+          </svg>
+          <span class="sr-only">HBTRK</span>
+        </button>
         <div id="syncStatus" class="sync-status" role="status" aria-live="polite" data-state="loading" title="Connexion à Firebase">
           <span class="sync-status-dot" aria-hidden="true"></span>
           <span id="syncStatusLabel" class="sync-status-label">Connexion…</span>
@@ -872,14 +867,8 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button id="mobileTasksMode" type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
         <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
       </div>
-      <div id="taskSelectionBar" class="task-selection-bar glass-toolbar" role="group" aria-label="Actions sur la sélection" hidden>
-        <button type="button" data-selection-rename title="Renommer" aria-label="Renommer" aria-haspopup="dialog" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5 4 4M4 16l12.5-12.5a2.83 2.83 0 0 1 4 4L8 20l-5 1Z"/></svg>
-        </button>
-        <button type="button" data-selection-tomorrow title="Dupliquer au lendemain" aria-label="Dupliquer au lendemain">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15.5 5A3 3 0 0 0 13 3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 2 2.5m7-1h5M14.5 12v5"/></svg>
-        </button>
-      </div>
+      <div id="taskSelectionBar" class="selection-tools glass-toolbar" role="group" hidden></div>
+      <div id="habitSelectionBar" class="selection-tools glass-toolbar" role="group" hidden></div>
     </div>
     <div class="day-bottom-nav flex items-center justify-center">
       <div class="day-nav-pill glass-toolbar">
@@ -1007,10 +996,6 @@ button:active:not(:disabled) { transform: scale(.97); }
     <div id="monthShareCard" class="glass summary-card modal-card">
       <div class="summary-toolbar no-export">
         <h2 id="monthModalTitle" class="summary-title">Bilan mensuel</h2>
-        <div class="mobile-mode-toggle preference-slider recap-switch" role="group" aria-label="Vue du bilan">
-          <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true">Synthèse</button>
-          <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false">Régularité</button>
-        </div>
         <button id="monthPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
         <button id="monthDownloadBtn" class="app-button app-button--primary" type="button"><span>Télécharger PNG</span></button>
         <button id="closeMonth" class="close-button" type="button" aria-label="Fermer"></button>
@@ -1029,10 +1014,6 @@ button:active:not(:disabled) { transform: scale(.97); }
     <div id="yearShareCard" class="glass summary-card modal-card">
       <div class="summary-toolbar no-export">
         <h2 id="yearModalTitle" class="summary-title">Bilan annuel</h2>
-        <div class="mobile-mode-toggle preference-slider recap-switch" role="group" aria-label="Vue du bilan">
-          <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true">Synthèse</button>
-          <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false">Régularité</button>
-        </div>
         <button id="yearPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
         <button id="yearDownloadBtn" class="app-button app-button--primary" type="button"><span>Télécharger PNG</span></button>
         <button id="closeYear" class="close-button" type="button" aria-label="Fermer"></button>
@@ -1184,6 +1165,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-1"></script>
+  <script type="module" src="./app.js?v=20261217-2"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { parseTaskLines, groupTaskRows, planTaskDrop } from './task-tree.mjs';
+import { parseTaskLines, groupTaskRows, planTaskDrop, planTreeStep } from './task-tree.mjs';
 
 export function parseNotes(input, reflection = false, makeId = () => crypto.randomUUID()){
     if(!input.trim()) return [];
@@ -34,26 +34,7 @@ export function noteDrop(list, ids, anchor, options){
 }
 
 export function noteStep(list, ids, direction){
-    const rows = orderedNotes(list);
-    const moving = rows.filter(note => ids.has(note.id));
-    if(!moving.length) return null;
-    const first = moving[0], last = moving.at(-1);
-    const up = direction === 'up';
-    const reference = up ? first : last;
-    const skip = note => ids.has(note.id) || ids.has(note.parentId);
-    if(direction === 'indent'){
-        if(first.parentId) return noteDrop(rows,ids,first.parentId);
-        const previous = rows.slice(0,rows.indexOf(first)).findLast(note => !skip(note));
-        return previous && noteDrop(rows,ids,previous.id,{indent:true});
-    }
-    const candidates = up ? rows.slice(0,rows.indexOf(first)).reverse() : rows.slice(rows.indexOf(last)+1);
-    const target = candidates.find(note => !skip(note) && note.parentId === reference.parentId);
-    if(!target) return null;
-    if(reference.parentId && up){
-        const before = rows.slice(0,rows.indexOf(target)).findLast(note => !skip(note));
-        return before && noteDrop(rows,ids,before.id,{indent:true});
-    }
-    return noteDrop(rows,ids,target.id,{before:up,indent:!!reference.parentId});
+    return planTreeStep(orderedNotes(list),ids,direction,noteDrop);
 }
 
 export function withoutNote(list, id){

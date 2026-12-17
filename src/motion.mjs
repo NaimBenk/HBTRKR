@@ -9,23 +9,25 @@ export function move(element, frames, duration = 190){
     return animation;
 }
 export function enter(element, direction = 0){
-    move(element,[{opacity:.42,transform:direction ? 'translateX('+direction*12+'px)' : 'translateY(5px)'},
-        {opacity:1,transform:'none'}],210);
+    const x = direction * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    move(element,[{opacity:.25,transform:x ? 'translateX('+x*14+'px)' : 'translateY(7px)'},
+        {opacity:1,transform:'none'}],245);
 }
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
 }
 export function animateOrder(parent, update){
     if(reduced.matches || !parent.getClientRects().length) return update();
-    const before = new Map(Array.from(parent.children, el => [el.dataset.id,el.getBoundingClientRect().top]));
+    const key = el => el.dataset.id || el.dataset.taskId || el.dataset.habitName || el;
+    const before = new Map(Array.from(parent.children, el => [key(el),el.getBoundingClientRect()]));
     update();
     // Read geometry together; avoid running animations for long offscreen lists.
     const positions = Array.from(parent.children, el => [el,el.getBoundingClientRect()]);
     for(const [el,rect] of positions){
         if(rect.bottom < 0 || rect.top > innerHeight) continue;
-        const previous = before.get(el.dataset.id);
+        const previous = before.get(key(el));
         if(previous === undefined){ enter(el); continue; }
-        const dy = previous - rect.top;
-        if(dy) move(el,[{transform:'translateY('+dy+'px)'},{transform:'none'}]);
+        const dy = previous.top - rect.top, dx = previous.left - rect.left;
+        if(dy || dx) move(el,[{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],235);
     }
 }
