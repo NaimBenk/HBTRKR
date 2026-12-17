@@ -163,12 +163,14 @@ function calendarFixture(){
     for(const day of [old,small]) day.setAttribute('aria-current','date');
     const cards=[node(['is-current-month'],{year:'2026',month:'8'}),node([],{year:'2027',month:'0'})];
     const today=node(['is-selected-day']);today.setAttribute('aria-current','date');
+    const caption=node();
+    today.querySelector=selector=>selector === 'span' ? caption : null;
     let navigated=null;
     const f=fixture(['syncCurrentDayMarker','syncDayNavigationState','refreshCalendarDate','scheduleCalendarDateRefresh',
         'isPastDateKey','applyExpandedDayAppearance','applyMobileDayAppearance'],{
         renderedTodayKey:'2026-09-12',currentYear:2026,currentMonth:8,maxYear:2031,homeRenderDirty:false,
         initialSynced:true,localPreviewMode:false,focusedDateKey:'2026-09-12',calendarDateTimer:null,
-        dayPage:node(['is-current-day']),mobileDayColor:node(),yearsContainer:node(),
+        dayPage:node(['is-current-day']),mobileDayColor:node(),yearsContainer:node(),preferences:{compactDay:false},
         dayColorFor:()=> 'default', locale:()=> 'fr-FR', t:value=>value, queueMicrotask:callback=>callback(), goalUI:{maybePrompt(){}},
         showDayPage:date=>{navigated=date;},ensureYearRendered:(year,parent)=>parent.appendChild(year),
         document:{getElementById:()=>today,createDocumentFragment:()=>node(),
@@ -176,6 +178,23 @@ function calendarFixture(){
     });
     return {...f,old,current,habit,small,cards,today,get navigated(){return navigated;}};
 }
+
+test('compact date shows the focused day or notes month and keeps the reset action',()=>{
+    const {context:c,today}=calendarFixture();
+    const caption=today.querySelector('span');
+    c.preferences.compactDay=true;
+    c.focusedDateKey='2026-10-19';
+    c.syncDayNavigationState();
+    assert.equal(caption.textContent,new Date(2026,9,19).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}));
+    assert.ok(today.attributes['aria-label'].includes('Aujourd’hui'));
+    c.dayPage.dataset.contentMode='notes';
+    c.syncDayNavigationState();
+    assert.equal(caption.textContent,'octobre 2026');
+    assert.ok(today.attributes['aria-label'].includes('Ce mois'));
+    c.preferences.compactDay=false;
+    c.syncDayNavigationState();
+    assert.equal(caption.textContent,'Ce mois');
+});
 
 test('midnight removes yesterday labels, without replacing days or selection',()=>{
     const f=calendarFixture();f.advance('2026-09-13T00:00:00.050');

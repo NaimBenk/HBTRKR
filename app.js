@@ -3,7 +3,7 @@ import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-6';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-7';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -2871,10 +2871,13 @@ function syncDayNavigationState(){
     const monthMode = dayPage.dataset.contentMode === 'notes';
     const selected = monthMode ? focusedDateKey.slice(0,7) === today.slice(0,7) : focusedDateKey === today;
     const date = parseDateKey(focusedDateKey);
-    const stamp = date.toLocaleDateString(locale(),monthMode ? {month:'numeric'} : {day:'numeric'});
-    todayButton.dataset.stamp = stamp;
+    const resetLabel = t(monthMode ? 'Ce mois' : 'Aujourd’hui');
     const label = date.toLocaleDateString(locale(),monthMode ? {month:'long',year:'numeric'} : {dateStyle:'long'});
-    todayButton.setAttribute('aria-label',t(monthMode ? 'Ce mois' : 'Aujourd’hui')+' · '+label);
+    const stamp = preferences.compactDay
+        ? (monthMode ? label : date.toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'}))
+        : resetLabel;
+    todayButton.querySelector('span').textContent = stamp;
+    todayButton.setAttribute('aria-label',preferences.compactDay ? stamp+' · '+resetLabel : resetLabel+' · '+label);
     dayPage.classList.toggle('is-current-day', selected);
     todayButton.classList.toggle('is-selected-day', selected);
     todayButton.setAttribute('aria-pressed', String(selected));
@@ -3911,7 +3914,7 @@ function bindDateWheel(button){
             press.moved = true;
             press.count = count;
         }
-        if(press.preview !== focusedDateKey){
+        if(!preferences.compactDay && press.preview !== focusedDateKey){
             press.preview = focusedDateKey;
             button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
         }
@@ -3975,7 +3978,6 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     if(notes) dayHabitsList.replaceChildren(notesUI.panel(dateKey.slice(0,7)));
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList, true);
-    document.querySelector('#todayBtn span').textContent = t(notes ? 'Ce mois' : 'Aujourd’hui');
     syncDayNavigationState();
     for(const step of [-1,1]){
         const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');

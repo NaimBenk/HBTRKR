@@ -726,9 +726,9 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
 #dayPage.hidden + .day-bottom-stack:has(.selection-tools:not([hidden])) #monthNoteAdd { bottom:calc(4.75rem + env(safe-area-inset-bottom)); }
 #todayBtn { position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:ew-resize; }
 .is-scrubbing #todayBtn { background:var(--success-bg); color:var(--success-ink); }
-.is-scrubbing #todayBtn :is(span,svg) { visibility:hidden; }
-.is-scrubbing #todayBtn::after { content:attr(data-preview); position:absolute; inset:0; display:grid; place-content:center; font-size:.84em; white-space:nowrap; }
-.is-scrubbing #todayBtn::before { content:""; position:absolute; bottom:.18rem; inset-inline:22%; height:3px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px); background-position:var(--scrub-offset) 0; mask-image:linear-gradient(90deg,transparent,#000,transparent); }
+:root:not(.compact-date) .is-scrubbing #todayBtn :is(span,svg) { visibility:hidden; }
+:root:not(.compact-date) .is-scrubbing #todayBtn::after { content:attr(data-preview); position:absolute; inset:0; display:grid; place-content:center; font-size:.84em; white-space:nowrap; }
+:root:not(.compact-date) .is-scrubbing #todayBtn::before { content:""; position:absolute; bottom:.18rem; inset-inline:22%; height:3px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px); background-position:var(--scrub-offset) 0; mask-image:linear-gradient(90deg,transparent,#000,transparent); }
 .goal-month-nav { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.3rem; padding:.22rem; background:var(--control); border:1px solid var(--toolbar-edge); border-radius:2rem; }
 .goal-month-nav input { min-width:0; font-size:.95rem; font-weight:700; text-align:center; background:none; color:inherit; }
 :is(.goal-month-nav,.choice-year) > .note-action:first-child,[dir=rtl] :is(.goal-month-nav,.choice-year) > .note-action:last-child { rotate:180deg; }
@@ -764,8 +764,8 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
   #dockCapsule button:not(#dayAdd):enabled,#monthNoteAdd:not([hidden]) { animation:dock-rise .35s cubic-bezier(.16,.88,.22,1); }
   #dockCapsule button:active { scale:.91; }
   #dockCapsule button { transition:scale .16s,background-color .2s; }
-  #mobileDayModeToggle { transition:width .32s cubic-bezier(.16,.8,.24,1); }
-  .day-nav-pill.is-scrubbing { scale:1.04; }
+  #mobileDayModeToggle,.compact-date .day-bottom-nav { transition:width .32s cubic-bezier(.16,.8,.24,1); }
+  :root:not(.compact-date) .day-nav-pill.is-scrubbing { scale:1.04; }
   .day-nav-pill { transition:scale .22s cubic-bezier(.16,.88,.22,1); }
   .archived-choices[open] .goal-choice { animation:surface-in .2s ease-out; }
   .is-goal .habit-goal-badge svg { transform-origin:center; }
@@ -850,30 +850,39 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
   .day-bottom-stack .selection-tools { order:-1; }
   #mobileDayModeToggle { order:1; }
 }
-.compact-date .day-nav-pill { padding:0; border:0; }
-.compact-date :is(#prevDay,#nextDay,#todayBtn svg) { display:none; }
-.compact-date #todayBtn span { position:absolute; clip-path:inset(100%); }
-.compact-date #todayBtn {
-  width:var(--dock-size); height:var(--dock-size); min-width:0; padding:0; touch-action:none;
-  font-size:.94rem; font-variant-numeric:tabular-nums; cursor:move;
+/* One shared width for the date strip and mode switch, including landscape. */
+.compact-date #dayPage:not(.hidden) + .day-bottom-stack {
+  --switch-width:min(16rem,calc(100vw - 7.3rem));
+  display:flex; flex-direction:column; align-items:center; gap:.4rem;
 }
-.compact-date .day-nav-pill:not(.is-scrubbing) #todayBtn::after { content:attr(data-stamp); font-weight:800; }
-@media(min-width:375px) {
-  .compact-date #dayPage:not(.hidden) + .day-bottom-stack:has(#mobileDayModeToggle:not([hidden])) {
-    display:grid; grid-template-columns:min(16rem,calc(100vw - 10.4rem)) var(--dock-size);
-    justify-content:center; align-items:center; gap:0 .45rem;
-  }
-  .compact-date #dayPage:not(.hidden) + .day-bottom-stack:has(#mobileDayModeToggle:not([hidden])) .mobile-day-mode { display:contents; }
-  .compact-date .day-bottom-stack:has(#mobileDayModeToggle:not([hidden])) .selection-tools {
-    grid-area:1/1/2/-1; margin-bottom:.48rem; position:relative; bottom:auto; translate:none;
-  }
-  @media(min-width:476px) {
-    .compact-date .day-bottom-stack:has(#mobileDayModeToggle:not([hidden])) .selection-tools { left:auto; }
-  }
-  .compact-date .day-bottom-stack #mobileDayModeToggle {
-    grid-area:2/1; width:min(16rem,calc(100vw - 10.4rem));
-  }
-  .compact-date .day-bottom-stack:has(#mobileDayModeToggle:not([hidden])) .day-bottom-nav { grid-area:2/2; align-self:center; }
+.compact-date #dayPage:not(.hidden) + .day-bottom-stack .mobile-day-mode { display:contents; }
+.compact-date .day-bottom-stack :is(#mobileDayModeToggle,.day-bottom-nav) {
+  width:var(--switch-width); align-self:center;
+}
+.compact-date #mobileDayModeToggle { order:1; }
+.compact-date .day-bottom-stack .selection-tools { order:-1; }
+.compact-date .day-nav-pill { width:100%; padding:0; border:0; }
+.compact-date :is(#prevDay,#nextDay,#todayBtn svg) { display:none; }
+.compact-date #todayBtn {
+  width:100%; height:1.625rem; min-width:0; padding:0 .9rem; touch-action:none;
+  font-size:.78rem; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:ew-resize;
+}
+.compact-date #todayBtn:active { scale:1; transform:none; }
+.compact-date #todayBtn span {
+  position:static; clip-path:none; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem;
+}
+.compact-date #todayBtn span::before,.compact-date #todayBtn span::after {
+  content:""; flex:1; height:.5rem; opacity:.42;
+  background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 6px);
+  background-position:var(--scrub-offset,0px) center;
+  mask-image:linear-gradient(90deg,transparent,#000 40%,#000 60%,transparent);
+}
+/* Extend the touch area into the gap, keeping the visible strip slim. */
+.compact-date #todayBtn::after { content:""; position:absolute; inset:-.35rem 0; }
+.compact-date .is-scrubbing #todayBtn span::before,.compact-date .is-scrubbing #todayBtn span::after { opacity:.85; }
+@media(orientation:landscape) and (max-height:520px) and (min-width:540px) {
+  .compact-date .mobile-day-mode .selection-tools { position:static; translate:none; }
+  .compact-date #dayPage:not(.hidden) ~ .toast-stack { bottom:calc(6.75rem + env(safe-area-inset-bottom)); }
 }
 @media(pointer:coarse),(max-width:768px) {
   .compact-day-color { width:2.25rem; height:2.25rem; margin:-.22rem; }
