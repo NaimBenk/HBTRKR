@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261217-7">
+<html lang="fr" class="opening" data-release="20261217-8">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-7">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-8">
 
   <style>
     html { background: var(--bg); }
@@ -760,8 +760,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-7">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-7">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-8">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-8">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -1067,23 +1067,23 @@ button:active:not(:disabled) { transform: scale(.97); }
       <button id="closeMenu" class="close-button" type="button" aria-label="Fermer"></button>
     </div>
     <section class="nav-section">
-      <h3>Navigation</h3>
       <button type="button" id="menuCalendar" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M7 3v4m10-4v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 13h2m4 0h2m-8 4h2"/></svg><span>Calendrier</span></button>
-      <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
-      <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
-    </section>
-    <section class="nav-section">
       <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
         <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
         <span>Options</span>
         <svg class="line-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
     </section>
+    <section class="nav-section goals-links">
+      <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
+      <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
+    </section>
     <section class="nav-section">
-      <h3>HBTRK</h3>
       <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
-      <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
-      <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
+      <div class="support-links">
+        <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
+        <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
+      </div>
     </section>
     <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
     </div>
@@ -1096,31 +1096,14 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button id="closeOptions" class="close-button" type="button" aria-label="Fermer"></button>
       </div>
     <section class="nav-section preferences">
-      <h3>Préférences</h3>
-        <div class="appearance-row">
+      <h3>Apparence</h3>
+      <div class="appearance-row">
           <div id="themeSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Apparence">
             <button type="button" class="mobile-mode-option" data-mode="dark" data-i18n="Sombre">Sombre</button>
             <button type="button" class="mobile-mode-option" data-mode="light" data-i18n="Clair">Clair</button>
           </div>
           <div id="statusSettings" class="status-settings"></div>
         </div>
-        <div id="languageSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Langue">
-          <button type="button" class="mobile-mode-option" data-mode="fr" aria-label="Français" lang="fr">FR</button>
-          <button type="button" class="mobile-mode-option" data-mode="en" aria-label="English" lang="en">EN</button>
-          <button type="button" class="mobile-mode-option" data-mode="ar" aria-label="العربية" lang="ar">ع</button>
-          <button type="button" class="mobile-mode-option" data-mode="es" aria-label="Español" lang="es">ES</button>
-        </div>
-    </section>
-    <section class="nav-section preferences">
-      <div class="setting-row">
-        <h3 id="fontTitle">Police</h3>
-        <div class="font-choice"><select id="fontChoice" class="goal-select" aria-labelledby="fontTitle"></select></div>
-      </div>
-      <div class="setting-row">
-        <label for="glassRange">Transparence</label>
-        <output for="glassRange" id="glassLevel"></output>
-      </div>
-      <input id="glassRange" type="range" min="0" max="100" step="1" value="52">
       <h3 id="paletteTitle">Palettes</h3>
       <div class="palette-grid" role="group" aria-labelledby="paletteTitle">
         <button type="button" data-palette="graphite">Graphite</button>
@@ -1132,19 +1115,41 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button type="button" data-palette="sand" hidden>Sable</button>
         <button type="button" data-palette="lilac" hidden>Lilas</button>
       </div>
+      <div class="setting-row">
+        <span id="fontTitle">Police</span>
+        <div class="font-choice"><select id="fontChoice" class="goal-select" aria-labelledby="fontTitle"></select></div>
+      </div>
+      <div class="setting-row">
+        <label for="glassRange">Transparence</label>
+        <output for="glassRange" id="glassLevel"></output>
+      </div>
+      <input id="glassRange" type="range" min="0" max="100" step="1" value="52">
     </section>
     <section class="nav-section preferences">
-      <label class="setting-row compact-setting">
-        <span>Date compacte</span>
-        <input id="compactDay" type="checkbox" role="switch" aria-describedby="compactHelp">
-      </label>
-      <p id="compactHelp">Glisse pour changer de date. Appuie pour revenir à aujourd’hui.</p>
+      <h3>Langue</h3>
+      <div id="languageSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Langue">
+          <button type="button" class="mobile-mode-option" data-mode="fr" aria-label="Français" lang="fr">FR</button>
+          <button type="button" class="mobile-mode-option" data-mode="en" aria-label="English" lang="en">EN</button>
+          <button type="button" class="mobile-mode-option" data-mode="ar" aria-label="العربية" lang="ar">ع</button>
+          <button type="button" class="mobile-mode-option" data-mode="es" aria-label="Español" lang="es">ES</button>
+        </div>
+    </section>
+    <section class="nav-section preferences">
       <h3 id="modesTitle">Modes visibles</h3>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
         <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
         <label><input type="checkbox" value="tasks"><span>Tâches</span></label>
         <label><input type="checkbox" value="notes"><span>Notes</span></label>
       </div>
+      <label class="setting-row compact-setting">
+        <span>Date compacte</span>
+        <input id="compactDay" type="checkbox" role="switch" aria-describedby="compactHelp">
+      </label>
+      <p id="compactHelp">Glisse pour changer de date. Appuie pour revenir à aujourd’hui.</p>
+      <label class="setting-row compact-setting">
+        <span>Inverser le défilement des dates</span>
+        <input id="reverseScroll" type="checkbox" role="switch">
+      </label>
     </section>
     <section class="nav-section preferences">
       <h3>Gestes</h3>
@@ -1227,6 +1232,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-7"></script>
+  <script type="module" src="./app.js?v=20261217-8"></script>
 </body>
 </html>

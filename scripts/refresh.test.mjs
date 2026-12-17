@@ -276,7 +276,7 @@ test('rapid checkboxes coalesce into one frame and invalidate all historic gold 
     assert.deepEqual(changed,['Lecture','Sport']);assert.deepEqual(dates,['2026-09-02','2026-09-03']);
     assert.equal(cellRefreshes,1);assert.equal(summaries,1);
 });
-test('only an overflowing touch calendar gives priority to horizontal scrolling',()=>{
+test('only an overflowing touch calendar needs to arbitrate between row gestures and scrolling',()=>{
     const {context:c} = fixture(['scrollingCalendarGesture']);
     const touch = {pointerType:'touch'};
     const row = {closest:()=>({scrollWidth:1152,clientWidth:320})};
@@ -284,6 +284,17 @@ test('only an overflowing touch calendar gives priority to horizontal scrolling'
     assert.equal(c.scrollingCalendarGesture({pointerType:'mouse'},row),false);
     assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>null}),false);
     assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>({scrollWidth:1200,clientWidth:1200})}),false);
+});
+test('horizontal row gestures stay separate from diagonal calendar movement',()=>{
+    const {context:c} = fixture(['calendarKeepsPan']);
+    const diagonal={};
+    assert.equal(c.calendarKeepsPan(diagonal,3,2,'delete'),true);
+    assert.equal(diagonal.panning,undefined);
+    assert.equal(c.calendarKeepsPan(diagonal,11,9,'delete'),true);
+    assert.equal(c.calendarKeepsPan(diagonal,105,14,'delete'),true);
+    assert.equal(c.calendarKeepsPan({},-90,3,'flag'),false);
+    assert.equal(c.calendarKeepsPan({},90,-4,'edit'),false);
+    assert.equal(c.calendarKeepsPan({},-90,0,'none'),true);
 });
 test('resumed streaks use original frequencies and skip the inactive gap',()=>{
     const {context:c} = fixture([...streakFunctions,'monthRate']);

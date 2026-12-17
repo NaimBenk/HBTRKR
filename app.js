@@ -3,7 +3,7 @@ import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-7';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-8';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -830,19 +830,16 @@ const optionsPane = document.getElementById('optionsPane');
 const menuOptions = document.getElementById('menuOptions');
 const optionsBack = document.getElementById('optionsBack');
 function displayMenuOptions(open,animate=true){
-    const height = animate ? navPanel.offsetHeight : 0;
     if(openStatusPalette){ openStatusPalette = null; renderStatusSettings(); }
     menuPane.hidden = open;
     optionsPane.hidden = !open;
     menuOptions.setAttribute('aria-expanded',String(open));
     navPanel.scrollTop = 0;
     if(!animate) return;
-    const nextHeight = navPanel.offsetHeight;
-    if(height !== nextHeight) move(navPanel,[{height:height+'px'},{height:nextHeight+'px'}],245);
     const direction = (open ? -1 : 1) * (document.documentElement.dir === 'rtl' ? -1 : 1);
     move(open ? optionsPane : menuPane,[
-        {opacity:.25,transform:'translateX('+direction*48+'px)'},{opacity:1,transform:'none'}
-    ],260);
+        {opacity:.25,transform:'translateX('+direction*26+'px)'},{opacity:1,transform:'none'}
+    ],210);
     (open ? optionsBack : menuOptions).focus({preventScroll:true});
 }
 menuOptions.onclick = () => displayMenuOptions(true);
@@ -851,20 +848,29 @@ document.getElementById('closeOptions').onclick = closeNavPanel;
 let menuMorph;
 function morphMenu(open) {
     menuMorph?.cancel();
+    navPanel.classList.remove('is-morphing');
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const from = burgerBtn.getBoundingClientRect();
     const to = navPanel.getBoundingClientRect();
     if(!from.width || !to.width) return;
-    const circle = {
+    const button = {
         transform:'translate3d('+(from.x-to.x)+'px,'+(from.y-to.y)+'px,0) scale('+from.width/to.width+','+from.height/to.height+')',
-        borderRadius:'50%'
+        opacity:.55
     };
-    const panel = {transform:'none',borderRadius:getComputedStyle(navPanel).borderRadius};
-    // Keep the text at its natural size until the surface is almost open.
+    const panel = {transform:'none',opacity:1};
+    // Composite the surface without re-blurring its changing backdrop each frame.
+    navPanel.classList.add('is-morphing');
+    const duration = open ? 260 : 175;
     const pane = optionsPane.hidden ? menuPane : optionsPane;
-    move(pane,open ? [{opacity:0},{opacity:0,offset:.46},{opacity:1}] :
-        [{opacity:1},{opacity:0,offset:.3},{opacity:0}],open ? 355 : 215);
-    menuMorph = move(navPanel,open ? [circle,panel] : [panel,circle],open ? 355 : 215);
-    return menuMorph;
+    move(pane,open ? [{opacity:0},{opacity:0,offset:.55},{opacity:1}] :
+        [{opacity:1},{opacity:0,offset:.28},{opacity:0}],duration);
+    const animation = menuMorph = move(navPanel,open ? [button,panel] : [panel,button],duration);
+    const settle = () => {
+        if(menuMorph === animation) navPanel.classList.remove('is-morphing');
+    };
+    if(animation) animation.finished.then(settle,settle);
+    else settle();
+    return animation;
 }
 
 function openNavPanel() {
@@ -879,7 +885,7 @@ function openNavPanel() {
     navPanel.setAttribute('aria-hidden','false');
     burgerBtn.setAttribute('aria-expanded','true');
     morphMenu(true);
-    move(navOverlay,[{opacity:0},{opacity:1}],220);
+    move(navOverlay,[{opacity:0},{opacity:1}],170);
     document.getElementById('closeMenu').focus({preventScroll:true});
 }
 
@@ -2011,6 +2017,14 @@ function scrollingCalendarGesture(event,row){
     return !!scroller && scroller.scrollWidth > scroller.clientWidth;
 }
 
+// The first deliberate movement owns the gesture until release. A diagonal
+// pan must never turn into a delete when the finger straightens near the end.
+function calendarKeepsPan(state,dx,dy,action){
+    if(Math.hypot(dx,dy) <= 8) return true;
+    state.panning ??= action === 'none' || Math.abs(dx) <= Math.abs(dy)*2.4;
+    return state.panning;
+}
+
 function bindTaskPointerGestures({ row, activationElement:surface, revealElement:reveal, task }){
     let pointerState = null;
     let holdTimer = null;
@@ -2069,7 +2083,8 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         }
         if(pointerState.panCalendar){
             if(Math.hypot(deltaX,deltaY) > 8) clearTimeout(holdTimer);
-            return;
+            const action = taskSelection ? 'none' : swipeAction(deltaX > 0 ? 'right' : 'left',task.kind);
+            if(calendarKeepsPan(pointerState,deltaX,deltaY,action)) return;
         }
         const movementSlop = pointerState.pointerType === 'mouse' ? 9 : 18;
         if(Math.hypot(deltaX, deltaY) > movementSlop && (verticalIntent || taskSelection)){
@@ -2103,7 +2118,8 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         }
         if(pointerState.swiping){
             const action = swipeAction(deltaX > 0 ? 'right' : 'left',task.kind);
-            const thresholdReached = Math.abs(deltaX) >= pointerState.activationThreshold;
+            const thresholdReached = Math.abs(deltaX) >= pointerState.activationThreshold &&
+                (!pointerState.panCalendar || Math.abs(deltaX) > Math.abs(event.clientY-pointerState.startY)*1.5);
             if(thresholdReached && action === 'delete'){
                 clearGesture();
                 await animateSwipeDelete(deltaX);
@@ -3248,7 +3264,8 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
         }
         if(state.panCalendar){
             if(Math.hypot(deltaX,deltaY) > 8) clearTimeout(holdTimer);
-            return;
+            const action = enableSwipe && !habitSelection ? swipeAction(deltaX > 0 ? 'right' : 'left','habit') : 'none';
+            if(calendarKeepsPan(state,deltaX,deltaY,action)) return;
         }
         const slop = state.pointerType === 'mouse' ? 9 : 18;
         if(Math.abs(deltaY) > slop && verticalIntent){
@@ -3276,7 +3293,9 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
             return;
         }
         if(state.swiping){
-            const action = Math.abs(deltaX) >= state.activationThreshold && swipeAction(deltaX > 0 ? 'right' : 'left','habit');
+            const action = Math.abs(deltaX) >= state.activationThreshold &&
+                (!state.panCalendar || Math.abs(deltaX) > Math.abs(event.clientY-state.startY)*1.5) &&
+                swipeAction(deltaX > 0 ? 'right' : 'left','habit');
             if(action === 'edit'){
                 resetSwipe();
                 releaseClick();
@@ -3601,6 +3620,7 @@ const fontChoice = document.getElementById('fontChoice');
 const glassRange = document.getElementById('glassRange');
 const glassLevel = document.getElementById('glassLevel');
 const compactDay = document.getElementById('compactDay');
+const reverseScroll = document.getElementById('reverseScroll');
 function previewGlass(value){
     const percent = value+'%';
     document.documentElement.style.setProperty('--transparency',value/100);
@@ -3673,6 +3693,7 @@ function applyPreferences(translateInterface = false){
     root.dataset.font = preferences.font;
     root.classList.toggle('compact-date',preferences.compactDay);
     compactDay.checked = preferences.compactDay;
+    reverseScroll.checked = preferences.reverseScroll;
     glassRange.value = preferences.transparency;
     previewGlass(preferences.transparency);
     fontChoice.replaceChildren(...Object.entries(fontNames).map(([id,name])=>new Option(t(name),id)));
@@ -3800,6 +3821,7 @@ applyPreferences(true);
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 fontChoice.onchange = () => savePreference('font',fontChoice.value);
+reverseScroll.onchange = () => savePreference('reverseScroll',reverseScroll.checked);
 compactDay.onchange = () => {
     savePreference('compactDay',compactDay.checked);
     syncDayNavigationState();
@@ -3877,6 +3899,7 @@ function navigateDay(step,replace=false){
 function bindDateWheel(button){
     let press, blockClick = false, wheel = 0, reset;
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
+    const scrollDirection = () => preferences.reverseScroll ? -1 : 1;
     const stepWidth = 32;
     const pill = button.parentElement;
     button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
@@ -3907,7 +3930,7 @@ function bindDateWheel(button){
             press.active = blockClick = true;
             pill.classList.add('is-scrubbing');
         }
-        const dx = press.vertical ? vertical : horizontal;
+        const dx = (press.vertical ? vertical : horizontal)*scrollDirection();
         const count = Math.round(dx/stepWidth);
         if(count !== press.count && Math.abs(dx-press.count*stepWidth) > stepWidth*.58){
             navigateDay(count-press.count,press.moved === true);
@@ -3946,7 +3969,7 @@ function bindDateWheel(button){
         clearTimeout(reset);
         reset = setTimeout(()=>{wheel=0;},180);
         if(Math.abs(wheel) < 64) return;
-        navigateDay(Math.sign(wheel),true);
+        navigateDay(Math.sign(wheel)*scrollDirection(),true);
         wheel = 0;
     },{passive:false});
 }
@@ -4035,6 +4058,19 @@ function syncViewButton(){
 
 syncViewButton();
 appTitle.onclick = menuCalendar.onclick;
+appTitle.addEventListener('click',() => {
+    const toDay = !dayPage.classList.contains('hidden');
+    // Mobile browsers often drop :active on a quick tap, especially during layout changes.
+    move(appTitle.querySelector('.brand-wordmark'),[
+        {transform:'scale(.89)',opacity:.68},
+        {transform:'scale(1.035)',opacity:1,offset:.55},
+        {transform:'scale(1)',opacity:1}
+    ],310);
+    move(appTitle.querySelector('.brand-mark'),[
+        {transform:'rotate('+(toDay ? -24 : 24)+'deg) scale(.65)'},
+        {transform:'none'}
+    ],340);
+});
 
 function refreshOpenSummaries(){
     if(!monthModal.classList.contains('hidden') && monthModal.dataset.year){

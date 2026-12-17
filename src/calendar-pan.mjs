@@ -38,7 +38,7 @@ export function bindCalendarPan(wrap){
     },true);
     wrap.addEventListener('pointermove',event=>{
         if(event.pointerId !== drag?.id) return;
-        if(event.defaultPrevented || drag.target.closest('.is-task-selected,.is-habit-selected,.is-dragging')){
+        if(event.defaultPrevented || drag.target.closest('.is-task-selected,.is-habit-selected,.is-dragging,.is-swiping')){
             drag = null;
             return;
         }

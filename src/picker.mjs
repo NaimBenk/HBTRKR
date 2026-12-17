@@ -20,6 +20,8 @@ export function stylePicker(field,label,calendar){
     const panel = document.createElement('div');
     panel.className = 'choice-panel';
     panel.popover = 'auto';
+    // Link the invoker so light-dismiss doesn't close and immediately reopen on the same tap.
+    trigger.popoverTargetElement = panel;
     const list = document.createElement('div');
     list.id = 'choice-'+ (++counter);
     list.setAttribute('role','listbox');
@@ -101,24 +103,32 @@ export function stylePicker(field,label,calendar){
         const r = trigger.getBoundingClientRect();
         const width = Math.min(innerWidth-24,Math.max(r.width,calendar ? 330 : 200));
         panel.style.width = width+'px';
-        const space = Math.max(r.top,innerHeight-r.bottom);
-        panel.style.maxHeight = Math.min(innerHeight-24,Math.max(164,space-16))+'px';
+        const below = innerHeight-r.bottom;
+        const above = r.top;
+        const limit = Math.min(innerHeight*.44,320);
+        const showBelow = below >= Math.min(limit,panel.scrollHeight)+18 || below >= above;
+        panel.style.maxHeight = Math.max(48,Math.min(limit,(showBelow ? below : above)-18))+'px';
         const height = panel.offsetHeight;
         const left = calendar ? r.left+(r.width-width)/2 : document.dir==='rtl' ? r.left : r.right-width;
         panel.style.left = Math.max(12,Math.min(innerWidth-width-12,left))+'px';
-        const y = r.bottom+height+14 <= innerHeight ? r.bottom+6 : r.top-height-6;
+        const y = showBelow ? r.bottom+6 : r.top-height-6;
         panel.style.top = Math.max(12,Math.min(innerHeight-height-12,y))+'px';
     }
     function open(){
         if(panel.matches(':popover-open')) return close();
         year = Number(field.value.slice(0,4));
         populate();
-        panel.showPopover();
+        panel.showPopover({source:trigger});
         trigger.setAttribute('aria-expanded','true');
         position();
-        (list.querySelector('[aria-selected=true]:enabled') || options()[0])?.focus({preventScroll:true});
+        const selected = list.querySelector('[aria-selected=true]:enabled') || options()[0];
+        selected?.focus({preventScroll:true});
+        if(selected) panel.scrollTop = Math.max(0,selected.offsetTop-(panel.clientHeight-selected.offsetHeight)/2);
     }
-    trigger.onclick = open;
+    trigger.onclick = event=>{
+        event.preventDefault();
+        open();
+    };
     trigger.onkeydown = event=>{
         if(!['ArrowDown','ArrowUp'].includes(event.key)) return;
         event.preventDefault();
