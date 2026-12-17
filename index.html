@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-release="20261217-3">
+<html lang="fr" data-release="20261217-4">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-3">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-4">
 
   <style>
     html { background: var(--bg); }
@@ -39,8 +39,8 @@
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
-    ::-webkit-scrollbar{width:8px;height:8px}
-    ::-webkit-scrollbar-thumb{background:var(--control);border-radius:8px}
+    * { scrollbar-width:none !important; }
+    *::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
 
     .streak-badge{ display:inline-flex; align-items:center; justify-content:center; height:44px; width:7ch; border-radius:999px; font-weight:700; font-size:.9rem; line-height:1; border:0px solid var(--frost-edge); color: var(--frost-ink); overflow:hidden; white-space:nowrap; }
     .streak-badge--best{ background: linear-gradient(135deg, var(--gold), var(--gold-deep)); color:#0a0a0a; border-color: rgba(255,215,0,.55); box-shadow: 0 0 18px rgba(255,215,0,.28); }
@@ -540,7 +540,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   overflow:hidden;
   scroll-margin-top:4.75rem;
 }
-.month-task-card.is-expanded .compact-calendar-wrap { max-width:100%; padding-inline: 1rem; scrollbar-width: thin; scrollbar-color: var(--frost-muted) transparent; }
+.month-task-card.is-expanded .compact-calendar-wrap { max-width:100%; padding-inline: 1rem; }
 .month-task-card.is-expanded .compact-day { min-height: 10rem; padding: .58rem; }
 .compact-day.is-focused-day { border-color:var(--frost-focus); box-shadow:0 0 0 2px rgba(var(--accent-rgb),.25); }
 
@@ -763,8 +763,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-3">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-3">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-4">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-4">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -806,6 +806,9 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button id="undoButton" type="button" aria-label="Annuler la dernière modification" title="Annuler (Ctrl/Cmd + Z)" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10.5a5 5 0 0 1 0 10H12"/></svg>
         </button>
+        <button id="redoButton" type="button" aria-label="Rétablir la dernière modification" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l5 5-5 5M20 10H9.5a5 5 0 0 0 0 10H12"/></svg>
+        </button>
         <button id="addHabitBtn" type="button" aria-label="Ajouter une habitude" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span class="add-habit-label">Habitude</span>
@@ -831,7 +834,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   <div id="dayOverlay" class="hidden fixed inset-0 z-40 dialog-shade"></div>
 
   <div id="dayPanel"
-    class="day-panel hidden md:block fixed right-4 top-20 z-50 glass rounded-2xl shadow-2xl p-4 transition-transform duration-300 overflow-y-auto will-change-transform"
+    class="day-panel hidden md:block fixed right-4 bottom-4 z-50 glass rounded-2xl shadow-2xl p-4 transition-transform duration-300 overflow-y-auto will-change-transform"
     role="dialog" aria-modal="true" aria-label="Habitudes du jour" aria-hidden="true"
     style="max-height: calc(100vh - 6rem); transform: translateX(calc(100% + 1rem)); visibility: hidden;">
     <div class="flex items-start justify-between mb-3">
@@ -879,7 +882,12 @@ button:active:not(:disabled) { transform: scale(.97); }
         </button>
       </div>
     </div>
-    <button id="dayAdd" type="button" class="mobile-day-color" aria-haspopup="dialog" aria-label="Ajouter"></button>
+    <div id="actionDock" class="mobile-day-color">
+      <div id="dockCapsule" role="group" aria-label="Actions du jour">
+        <button id="dayAdd" type="button" aria-haspopup="dialog" aria-label="Ajouter"></button>
+      </div>
+    </div>
+    <button id="monthNoteAdd" class="note-action note-add" type="button" aria-haspopup="dialog" aria-label="Nouvelle note" hidden></button>
     <button id="mobileDayColor" type="button" class="mobile-day-color" aria-label="Changer la couleur du jour">
       <span class="mobile-day-color-dot" aria-hidden="true"></span>
     </button>
@@ -1105,6 +1113,14 @@ button:active:not(:disabled) { transform: scale(.97); }
         </div>
     </section>
     <section class="nav-section preferences">
+      <h3 id="fontTitle">Police</h3>
+      <div id="fontSlider" class="mobile-mode-toggle preference-slider" role="group" aria-labelledby="fontTitle">
+        <button type="button" class="mobile-mode-option" data-mode="system">Système</button>
+        <button type="button" class="mobile-mode-option" data-mode="sans">Manrope</button>
+        <button type="button" class="mobile-mode-option" data-mode="serif">Lora</button>
+      </div>
+    </section>
+    <section class="nav-section preferences">
       <h3 id="paletteTitle">Palette sombre</h3>
       <div class="palette-grid" role="group" aria-labelledby="paletteTitle">
         <button type="button" data-palette="graphite">Graphite</button>
@@ -1202,6 +1218,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-3"></script>
+  <script type="module" src="./app.js?v=20261217-4"></script>
 </body>
 </html>

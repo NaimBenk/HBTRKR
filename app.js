@@ -2,7 +2,7 @@ import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, revealMonth } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-3';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-4';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -106,6 +106,23 @@ function normalizeTaskRolloverSkips(rawSkips){
     return normalized;
 }
 
+function resumeHabit(previous, schedule){
+    // A past goal can fill a closed gap without replacing the current routine.
+    if(schedule.deletedAt && schedule.deletedAt <= previous.startDate &&
+        (!previous.deletedAt || schedule.deletedAt <= previous.deletedAt)){
+        const periods = previous.periods || [];
+        if(periods.some(p => schedule.startDate < p.deletedAt && schedule.deletedAt > p.startDate)) return null;
+        const inserted = [...periods,schedule].sort((a,b)=>a.startDate.localeCompare(b.startDate));
+        return normalizeHabitRecord({...previous,periods:inserted});
+    }
+    if(!previous.deletedAt || schedule.startDate < previous.deletedAt) return null;
+    const {id,name,bestStreak,periods=[],...last} = previous;
+    const closed = periods.filter(period=>period.startDate < previous.deletedAt)
+        .map(period=>period.deletedAt <= previous.deletedAt ? period : {...period,deletedAt:previous.deletedAt});
+    if(last.startDate < last.deletedAt) closed.push(last);
+    return normalizeHabitRecord({...schedule,id,name,bestStreak,periods:closed});
+}
+
 function normalizeHabitRecord(rawHabit){
     if(!rawHabit || typeof rawHabit !== 'object') return null;
     const name = String(rawHabit.name || '').trim().replace(/\s+/g, ' ');
@@ -136,6 +153,20 @@ function normalizeHabitRecord(rawHabit){
         habit.dayOfMonth = dayOfMonth;
     }
     if(isStrictDateKey(rawHabit.deletedAt)) habit.deletedAt = String(rawHabit.deletedAt);
+    // Closed periods retain their original cadence. The active schedule stays
+    // in the usual fields for existing records, queries and exports.
+    if(Array.isArray(rawHabit.periods)){
+        const periods = [];
+        for(const item of rawHabit.periods){
+            if(!item || !isStrictDateKey(item.deletedAt) || item.deletedAt > startDate ||
+                item.startDate >= item.deletedAt || item.startDate < (periods.at(-1)?.deletedAt || '')) continue;
+            const closed = normalizeHabitRecord({...item,periods:null,id:habit.id,name});
+            if(!closed) continue;
+            const {id:unusedId,name:unusedName,bestStreak:unusedBest,...period} = closed;
+            periods.push(period);
+        }
+        if(periods.length) habit.periods = periods;
+    }
     if(Number.isFinite(Number(rawHabit.bestStreak)) && Number(rawHabit.bestStreak) > 0) habit.bestStreak = Math.floor(Number(rawHabit.bestStreak));
     return habit;
 }
@@ -160,7 +191,10 @@ function normalizeData(raw){
     const safe = raw && typeof raw === 'object' ? raw : {};
     const sourceHabits = Array.isArray(safe.habits) ? safe.habits.filter(Boolean) : [];
     const seenHabitNames = new Set();
-    const recurringHabits = sourceHabits.filter(habit => habit.mode !== 'once').map(normalizeHabitRecord).filter(habit => {
+    const recurringHabits = sourceHabits.filter(habit => habit.mode !== 'once').map(habit=>{
+        const periods = safe.habitPeriods?.[habitId(habit)];
+        return normalizeHabitRecord(periods ? {...habit,periods} : habit);
+    }).filter(habit => {
         if(!habit) return false;
         const nameKey = normalizeHabitName(habit.name);
         if(seenHabitNames.has(nameKey)) return false;
@@ -330,6 +364,7 @@ function exportableData(source = data){
             everyXDays: habit.everyXDays ?? null,
             dayOfMonth: habit.dayOfMonth ?? null,
             ...(habit.deletedAt ? { deletedAt:habit.deletedAt } : {}),
+            ...(habit.periods ? { periods:habit.periods } : {}),
             ...(habit.bestStreak ? { bestStreak:habit.bestStreak } : {})
         })),
         tasks: normalized.tasks.map(task => ({
@@ -381,9 +416,12 @@ function validateBackupData(payload){
         try { normalizeNotes(payload.monthlyNotes); } catch { return false; }
     }
     if(payload.monthlyGoals !== undefined && (!payload.monthlyGoals || typeof payload.monthlyGoals !== 'object' || Array.isArray(payload.monthlyGoals))) return false;
-    const habitsValid = payload.habits.every(habit => habit?.mode === 'once'
-        ? Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate)
-        : Boolean(normalizeHabitRecord(habit)));
+    const habitsValid = payload.habits.every(habit => {
+        if(habit?.mode === 'once') return Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate);
+        const normalized = normalizeHabitRecord(habit);
+        return normalized && (habit.periods === undefined || (Array.isArray(habit.periods)
+            && (normalized.periods?.length || 0) === habit.periods.length));
+    });
     if(!habitsValid) return false;
     const validTaskStatuses = new Set([undefined, false, true, TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.SKIPPED, 'later']);
     const tasksValid = (payload.tasks || []).every(task => task && typeof task === 'object'
@@ -674,10 +712,13 @@ const localizedWeekdays = width => {
 let shortWeekdays = localizedWeekdays('short'), narrowWeekdays = localizedWeekdays('narrow');
 
 const isHabitActiveOn = (h, dateKey) => {
+    if(h.deletedAt && dateKey >= h.deletedAt) return false;
+    if(dateKey < h.startDate){
+        h = h.periods?.find(period=>dateKey >= period.startDate && dateKey < period.deletedAt);
+        if(!h) return false;
+    }
     const d = parseDateKey(dateKey);
     const start = parseDateKey(h.startDate);
-    if (d < start) return false;
-    if (h.deletedAt && d >= parseDateKey(h.deletedAt)) return false;
 
     // weekly
     if (h.mode === "weekly") {
@@ -769,19 +810,16 @@ function addHabitSmart(habitObj){
     const cleanName = String(habitObj.name || '').trim().replace(/\s+/g, ' ');
     if (!cleanName) return { action: 'invalid' };
     const duplicate = findHabitNameConflict(cleanName);
-    if (duplicate) return { action: 'duplicate', target: duplicate };
-
-    const created = {
-        id: crypto.randomUUID(),
-        name: cleanName,
-        startDate: habitObj.startDate,
-        mode: habitObj.mode,
-        daysOfWeek: habitObj.daysOfWeek || null,
-        everyXDays: habitObj.everyXDays ?? null,
-        dayOfMonth: habitObj.dayOfMonth ?? null
-    };
+    if(duplicate){
+        const resumed = resumeHabit(duplicate,habitObj);
+        if(!resumed) return {action:'duplicate',target:duplicate};
+        data.habits[data.habits.indexOf(duplicate)] = resumed;
+        return {action:'resumed',target:resumed};
+    }
+    const created = normalizeHabitRecord({...habitObj,id:makeTaskId(),name:cleanName});
+    if(!created) return {action:'invalid'};
     data.habits.push(created);
-    return { action: 'added', target: created };
+    return {action:'added',target:created};
 }
 
 let navIsOpen = false;           // vrai si le menu est censé être ouvert
@@ -962,7 +1000,7 @@ function habitStreakHistory(habitName, throughDateKey){
     if(!habit) return null;
     let history = caches.streaks.get(habitName);
     if(!history){
-        history = { next:parseDateKey(habit.startDate), values:new Map(), current:0, best:0 };
+        history = { next:parseDateKey(habit.periods?.[0]?.startDate || habit.startDate), values:new Map(), current:0, best:0 };
         caches.streaks.set(habitName, history);
     }
     const through = parseDateKey(throughDateKey);
@@ -1035,6 +1073,7 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
 }
 
 function syncHomeModeControl(){
+    monthNoteAdd.hidden = homePage.classList.contains('hidden') || expandedMonthMode !== 'notes' || !expandedMonthKey;
     const visible = !homePage.classList.contains('hidden') && preferences.modes.length > 1;
     homeModeControl?.classList.toggle('hidden', !visible);
     document.documentElement.classList.toggle('has-home-mode-control', visible);
@@ -1119,7 +1158,7 @@ function makeHomeMonthCard(y, m){
         close.setAttribute('aria-label', `${t('Fermer')} · ${monthNameLong(m)} ${y}`);
         close.title=close.getAttribute('aria-label');
         close.onclick=()=>closeExpandedMonth(y,m);
-        if(expandedMonthMode !== 'notes') controls.append(close);
+        controls.append(close);
         titleRow.append(mtitle, controls);
     } else {
         const expand=document.createElement('button');
@@ -1141,13 +1180,6 @@ function makeHomeMonthCard(y, m){
     if(expanded){
         if(expandedMonthMode === 'notes'){
             const key = formatDateKey(new Date(y,m,1)).slice(0,7);
-            const add = document.createElement('button');
-            add.type = 'button';
-            add.className = 'note-action note-add';
-            add.setAttribute('aria-label', t('Nouvelle note'));
-            add.append(icon('add'));
-            add.onclick = () => notesUI.add(key);
-            titleRow.querySelector('.expanded-month-controls').prepend(add);
             month.append(notesUI.panel(key));
             return month;
         }
@@ -2624,9 +2656,31 @@ const makeStreakBadge=(cur,best,isBestNow)=>{ const span=document.createElement(
 
 let persistTimer = null;
 
+const redoButton = document.getElementById('redoButton');
+const dockCapsule = document.getElementById('dockCapsule');
+const smallControls = matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1024px)');
+const monthNoteAdd = document.getElementById('monthNoteAdd');
+monthNoteAdd.append(icon('add'));
+monthNoteAdd.onclick = () => {
+    const key = homePage.querySelector('.is-expanded .month-notes')?.dataset.month;
+    if(key) notesUI.add(key);
+};
+function placeHistory(){
+    const docked = smallControls.matches && !dayPage.classList.contains('hidden');
+    const parent = docked ? dockCapsule : document.querySelector('.app-header-actions');
+    if(undoButton.parentElement !== parent){
+        if(docked) parent.append(undoButton,redoButton);
+        else parent.prepend(undoButton,redoButton);
+    }
+}
+smallControls.addEventListener('change',placeHistory);
+
 function updateUndoButton(){
-    try { undoButton.disabled = !syncClient?.view || !syncClient.history().length; }
-    catch { undoButton.disabled = true; }
+    try {
+        undoButton.disabled = !syncClient?.view || !syncClient.history().length;
+        redoButton.disabled = !syncClient?.view || !syncClient.history('redo').length;
+    } catch { undoButton.disabled = redoButton.disabled = true; }
+    dockCapsule.style.setProperty('--steps', Number(!undoButton.disabled)+Number(!redoButton.disabled));
 }
 
 function showInitialSyncState(){
@@ -2712,23 +2766,33 @@ function persistDebounced(delay = 120, options = {}){
     }
 }
 
-undoButton.onclick = () => {
+function changeHistory(action){
+    if(!syncClient?.view) return;
     try {
-        if(syncClient?.undo()){
-            updateUndoButton();
+        const applied = syncClient[action]();
+        updateUndoButton();
+        if(applied){
             schedulePersistenceFlush(0);
-            showToast('Dernière modification annulée.');
+            showToast(t(action === 'undo' ? 'Dernière modification annulée.' : 'Modification rétablie.'));
+            const next = action === 'undo' ? redoButton : undoButton;
+            feedback(next.querySelector('svg'));
         }
     } catch(error){
-        console.error('undo error', error);
-        setSyncStatus('error', 'Impossible de conserver l’annulation. Réessaie après avoir libéré de l’espace.');
+        console.error('history error',error);
+        setSyncStatus('error',t('Enregistrement impossible. Garde une copie du texte et réessaie.'));
     }
-};
+}
+undoButton.onclick = ()=>changeHistory('undo');
+redoButton.onclick = ()=>changeHistory('redo');
 document.addEventListener('keydown', event => {
-    if(!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return;
-    if(event.target.closest?.('input, textarea, [contenteditable="true"]') || undoButton.disabled) return;
+    if(!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return;
+    if(event.target.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('dialog[open],[aria-modal="true"].flex')) return;
+    const key = event.key.toLowerCase();
+    if(key !== 'z' && key !== 'y') return;
+    const button = event.shiftKey || key === 'y' ? redoButton : undoButton;
+    if(button.disabled) return;
     event.preventDefault();
-    undoButton.click();
+    button.click();
 });
 syncStatus.addEventListener('click', () => {
     const conflicts = syncClient?.savedConflicts();
@@ -3490,6 +3554,7 @@ function bindModeToggleSwipe(toggle, onModeChange){
     toggle.addEventListener('pointercancel', restore);
 }
 
+const fontSlider = document.getElementById('fontSlider');
 const themeSlider = document.getElementById('themeSlider');
 const languageSlider = document.getElementById('languageSlider');
 const statusSettings = document.getElementById('statusSettings');
@@ -3552,6 +3617,8 @@ function applyPreferences(translateInterface = false){
     const root = document.documentElement;
     root.dataset.theme = preferences.theme;
     root.dataset.palette = preferences.palette;
+    root.dataset.font = preferences.font;
+    syncModeToggleVisual(fontSlider,preferences.font);
     root.lang = preferences.language;
     root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
     for(const key of ['success','missed']){
@@ -3672,6 +3739,10 @@ function savePreference(key,value){
 applyPreferences(true);
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
+bindModeToggleSwipe(fontSlider,mode => {
+    savePreference('font',mode);
+    feedback(fontSlider.querySelector('[aria-pressed=true]'));
+});
 
 function setMobileDayMode(mode){
     clearTaskSelection();
@@ -3718,6 +3789,95 @@ if(mobileDayColor){
     });
 }
 
+// The central button acts as a date scrubber after a horizontal drag.
+function navigateDay(step,replace=false){
+    if(!focusedDateKey || dayPage.classList.contains('hidden')) return;
+    const next = parseDateKey(focusedDateKey);
+    if(mobileDayMode === 'notes'){
+        const day = preferredNoteDay ?? next.getDate();
+        next.setMonth(next.getMonth()+step,1);
+        next.setDate(Math.min(new Date(next.getFullYear(),next.getMonth()+1,0).getDate(),day));
+    } else next.setDate(next.getDate()+step);
+    const key = formatDateKey(next);
+    if(!isValidDateKey(key)) return;
+    showDayPage(key,replace);
+    if(document.querySelector('.day-nav-pill.is-scrubbing')){
+        // Keep the content fully visible while passing several dates quickly.
+        const x = Math.sign(step) * (document.documentElement.dir === 'rtl' ? -10 : 10);
+        move(dayTitle,[{transform:'translateX('+x+'px)'},{transform:'none'}],145);
+    } else {
+        enter(dayHabitsList,Math.sign(step));
+        enter(dayTitle,Math.sign(step));
+    }
+}
+
+function bindDateWheel(button){
+    let press, blockClick = false, wheel = 0, reset;
+    const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
+    const stepWidth = 32;
+    const pill = button.parentElement;
+    button.addEventListener('pointerdown',event=>{
+        if(!event.isPrimary || event.button !== 0) return;
+        blockClick = false;
+        const compact = button.clientWidth < 66;
+        const format = mobileDayMode === 'notes'
+            ? (compact ? {month:'short'} : {month:'short',year:'numeric'})
+            : (compact ? {day:'numeric'} : {day:'numeric',month:'short'});
+        press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,format};
+        button.setPointerCapture(event.pointerId);
+    });
+    button.addEventListener('pointermove',event=>{
+        if(press?.id !== event.pointerId) return;
+        const dx = (event.clientX - press.x)*direction();
+        if(!press.active){
+            if(Math.abs(dx) < 9 || Math.abs(dx) <= Math.abs(event.clientY-press.y)) return;
+            press.active = blockClick = true;
+            pill.classList.add('is-scrubbing');
+        }
+        const count = Math.round(dx/stepWidth);
+        if(count !== press.count && Math.abs(dx-press.count*stepWidth) > stepWidth*.58){
+            navigateDay(count-press.count,press.moved === true);
+            press.moved = true;
+            press.count = count;
+        }
+        if(press.preview !== focusedDateKey){
+            press.preview = focusedDateKey;
+            button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
+        }
+        pill.style.setProperty('--scrub-offset',(dx % stepWidth)*direction()+'px');
+    });
+    function finish(event){
+        if(press?.id !== event.pointerId) return;
+        const active = press.active;
+        press = null;
+        pill.classList.remove('is-scrubbing');
+        delete button.dataset.preview;
+        if(active) feedback(button);
+    }
+    for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,finish);
+    button.addEventListener('click',event=>{
+        if(blockClick && event.detail){
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+        blockClick = false;
+    },true);
+    button.addEventListener('wheel',event=>{
+        if(event.ctrlKey || event.metaKey) return;
+        const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+        const delta = horizontal ? event.deltaX*direction() : event.deltaY;
+        if(!delta) return;
+        event.preventDefault();
+        wheel += delta * (event.deltaMode ? 30 : 1);
+        clearTimeout(reset);
+        reset = setTimeout(()=>{wheel=0;},180);
+        if(Math.abs(wheel) < 64) return;
+        navigateDay(Math.sign(wheel),true);
+        wheel = 0;
+    },{passive:false});
+}
+bindDateWheel(document.getElementById('todayBtn'));
+
 function showDayPage(dateKey,replaceRoute = false,goToday = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     mobileDayMode = visibleMode(mobileDayMode);
@@ -3749,17 +3909,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     for(const step of [-1,1]){
         const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');
         button.setAttribute('aria-label',t(notes ? (step < 0 ? 'Mois précédent' : 'Mois suivant') : (step < 0 ? 'Jour précédent' : 'Jour suivant')));
-        button.onclick = () => {
-            const next = new Date(d);
-            if(notes){
-                next.setMonth(next.getMonth()+step,1);
-                const last = new Date(next.getFullYear(),next.getMonth()+1,0).getDate();
-                next.setDate(Math.min(last,preferredNoteDay));
-            } else next.setDate(next.getDate()+step);
-            showDayPage(formatDateKey(next));
-            enter(dayHabitsList,step);
-            enter(dayTitle,step);
-        };
+        button.onclick = () => navigateDay(step);
     }
     syncHomeModeControl();
     if(goToday){
@@ -3805,6 +3955,7 @@ window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
 });
 
 function syncViewButton(){
+    placeHistory();
     appTitle.title = t(dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier');
     appTitle.setAttribute('aria-label', 'HBTRK · ' + appTitle.title);
 }
@@ -3865,7 +4016,7 @@ function displayRecap(period, config, focus){
     const record = habit => {
         let best = 0;
         for(const key of months){
-            if(key < habit.startDate.slice(0,7) || (habit.deletedAt && key > habit.deletedAt.slice(0,7))) continue;
+            if(key < (habit.periods?.[0]?.startDate || habit.startDate).slice(0,7) || (habit.deletedAt && key > habit.deletedAt.slice(0,7))) continue;
             best = Math.max(best,monthRateCached(habit,Number(key.slice(0,4)),Number(key.slice(5))-1));
             if(best === 1) break;
         }
@@ -3876,6 +4027,7 @@ function displayRecap(period, config, focus){
     root.classList.add('flex');
     if(!config.downloadBtn.disabled) setActionLabel(config.downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
     if(focus){
+        enter(root.querySelector('.summary-card'));
         host.querySelector('[data-view=overview]')?.classList.add('play-chart');
         host.scrollTop = 0;
         requestAnimationFrame(() => closeBtn.focus({preventScroll:true}));
@@ -3913,7 +4065,7 @@ addHabitBtn.onclick = ()=>{
     document.getElementById('habitGoalInput').checked = false;
     document.getElementById('habitNameInput').value = '';
     document.getElementById('habitStartInput').value = !dayPage.classList.contains('hidden') && focusedDateKey
-        ? focusedDateKey : formatDateKey(new Date());
+        ? focusedDateKey : (expandedMonthFocusDateKey || (expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)) : formatDateKey(new Date())));
 
     // weekly par défaut
     activateMode('weekly');
@@ -4054,8 +4206,9 @@ addHabitForm.addEventListener('submit', async (event)=>{
     }
 
     const res = addHabitSmart(habitPayload);
-    if (res.action === 'duplicate') {
-        showToast('Une habitude porte déjà ce nom. Choisis un nom unique.', 'error');
+    if(res.action === 'invalid') return;
+    if(res.action === 'duplicate'){
+        showToast(res.target.deletedAt ? t('Reprise possible à partir du')+' '+res.target.deletedAt : t('Cette habitude est déjà active.'), 'error');
         document.getElementById('habitNameInput').focus();
         return;
     }
@@ -4075,7 +4228,7 @@ addHabitForm.addEventListener('submit', async (event)=>{
             markHomeRenderDirty();
             animateOrder(dayHabitsList,()=>populateHabits(focusedDateKey, dayHabitsList,true));
         }
-        persistDebounced(0);
+        if(await persistDebounced(0) && res.action === 'resumed') showToast(t('Habitude reprise, historique conservé.'));
     } finally {
         habitSubmitBusy = false;
         confirmAddHabit.disabled = false;
@@ -4186,6 +4339,12 @@ function bindRecap(root,host,title,prefix){
         }
     }
     bindModeToggleSwipe(tabs,select);
+    host.addEventListener('click',event=>{
+        if(!event.target.closest('.goal-more')) return;
+        const details = tabs.querySelector('[data-mode=details]');
+        details.click();
+        details.focus({preventScroll:true});
+    });
     function present(active){
         root.classList.toggle('is-presenting',active);
         if(!root.classList.contains('hidden')) enter(root.querySelector('.summary-card'));
@@ -4371,6 +4530,7 @@ const notesUI = createNotesUI({
 const goalDialog = document.getElementById('goalDialog');
 const goalUI = createGoalUI({
     dialog:goalDialog, translate:t,
+    today:()=>formatDateKey(new Date()),
     todayMonth:() => formatDateKey(new Date()).slice(0,7),
     monthLabel,
     readPlans:() => data.monthlyGoals,
@@ -4383,10 +4543,21 @@ const goalUI = createGoalUI({
             showToast(t('Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.'),'error');
             return false;
         }
-        const today = formatDateKey(new Date());
         if(additions.length){
-            if(today.slice(0,7) !== month || additions.some(item=>findHabitNameConflict(item.name))) return false;
-            data.habits.push(...additions.map(item=>normalizeHabitRecord({...item,startDate:today})));
+            const habits = data.habits.slice();
+            for(const item of additions){
+                const known = findHabitNameConflict(item.name);
+                if(known){
+                    if(known.id !== item.id || (known.deletedAt ?? null) !== item.resumeAt) return false;
+                    const resumed = resumeHabit(known,item);
+                    if(!resumed) return false;
+                    habits[habits.indexOf(known)] = resumed;
+                } else {
+                    if(Object.hasOwn(item,'resumeAt')) return false;
+                    habits.push(normalizeHabitRecord(item));
+                }
+            }
+            data.habits = habits;
             clearAllCaches();
         }
         data.monthlyGoals = { ...data.monthlyGoals,[month]:plan };
@@ -4399,7 +4570,7 @@ const goalUI = createGoalUI({
 goalDialog.addEventListener('close', () => {
     if(initialSynced && (currentUser || localPreviewMode)) goalUI.maybePrompt();
 });
-document.getElementById('menuGoals').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.start(); };
+document.getElementById('menuGoals').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.start(!dayPage.classList.contains('hidden') ? focusedDateKey?.slice(0,7) : expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)).slice(0,7) : null); };
 document.getElementById('menuAchievements').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.achievements(); };
 
 function repaintGoals(animate=false){
@@ -4919,7 +5090,7 @@ function initLocalPreview(){
     watchRelease({
         current:document.documentElement.dataset.release,
         ready:() => !taskSelection && !habitSelection && !taskDrag && !syncClient?.inFlight &&
-            !document.querySelector('.exporting, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
+            !document.querySelector('.exporting, .is-scrubbing, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
             !document.activeElement?.matches('input, textarea, [contenteditable=true]'),
         reload:() => {
             try {

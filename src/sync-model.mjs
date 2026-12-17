@@ -18,6 +18,11 @@ const put = (object, key, value) => Object.defineProperty(object, key, { value, 
 const records = entries => Object.assign(Object.create(null), Object.fromEntries(entries));
 export const habitId = habit => typeof habit.id === 'string' && habit.id ? habit.id : `legacy:${encodeURIComponent(String(habit.name).trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr-FR'))}`;
 
+function withinSchedule(habit,date){
+    return habit && (!habit.deletedAt || date < habit.deletedAt) &&
+        (date >= habit.startDate || habit.periods?.some(p=>date >= p.startDate && date < p.deletedAt));
+}
+
 function model(data){
     const habits = records((data.habits || []).map(h => [habitId(h), { ...h, id:habitId(h) }]));
     const names = new Map(Object.values(habits).map(h => [h.name, h.id]));
@@ -212,11 +217,31 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             if(!accept(current, change)){ conflict(change); continue; }
             if(table === 'completions' && change.after !== null){
                 const [date, hid] = JSON.parse(id), habit = next.habits[hid];
-                if(!habit || (habit.deletedAt && date >= habit.deletedAt)){ conflict(change); continue; }
+                if(!withinSchedule(habit,date)){
+                    conflict(change);
+                    continue;
+                }
             }
             if(change.after === null) delete next[table][id];
             else put(next[table], id, clone(change.after));
         }
+    }
+    // Undoing a historical insertion must not orphan a check made on another device.
+    if(!optimistic){
+        for(const change of changes){
+            if(change.table !== 'habits' || change.field !== 'periods' || !change.before?.length) continue;
+            const habit = next.habits[change.id];
+            if(Object.keys(next.completions).some(key=>{
+                const [date,id] = JSON.parse(key);
+                return id === change.id && change.before.some(p=>date >= p.startDate && date < p.deletedAt)
+                    && !withinSchedule(habit,date);
+            })) conflict(change);
+        }
+    }
+    // Changing schedules on resumption is indivisible, even when undoing it.
+    if(conflicts.length && changes.some(change=>change.table === 'habits' && change.kind === 'field'
+        && ['periods','startDate','mode','daysOfWeek','dayOfMonth','everyXDays'].includes(change.field))){
+        return {data:clone(source),conflicts};
     }
     // A new habit and its monthly star are one action. Reject both if a
     // concurrent edit changed the plan, claimed the name or removed the habit.
@@ -341,6 +366,12 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
         const result = applyChanges(baseline, batch.changes);
         const changed = !equal(baseline, result.data);
         const data = changed ? { ...remote, ...result.data, _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
+        // Older v4 clients rebuild every habit using their known fields, but
+        // preserve top-level fields. Keep closed periods there on the wire.
+        if(changed && (remote.habitPeriods || data.habits.some(h=>h.periods?.length))){
+            data.habitPeriods = Object.fromEntries(data.habits.filter(h=>h.periods?.length).map(h=>[habitId(h),h.periods]));
+            data.habits = data.habits.map(({periods,...habit})=>habit);
+        }
         if(changed) transaction.set(target, data);
         transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
         return { data, conflicts:result.conflicts };

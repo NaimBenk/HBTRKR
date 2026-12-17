@@ -89,6 +89,9 @@ test('display preferences always leave a visible mode and unsupported gestures a
     const defaults = prefs({modes:[],swipeLeft:'bad',palette:'bad'});
     assert.deepEqual(defaults.modes,['habits','tasks','notes']);
     assert.equal(defaults.palette,'graphite');
+    assert.equal(defaults.font,'system');
+    for(const font of ['sans','serif']) assert.equal(prefs({font}).font,font);
+    assert.equal(prefs({font:'unknown'}).font,'system');
     assert.equal(gestureAction(defaults,'left','task'),'flag');
     assert.equal(gestureAction(defaults,'left','habit'),'none');
     assert.equal(gestureAction(defaults,'left','separator'),'none');

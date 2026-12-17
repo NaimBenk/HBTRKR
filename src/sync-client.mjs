@@ -49,7 +49,7 @@ export class SyncClient {
         }
         return result;
     }
-    history(){ return this.read('undo') || []; }
+    history(key='undo'){ return this.read(key) || []; }
     savedConflicts(){
         const entries = this.read('conflicts') || [];
         const unique = new Map(entries.map(entry => [
@@ -57,10 +57,10 @@ export class SyncClient {
         ]));
         return [...unique.values()];
     }
-    storeHistory(history){
+    storeHistory(history,key='undo'){
         history = history.slice(-20);
         while(history.length && JSON.stringify(history).length > 250000) history.shift();
-        this.write('undo', history);
+        this.write(key, history);
     }
     status(){
         if(this.stopped) return;
@@ -139,25 +139,38 @@ export class SyncClient {
         // Synchronous durability BEFORE advancing the baseline or starting network I/O.
         this.write('op4:' + batch.id, batch);
         if(undoable){
-            try { this.storeHistory([...this.history(), { id:batch.id, changes:inverseChanges(changes) }]); }
+            try {
+                this.storage.removeItem(this.prefix+'redo');
+                this.storeHistory([...this.history(),{id:batch.id,changes:inverseChanges(changes)}]);
+            }
             catch { /* Undo storage is optional; the durable pending write is not. */ }
         }
         this.view = normalized;
         this.status();
         return true;
     }
-    undo(){
-        const history = this.history(), last = history.at(-1);
-        if(!last || !this.view) return false;
-        const result = applyChanges(this.view, last.changes);
+    undo(){ return this.restoreHistory('undo','redo'); }
+    redo(){ return this.restoreHistory('redo','undo'); }
+    restoreHistory(from,to){
+        const history = this.history(from), last = history.at(-1);
+        if(!last || !this.view || this.stopped) return false;
+        const before = this.view;
+        const result = applyChanges(before,last.changes);
         if(result.conflicts.length){
-            this.write('conflicts', [...this.savedConflicts(), { undo:last, conflicts:result.conflicts }].slice(-20));
+            this.write('conflicts',[...this.savedConflicts(),{[from]:last,conflicts:result.conflicts}].slice(-20));
         }
-        if(this.record(result.data, { undoable:false, restoring:true })) this.onView(clone(this.view));
-        this.storeHistory(history.slice(0,-1));
+        // Only replay the changes we actually reversed, never a full snapshot.
+        const applied = this.record(result.data,{undoable:false,restoring:true});
+        this.storeHistory(history.slice(0,-1),from);
+        if(applied){
+            const changes = inverseChanges(changesBetween(before,this.view));
+            try { this.storeHistory([...this.history(to),{id:last.id,changes}],to); }
+            catch { /* The edit is durable even if there is no space for more history. */ }
+            this.onView(clone(this.view));
+        }
         if(result.conflicts.length) this.onConflict(result.conflicts);
         this.status();
-        return true;
+        return applied;
     }
     flush(){
         if(this.stopped) return Promise.resolve(false);

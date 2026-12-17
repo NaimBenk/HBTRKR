@@ -127,8 +127,38 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
     if(stats.delta !== null) main.querySelector('.recap-value').append(badge(stats.delta));
     score('Jours complets',fraction(stats.perfect,stats.plannedDays),t('Toutes les habitudes'));
     score('Tâches terminées',ratio(task),task.planned ? pct(task.percent) : t('Aucune tâche'));
-    if(goal.activity.planned) score('Suivi des objectifs',pct(goal.activity.percent),ratio(goal.activity)+' '+t('validations'));
-    else score('Objectifs réussis',ratio(goal),goal.pending ? goal.pending + ' ' + t('à évaluer') : goal.planned ? t('Objectifs évalués') : t('Aucun objectif'));
+    if(goal.rows.length){
+        // Keep the podcast slide readable. The full list leads the detail tab.
+        slide.classList.add('has-goals');
+        const spotlight = node('section','recap-goals');
+        const lead = node('div','goal-lead');
+        const title = node('h4','',t(annual ? 'Objectifs mensuels' : 'Objectifs du mois'));
+        title.prepend(icon('star'));
+        lead.append(title,node('strong','',pct(goal.activity.percent)),
+            node('bdi','',goal.activity.planned ? ratio(goal.activity)+' '+t('validations') : t('À évaluer')));
+        spotlight.append(lead);
+        const metrics = node('div','goal-progress');
+        for(const row of goal.rows.slice(0,3)){
+            const line = node('div','goal-line');
+            const name = node('bdi','',row.title);
+            name.title = row.title;
+            const meter = node('div','recap-meter');
+            const bar = node('i');
+            bar.style.width = (row.percent ?? 0)+'%';
+            meter.append(bar);
+            line.append(name,node('span','',ratio(row)),node('strong','',pct(row.percent)),meter);
+            metrics.append(line);
+        }
+        spotlight.append(metrics);
+        if(goal.rows.length > 3){
+            const more = node('button','goal-more','+'+(goal.rows.length-3));
+            more.type = 'button';
+            more.title = t('Détail');
+            more.setAttribute('aria-label',t('Détail')+' · '+title.textContent+' (+'+(goal.rows.length-3)+')');
+            spotlight.append(more);
+        }
+        slide.append(spotlight);
+    } else score('Objectifs réussis',ratio(goal),t('Aucun objectif'));
     slide.append(scores);
 
     const weekday = format({weekday:'short'});
@@ -325,9 +355,10 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         if(task.priority.planned) facts.append(node('span','',t('Prioritaires terminées') + ' · ' + ratio(task.priority)));
         card.append(track,facts,tip(tips.tasks));
     }
-    if(!annual) details.append(goalsPanel(stats.period,goal.rows));
+    if(!annual && goal.rows.length) details.prepend(goalsPanel(stats.period,goal.rows));
     else if(goal.planned || goal.pending){
         const card = section('Objectifs mensuels');
+        details.prepend(card);
         const facts = [];
         if(goal.planned) facts.push(t('Objectifs réussis')+' · '+ratio(goal));
         if(goal.pending) facts.push(goal.pending+' '+t('à évaluer'));

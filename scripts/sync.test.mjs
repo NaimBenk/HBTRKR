@@ -13,7 +13,7 @@ const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData})`, { habitId, repairTaskParents, normalizeMonthlyGoals });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, normalizeMonthlyGoals });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
 test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {
@@ -632,4 +632,73 @@ test('legacy tab cache is isolated and an obsolete server write leaves the previ
     tab.receive({...base(),_rev:5});
     assert.deepEqual(tab.savedConflicts()[0].conflicts[0].before,good);
     tab.stop();
+});
+test('resuming a habit keeps its id, name, past schedule and completions through export and cloud writes',async()=>{
+    const server = new Server();
+    Object.assign(server.value.habits[0],{daysOfWeek:[2,4],deletedAt:'2026-09-10',bestStreak:7});
+    server.value.completions['2026-09-01'] = {Lecture:'done'};
+    const before = normalize(server.value);
+    const start = {name:'lecture',startDate:'2026-12-01',frequency:'daily'};
+    const resumed = clone(appModel.resumeHabit(before.habits[0],start));
+    assert.equal(resumed.id,habit.id);
+    assert.equal(resumed.name,habit.name);
+    assert.equal(resumed.bestStreak,7);
+    assert.equal(resumed.deletedAt,undefined);
+    assert.deepEqual(resumed.periods[0].daysOfWeek,[2,4]);
+    assert.equal(resumed.daysOfWeek.length,7);
+    assert.equal(appModel.resumeHabit(resumed,start),null);
+    const after = {...before,habits:[resumed]};
+    const backup = clone(appModel.exportableData(after));
+    assert.ok(appModel.validateBackupData(backup));
+    assert.deepEqual(normalize(backup).habits,after.habits);
+    const broken = edit(backup,d=>d.habits[0].periods[0].deletedAt='2027-01-01');
+    assert.equal(appModel.validateBackupData(broken),false);
+    const batch = {sequence:1,changes:changesBetween(before,after)};
+    await commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch,normalize});
+    // A previous v4 release writes known fields and preserves unknown top-level keys.
+    assert.equal(server.value.habits[0].periods,undefined);
+    assert.deepEqual(normalize(server.value).habits,after.habits);
+    assert.deepEqual(normalize(server.value).completions,before.completions);
+    const stale = edit(base(),d=>d.completions['2026-11-03']={Lecture:'done'});
+    const blocked = merge(after,base(),stale);
+    assert.equal(blocked.conflicts.length,1);
+    assert.deepEqual(blocked.data.completions,after.completions);
+    const correction = edit(after,d=>d.completions['2026-09-03']={Lecture:'done'});
+    assert.deepEqual(merge(after,after,correction).data.completions,correction.completions);
+    await commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch:{sequence:2,changes:inverseChanges(batch.changes)},normalize});
+    assert.deepEqual(server.value.habitPeriods,{});
+    assert.deepEqual(normalize(server.value).habits,before.habits);
+});
+
+test('a goal inserted into an earlier gap preserves later routines and cannot undo a remote check',()=>{
+    const current = {...habit,startDate:'2026-12-01',periods:[{...habit,deletedAt:'2026-09-10'}]};
+    const before = normalize({...base(),habits:[current]});
+    const gap = {frequency:'daily',startDate:'2026-10-01',deletedAt:'2026-11-01'};
+    const inserted = clone(appModel.resumeHabit(before.habits[0],gap));
+    assert.equal(inserted.startDate,current.startDate);
+    assert.equal(inserted.periods.length,2);
+    assert.equal(appModel.resumeHabit(inserted,gap),null);
+    const after = {...before,habits:[inserted]};
+    const remote = edit(after,d=>d.completions['2026-10-03']={Lecture:'done'});
+    const undo = merge(remote,after,before);
+    assert.equal(undo.conflicts.length,1);
+    assert.deepEqual(undo.data,remote);
+});
+
+test('redo only replays the local edit, keeps remote tasks and clears after a new edit',async()=>{
+    const server=new Server(),a=client(server),b=client(server);
+    a.record(edit(a.view,d=>d.tasks[0].status='done'));await a.flush();
+    assert.ok(a.undo());await a.flush();
+    b.receive(server.value,true);
+    b.record(edit(b.view,d=>d.tasks.push(task('remote'))));await b.flush();
+    a.receive(server.value,true);
+    assert.ok(a.redo());await a.flush();
+    assert.equal(server.value.tasks[0].status,'done');
+    assert.equal(server.value.tasks.at(-1).id,'remote');
+    assert.ok(a.undo());await a.flush();
+    assert.equal(a.history('redo').length,1);
+    a.record(edit(a.view,d=>d.tasks[1].important=true));await a.flush();
+    assert.equal(a.redo(),false);
+    assert.equal(server.value.tasks[0].status,'pending');
+    a.stop();b.stop();
 });

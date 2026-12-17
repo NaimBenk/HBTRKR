@@ -43,3 +43,16 @@ test('keyboard steps follow sibling order and match drag indentation',()=>{
     assert.deepEqual(ids(noteStep(rows,new Set(['3']),'down').list),['1','2','4','3','5','6','7']);
     assert.equal(noteStep(rows,new Set(['1']),'up'),null);
 });
+test('reflections stay after anecdotes, keep their order and can be rearranged within their section',()=>{
+    const first = {id:'a',text:'Retour',kind:'reflection',parentId:'2'};
+    const second = {id:'b',text:'Idée',kind:'reflection'};
+    const list = [first,...rows,second];
+    const ordered = orderedNotes(list);
+    assert.deepEqual(ids(list),[...ids(rows),'a','b']);
+    assert.equal(ordered.at(-2).parentId,undefined);
+    assert.equal(first.parentId,'2');
+    assert.equal(noteStep(list,new Set(['a']),'up'),null);
+    assert.equal(noteStep(list,new Set(['7']),'down'),null);
+    assert.deepEqual(ids(noteStep(list,new Set(['b']),'up').list),[...ids(rows),'b','a']);
+    assert.equal(noteDrop(list,new Set(['a']),'2',{indent:true}),null);
+});

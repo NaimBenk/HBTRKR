@@ -15,22 +15,34 @@ export function parseNotes(input, reflection = false, makeId = () => crypto.rand
 
 // Adapt the common tree layout without persisting task status or a fictitious day.
 export function orderedNotes(list){
-    return groupTaskRows(list.map(note => ({...note,kind:note.kind === 'separator' ? 'separator' : 'task',note})))
+    const roots = list.map(note => {
+        if(note.kind !== 'reflection' || !note.parentId) return note;
+        const {parentId,...root} = note;
+        return root;
+    });
+    const partition = [...roots.filter(note=>note.kind !== 'reflection'),...roots.filter(note=>note.kind === 'reflection')];
+    return groupTaskRows(partition.map(note => ({...note,kind:note.kind === 'separator' ? 'separator' : 'task',note})))
         .map(row => row.note);
 }
 
 export function noteDrop(list, ids, anchor, options){
-    const rows = orderedNotes(list).map(note => ({...note,kind:note.kind === 'separator' ? 'separator' : 'task'}));
+    const ordered = orderedNotes(list);
+    const rows = ordered.map(note => ({...note,kind:note.kind === 'separator' ? 'separator' : 'task'}));
     const plan = planTaskDrop(rows,ids,anchor,options);
     if(!plan) return null;
-    const entries = new Map(list.map(note => [note.id,note]));
+    const entries = new Map(ordered.map(note => [note.id,note]));
+    if(plan.indent && (plan.moved.some(({task})=>entries.get(task.id).kind === 'reflection')
+        || entries.get(plan.moved[0].parentId)?.kind === 'reflection')) return null;
     for(const {task,parentId} of plan.moved){
         const note = {...entries.get(task.id)};
         if(parentId) note.parentId = parentId;
         else delete note.parentId;
         entries.set(task.id,note);
     }
-    return { ...plan, list:plan.order.map(id => entries.get(id)) };
+    const next = plan.order.map(id=>entries.get(id));
+    // Reject a drop outside its section, instead of snapping it back after save.
+    if(orderedNotes(next).some((item,index)=>item.id !== plan.order[index])) return null;
+    return {...plan,list:next};
 }
 
 export function noteStep(list, ids, direction){

@@ -1,4 +1,5 @@
-import { goalsByMonth, nextGoalPrompt, updateGoals } from './monthly-goals.mjs';
+import { icon } from './icons.mjs';
+import { shiftMonth, goalsByMonth, nextGoalPrompt, updateGoals } from './monthly-goals.mjs';
 
 function node(tag, label, className){
     const element = document.createElement(tag);
@@ -7,7 +8,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, readPlans, readHabits, progress, enabled, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, readPlans, readHabits, progress, enabled, savePlan, createId }){
     const prompted = new Set();
     function outside(event){
         const box = dialog.getBoundingClientRect();
@@ -57,6 +58,7 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
                 feedback.textContent = '';
                 try {
                     const result = await save();
+                    if(!form.isConnected) return;
                     if(typeof result === 'string') feedback.textContent = t(result);
                     else if(result) dialog.close();
                     else feedback.textContent = t('Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
@@ -72,60 +74,119 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
         if(save) form.append(actions);
         dialog.replaceChildren(form);
         if(!dialog.open) dialog.showModal();
-        (form.querySelector('input, select') || close).focus();
+        (form.querySelector('input[type=checkbox],select') || close).focus({preventScroll:true});
     };
 
+    const drafts = new Map();
     function setup(month = todayMonth()){
         const plan = plans()[month];
         const current = goalsFor(month);
         const previous = JSON.stringify(current);
+        const past = month < todayMonth();
+        const draft = drafts.get(month);
+        const inMonth = habit => [...(habit.periods || []),habit].some(period=>
+            period.startDate.slice(0,7) <= month && (!period.deletedAt || period.deletedAt > month+'-01'));
+        const canResume = habit => past ? !inMonth(habit) : habit.deletedAt && habit.deletedAt <= today();
         const choices = node('div',null,'goal-choices');
         const options = [];
         const byHabit = new Map(current.map(item=>[findHabit(item)?.id,item]));
+        const archived = node('details',null,'archived-choices');
+        archived.append(node('summary',t('Reprendre une habitude')));
         for(const habit of readHabits()){
             const goal = byHabit.get(habit.id);
-            if(!goal && (habit.startDate.slice(0,7) > month || habit.deletedAt)) continue;
+            const resume = !goal && canResume(habit) && habit.deletedAt && habit.deletedAt <= (past ? month+'-01' : today());
+            if(!goal && !inMonth(habit) && !resume) continue;
             const label = node('label',null,'goal-choice');
             const check = node('input');
             check.type = 'checkbox';
-            check.checked = !!goal;
+            check.checked = draft?.snapshot === previous && draft.checks.has(habit.id) ? draft.checks.get(habit.id) : !!goal;
             label.append(check,node('span',habit.name));
-            choices.append(label);
-            options.push({check,habit,goal});
+            (resume ? archived : choices).append(label);
+            options.push({check,habit,goal,resume});
         }
         const body = node('div',null,'goal-setup');
+        if(archived.children.length > 1) choices.append(archived);
         if(options.length) body.append(node('p',t('Choisis tes habitudes à mettre en avant.'),'frost-muted'),choices);
         const input = node('textarea', null, 'goal-input');
         input.rows = 2;
-        input.value = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
+        const initialText = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
+        input.value = draft?.text ?? initialText;
         const label = node('label', t('Nouvelles habitudes quotidiennes'), 'goal-input-label');
-        input.placeholder = t('Une habitude par ligne, à partir d’aujourd’hui.');
+        input.placeholder = t(past ? 'Une par ligne, uniquement pour ce mois.' : 'Une habitude par ligne, à partir d’aujourd’hui.');
         label.append(input);
         body.append(label);
-        open(t('Objectifs du mois'), month, body, () => {
+        function navigate(target){
+            if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(target) || target > todayMonth() || target < '1900-01' || target === month) return;
+            if(input.value !== initialText || options.some(({check,goal})=>check.checked !== !!goal)){
+                drafts.set(month,{text:input.value,snapshot:previous,checks:new Map(options.map(({habit,check})=>[habit.id,check.checked]))});
+            } else drafts.delete(month);
+            setup(target);
+        }
+        const nav = node('div',null,'goal-month-nav');
+        const picker = node('input');
+        picker.type = 'month';
+        picker.value = month;
+        picker.min = '1900-01';
+        picker.max = todayMonth();
+        picker.setAttribute('aria-label',t('Mois des objectifs'));
+        picker.onchange = () => { const target = picker.value; picker.value = month; navigate(target); };
+        function arrow(step){
+            const button = node('button',null,'note-action');
+            button.type = 'button';
+            button.append(icon('next'));
+            button.setAttribute('aria-label',t(step < 0 ? 'Mois précédent' : 'Mois suivant'));
+            button.disabled = step < 0 ? month <= picker.min : !past;
+            button.onclick = () => navigate(shiftMonth(month,step));
+            return button;
+        }
+        nav.append(arrow(-1),picker,arrow(1));
+        body.prepend(nav);
+        if(past && current.length){
+            const reviewButton = node('button',t('Bilan des objectifs'),'app-button app-button--compact');
+            reviewButton.type = 'button';
+            reviewButton.onclick = ()=>review(month);
+            body.append(reviewButton);
+        }
+        open(t('Objectifs du mois'), null, body, async () => {
             if(JSON.stringify(goalsFor(month)) !== previous) return 'Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.';
             const selected = current.filter(item => item.habitId && !findHabit(item));
-            for(const {check,habit,goal} of options){
+            const additions = [];
+            const add = (id,name,known) => additions.push({id,name,frequency:'daily',
+                startDate:past ? month+'-01' : today(),...(past ? {deletedAt:shiftMonth(month,1)+'-01'} : {}),
+                ...(known ? {resumeAt:known.deletedAt ?? null} : {})});
+            for(const {check,habit,goal,resume} of options){
                 if(!check.checked) continue;
                 if(!readHabits().some(item => item.id === habit.id && item.name === habit.name && item.deletedAt === habit.deletedAt)) return false;
                 selected.push({id:goal?.id || createId(),title:habit.name,habitId:habit.id});
+                if(resume) add(habit.id,habit.name,habit);
             }
-            const additions = [];
             const names = new Set(selected.map(item => key(item.title)));
             for(const line of input.value.split(/\r?\n/)){
                 const title = line.trim().replace(/\s+/g,' ');
-                if(!title || names.has(key(title))) continue;
+                if(!title) continue;
                 if(title.length > 200) return 'Limite chaque nom à 200 caractères.';
                 const known = readHabits().find(habit => key(habit.name) === key(title));
-                if(known?.deletedAt || (known && known.startDate.slice(0,7) > month)) return 'Cette habitude existe déjà en dehors de ce mois.';
+                // Typing the archived name explicitly also resumes a goal that
+                // is already starred. Saving unrelated goals never restarts it.
+                if(known && canResume(known) && !additions.some(item=>item.id === known.id)){
+                    add(known.id,known.name,known);
+                }
+                if(names.has(key(title))) continue;
                 const habitId = known?.id || createId();
-                if(!known) additions.push({id:habitId,name:title,frequency:'daily'});
+                if(!known) add(habitId,title);
                 const goal = current.find(item => key(item.title) === key(title));
-                selected.push({id:goal?.id || createId(),title,habitId});
+                selected.push({id:goal?.id || createId(),title:known?.name || title,habitId});
                 names.add(key(title));
             }
-            return savePlan(month,updateGoals(plan,current,selected),plan,additions);
+            const saved = await savePlan(month,updateGoals(plan,current,selected),plan,additions);
+            if(saved){
+                drafts.delete(month);
+                if(drafts.size) setup(drafts.keys().next().value);
+            }
+            return saved;
         });
+        (choices.querySelector('input') || nav.querySelector('button:enabled'))?.focus({preventScroll:true});
+        dialog.scrollTop = 0;
     }
 
     function rateLabel(row){
@@ -230,11 +291,14 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
             if(!list.children.length) body.append(node('p',t('Aucune réussite pour le moment.')));
             open(t('Réussites'), null, body);
         },
-        start(){ prompt(true); },
+        start(month){
+            drafts.clear();
+            setup(month && month <= todayMonth() ? month : todayMonth());
+        },
         maybePrompt(){
             if(!enabled() || dialog.open || document.querySelector('#navPanel[aria-hidden="false"],[aria-modal="true"].flex')) return;
             prompt(false);
         },
-        reset(){ prompted.clear(); if(dialog.open) dialog.close(); }
+        reset(){ drafts.clear(); prompted.clear(); if(dialog.open) dialog.close(); }
     };
 }

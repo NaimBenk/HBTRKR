@@ -1,6 +1,18 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Police','Font','الخط','Tipografía'],
+    ['Système','System','النظام','Sistema'],
+    ['Actions du jour','Day actions','إجراءات اليوم','Acciones del día'],
+    ['Rétablir la dernière modification','Redo last change','إعادة آخر تغيير','Rehacer el último cambio'],
+    ['Modification rétablie.','Change redone.','تمت إعادة التغيير.','Cambio rehecho.'],
+    ['Dernière modification annulée.','Last change undone.','تم التراجع عن آخر تغيير.','Último cambio deshecho.'],
+    ['Mois des objectifs','Goal month','شهر الأهداف','Mes de los objetivos'],
+    ['Reprendre une habitude','Resume a habit','استئناف عادة','Retomar un hábito'],
+    ['Une par ligne, uniquement pour ce mois.','One per line, for this month only.','واحدة في كل سطر، لهذا الشهر فقط.','Una por línea, solo este mes.'],
+    ['Reprise possible à partir du','Resume from','إمكانية الاستئناف من','Puedes retomar a partir del'],
+    ['Cette habitude est déjà active.','This habit is already active.','هذه العادة نشطة بالفعل.','Este hábito ya está activo.'],
+    ['Habitude reprise, historique conservé.','Habit resumed with its history.','تم استئناف العادة مع الحفاظ على سجلها.','Hábito retomado con su historial.'],
     ['Options','Options','الخيارات','Opciones'],
     ['Retour au menu','Back to menu','العودة إلى القائمة','Volver al menú'],
     ['Modes visibles','Visible modes','الأوضاع الظاهرة','Modos visibles'],
@@ -142,6 +154,7 @@ const translations = new Map([
     ['Jours complets','Perfect days','أيام مكتملة','Días completos'],
     ['Toutes les habitudes','All habits done','كل العادات','Todos los hábitos'],
     ['Objectifs évalués','Reviewed goals','أهداف مقيّمة','Objetivos evaluados'],
+    ['À évaluer','Awaiting review','بانتظار التقييم','Sin evaluar'],
     ['à évaluer','awaiting review','بانتظار التقييم','sin evaluar'],
     ['Habitudes par jour','Daily habit completion','نسبة الإنجاز اليومية','Hábitos por día'],
     ['Habitudes par mois','Monthly habit completion','نسبة الإنجاز الشهرية','Hábitos por mes'],
@@ -240,6 +253,7 @@ export function readPreferences(storage){
     const modes = contentModes.filter(mode => Array.isArray(value?.modes) && value.modes.includes(mode));
     const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
+        font:['sans','serif'].includes(value?.font) ? value.font : 'system',
         modes:modes.length ? modes : [...contentModes],
         palette:darkPalettes.includes(value?.palette) ? value.palette : 'graphite',
         swipeLeft:action(value?.swipeLeft,'flag'),

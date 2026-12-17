@@ -291,7 +291,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             else render();
             if(focusId !== undefined) requestAnimationFrame(()=>{
                 if(!section.isConnected || dialog.open || section.closest('.hidden')) return;
-                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy') || section.closest('.month-task-card')?.querySelector('.note-add') || document.getElementById('dayAdd');
+                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy') || document.getElementById(section.closest('.month-task-card') ? 'monthNoteAdd' : 'dayAdd');
                 target.focus({preventScroll:true});
                 target.scrollIntoView({block:'nearest',behavior:'instant'});
             });

@@ -9,9 +9,21 @@ export function move(element, frames, duration = 190){
     return animation;
 }
 export function enter(element, direction = 0){
+    if(!element || reduced.matches || document.hidden) return;
     const x = direction * (document.documentElement.dir === 'rtl' ? -1 : 1);
-    move(element,[{opacity:.25,transform:x ? 'translateX('+x*14+'px)' : 'translateY(7px)'},
-        {opacity:1,transform:'none'}],245);
+    const from = x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
+    if(element.id === 'dayHabitsList'){
+        const rows = element.querySelector('.notes-list:not(:empty)')?.children || element.children;
+        // A short cascade is reserved for intentional navigation. Stop above the fold.
+        if(rows.length){
+            for(let i=0;i<Math.min(9,rows.length);i++){
+                move(rows[i],[{opacity:.08,transform:from+' scale(.988)'},{opacity:1,transform:'none'}],260)
+                    ?.effect.updateTiming({delay:i*16,fill:'backwards'});
+            }
+            return;
+        }
+    }
+    move(element,[{opacity:.15,transform:from},{opacity:1,transform:'none'}],255);
 }
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
@@ -25,14 +37,23 @@ export function markChange(button,checked,record=false){
     ],record ? 380 : 230);
     const mark = button.querySelector('.task-status-mark');
     if(mark) move(mark,[{opacity:0,transform:'scale(.64) rotate(-12deg)'},{opacity:1,transform:'none'}],210);
-    if(record) feedback(button.querySelector('.compact-habit-streak') || button.querySelector('.habit-goal-badge'));
+    button.classList.remove('record-pulse');
+    if(record && !reduced.matches){
+        button.classList.add('record-pulse');
+        button.addEventListener('animationend',()=>button.classList.remove('record-pulse'),{once:true});
+        feedback(button.querySelector('.compact-habit-streak') || button.querySelector('.habit-goal-badge'));
+    }
 }
 export function revealMonth(card,expanded){
     // Avoid animating the height of weeks of content while scrolling to today.
     move(card,[
-        {opacity:.55,transform:expanded ? 'translateY(12px) scale(.978)' : 'translateY(-8px) scale(1.06)'},
+        {opacity:.28,transform:expanded ? 'translateY(18px) scale(.97)' : 'translateY(-10px) scale(1.045)'},
         {opacity:1,transform:'none'}
-    ],expanded ? 320 : 260);
+    ],expanded ? 350 : 275);
+    if(!expanded || reduced.matches) return;
+    const panel = card.querySelector('.compact-calendar-wrap,.month-notes');
+    move(panel,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],310)
+        ?.effect.updateTiming({delay:40,fill:'backwards'});
 }
 
 export function animateOrder(parent, update, selector){

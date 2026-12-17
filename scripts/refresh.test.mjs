@@ -265,3 +265,17 @@ test('only an overflowing touch calendar gives priority to horizontal scrolling'
     assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>null}),false);
     assert.equal(c.scrollingCalendarGesture(touch,{closest:()=>({scrollWidth:1200,clientWidth:1200})}),false);
 });
+test('resumed streaks use original frequencies and skip the inactive gap',()=>{
+    const {context:c} = fixture([...streakFunctions,'monthRate']);
+    const resumed = {...daily,startDate:'2026-09-29',periods:[
+        {...daily,daysOfWeek:[2,4],deletedAt:'2026-09-04'}
+    ]};
+    c.data.habits = [resumed];
+    for(const day of ['01','03','29','30']) c.data.completions['2026-09-'+day]={Lecture:'done'};
+    assert.equal(c.isHabitActiveOn(resumed,'2026-09-02'),false);
+    assert.equal(c.isHabitActiveOn(resumed,'2026-09-15'),false);
+    assert.equal(c.isHabitActiveOn(resumed,'2026-09-30'),true);
+    assert.equal(c.monthRate(resumed,2026,8),1);
+    assert.equal(c.computeStreakForHabit('Lecture','2026-09-30'),4);
+    assert.equal(c.computeBestStreakCached('Lecture'),4);
+});
