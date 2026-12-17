@@ -78,7 +78,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         host.append(section);
     }
     const notebook = node('section','recap-stories no-export');
-    notebook.append(node('p','recap-privacy',t('Notes privées · hors export PNG')));
+    notebook.append(node('p','recap-privacy',t('Notes privées · hors du bilan PNG complet')));
     for(const [month, list] of Object.entries(monthlyNotes).sort(([a],[b]) => a.localeCompare(b))){
         if(!month.startsWith(stats.period) || !list.length) continue;
         const group = node('article','recap-detail');
@@ -97,16 +97,6 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         }
         group.append(heading,entries);
         notebook.append(group);
-    }
-    if(notebook.children.length > 1){
-        const reveal = node('button','app-button recap-reveal',t('Afficher mes notes'));
-        reveal.type = 'button';
-        reveal.onclick = () => {
-            host.classList.add('show-stories');
-            host.focus({preventScroll:true});
-            enter(notebook);
-        };
-        notebook.append(reveal);
     }
     if(notebook.children.length === 1) notebook.append(node('p','recap-empty recap-privacy',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')));
     host.append(notebook);

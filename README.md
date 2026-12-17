@@ -35,9 +35,9 @@ Les habitudes, tâches, couleurs et complétions sont synchronisées avec Fireba
 
 ## Notes et navigation
 
-Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille de gauche règle la couleur du jour.
+Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille au-dessus du bouton d’ajout règle la couleur du jour. Sur ordinateur, les commandes suivent le bord de la colonne centrale et le menu s’ouvre depuis l’en-tête.
 
-Les notes appartiennent au mois entier. Saisir une note par ligne, commencer un titre par `.` et une sous-note par `-`. Une ligne vide insère un espace. Le sélecteur **Réflexion** conserve un texte multiligne en un seul bloc. Un appui long ou **Maj + Espace** ouvre la sélection des notes, tâches et habitudes. Glisser les éléments sous une note et vers la droite pour les indenter. Les flèches du menu ou **Alt + ↑ / ↓** permettent aussi de les déplacer. Glisser vers la gauche marque une note sans déplacer sa ligne. Glisser une note vers la droite la supprime immédiatement. Utiliser **Annuler** ou **Ctrl/Cmd + Z** pour la restaurer. Sur un petit écran, glisser horizontalement sur les tâches et habitudes du calendrier fait défiler la semaine. Utiliser le menu de sélection pour gérer les éléments de ce calendrier.
+Les notes appartiennent au mois entier. Saisir une note par ligne, commencer un titre par `.` et une sous-note par `-`. Une ligne vide insère un espace. Le sélecteur **Réflexion** conserve un texte multiligne en un seul bloc. Un appui long ou **Maj + Espace** ouvre la sélection des notes, tâches et habitudes. Glisser les éléments sous une note et vers la droite pour les indenter. Les flèches du menu ou **Alt + ↑ / ↓** permettent aussi de les déplacer. Glisser vers la gauche marque une note sans déplacer sa ligne. Glisser une note vers la droite la supprime immédiatement. Utiliser **Annuler** ou **Ctrl/Cmd + Z** pour la restaurer. Dans le calendrier sur téléphone, faire glisser une ligne pour déclencher l’action choisie dans les options. Faire glisser le fond de la grille pour se déplacer entre les jours.
 
 ## Mises à jour automatiques
 
@@ -47,9 +47,13 @@ La construction Netlify inscrit le même identifiant de commit dans la page et d
 
 La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
 
-Le menu **Préférences** regroupe le thème, la langue et les couleurs. La couleur de réussite s’applique aussi aux sélections, aux boutons principaux et aux graphiques. Les couleurs choisies pour les jours, les repères dorés et les alertes restent indépendants.
+Le menu **Options** regroupe le thème, les palettes claires et sombres, la police, la langue et les couleurs. La couleur de réussite s’applique aussi aux sélections, aux boutons principaux et aux graphiques. Les couleurs choisies pour les jours, les repères dorés et les alertes restent indépendants.
 
-Clique sur le titre du mois ou de l’année pour ouvrir le bilan. **Télécharger PNG** enregistre le bilan complet. Les vues normale et présentation proposent les mêmes quatre onglets. En présentation, **Synthèse** et **Rythme** produisent un PNG de 1920 × 1080 pixels. **Détail** et **Notes** conservent le téléchargement du bilan complet. Les notes sont toujours exclues des images et restent masquées en présentation jusqu’à un appui sur **Afficher mes notes**. Tu peux toucher les barres ou utiliser les flèches du clavier pour consulter les valeurs.
+Clique sur le titre du mois ou de l’année pour ouvrir le bilan. **Télécharger PNG** enregistre le bilan complet sans les notes. En vue normale, touche les barres ou utilise les flèches du clavier pour consulter les valeurs.
+
+**Présentation** affiche des pages adaptées à l’écran, avec les commandes masquées. Utilise les flèches, les touches Page précédente et Page suivante ou un balayage horizontal pour parcourir les chiffres. Bouge la souris, touche la page ou appuie sur **H** pour afficher les commandes. **Échap** revient au bilan.
+
+Pour présenter des anecdotes, sélectionne **Notes** puis **Présenter les notes**, ou ouvre l’onglet **Notes** pendant la présentation. Les notes restent séparées du parcours des statistiques. Chaque réflexion commence sur une nouvelle page. En présentation, **PNG de cette page** exporte uniquement la page visible, y compris si elle contient des notes. Le fichier mesure 1 920 × 1 080 pixels en paysage ou 1 080 × 1 620 en portrait.
 
 - La synthèse compte les validations sur les occurrences prévues, jusqu’à aujourd’hui inclus. Pour une période en cours, la comparaison s’arrête au même jour de la période précédente, ou à son dernier jour si elle est plus courte. Le trait pointillé donne le taux global de cette période précédente.
 - Un jour complet comporte au moins une habitude planifiée et toutes ses habitudes sont cochées. Les jours de repos ne cassent pas la série. Les progressions et reculs mis en avant portent sur les habitudes planifiées au moins trois fois dans chaque période comparée.

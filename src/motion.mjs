@@ -14,11 +14,12 @@ export function enter(element, direction = 0){
     const from = x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
     if(element.id === 'dayHabitsList'){
         const rows = element.querySelector('.notes-list:not(:empty)')?.children || element.children;
-        // A short cascade is reserved for intentional navigation. Stop above the fold.
+        // Bound the duration of the cascade, never the number of participating rows.
         if(rows.length){
-            for(let i=0;i<Math.min(9,rows.length);i++){
+            const step = Math.min(16,150/Math.max(1,rows.length-1));
+            for(let i=0;i<rows.length;i++){
                 move(rows[i],[{opacity:.08,transform:from+' scale(.988)'},{opacity:1,transform:'none'}],260)
-                    ?.effect.updateTiming({delay:i*16,fill:'backwards'});
+                    ?.effect.updateTiming({delay:i*step,fill:'backwards'});
             }
             return;
         }
@@ -70,11 +71,11 @@ export function animateOrder(parent, update, selector){
         if(rect.bottom < 0 || rect.top > innerHeight || rect.right < 0 || rect.left > innerWidth) continue;
         const previous = before.get(key(el));
         if(!previous){
-            if(key(el) === el || added++ >= 12) continue;
+            if(key(el) === el) continue;
             move(el,[
                 {opacity:0,transform:'translateY(10px) scale(.98)'},
                 {opacity:1,transform:'none'}
-            ],260)?.effect.updateTiming({delay:Math.min(added-1,5)*24,fill:'backwards'});
+            ],260)?.effect.updateTiming({delay:Math.min(added++,5)*24,fill:'backwards'});
             continue;
         }
         const dy = previous.top - rect.top, dx = previous.left - rect.left;

@@ -20,6 +20,8 @@ const translations = new Map([
     ['Retour au menu','Back to menu','العودة إلى القائمة','Volver al menú'],
     ['Modes visibles','Visible modes','الأوضاع الظاهرة','Modos visibles'],
     ['Palettes','Palettes','لوحات الألوان','Paletas'],
+    ['Pin','Pine','صنوبر','Pino'],['Merlot','Merlot','عنابي','Merlot'],
+    ['Sauge','Sage','مريمية','Salvia'],['Rose','Rose','وردي','Rosa'],
     ['Neige','Snow','ثلج','Nieve'],['Brume','Mist','ضباب','Bruma'],
     ['Sable','Sand','رمل','Arena'],['Lilas','Lilac','ليلك','Lila'],
     ['Transparence','Transparency','الشفافية','Transparencia'],
@@ -75,8 +77,6 @@ const translations = new Map([
     ['Enregistrement impossible. Garde une copie du texte et réessaie.','Could not save. Copy your text and try again.','تعذّر الحفظ. انسخ النص وأعد المحاولة.','No se pudo guardar. Copia el texto y vuelve a intentarlo.'],
     ['Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.','Storage almost full. Export a backup before freeing space.','التخزين شبه ممتلئ. صدّر نسخة قبل تحرير المساحة.','Queda poco espacio. Exporta una copia antes de liberar espacio.'],
     ['Rythme','Rhythm','الإيقاع','Ritmo'], ['Détail','Details','التفاصيل','Detalle'],
-    ['Notes privées · hors export PNG','Private notes · excluded from PNG','ملاحظات خاصة · لا تظهر في صورة PNG','Notas privadas · fuera del PNG'],
-    ['Afficher mes notes','Show my notes','عرض ملاحظاتي','Mostrar mis notas'],
     ['Marquer comme important','Mark as important','وضع علامة مهم','Marcar como importante'],
     ['Supprimer à partir de cette date','Remove from this date','حذف من هذا التاريخ','Eliminar desde esta fecha'],
     ['Glisser à droite pour supprimer','Swipe right to delete','اسحب لليمين للحذف','Desliza a la derecha para eliminar'],
@@ -187,6 +187,12 @@ const translations = new Map([
     ['Bilan mensuel','Monthly recap','ملخص الشهر','Resumen mensual'],
     ['Bilan annuel','Yearly recap','ملخص السنة','Resumen anual'],
     ['Télécharger PNG','Download PNG','تنزيل PNG','Descargar PNG'], ['Présentation','Presentation','عرض تقديمي','Vista de presentación'],
+    ['Page précédente','Previous page','الصفحة السابقة','Página anterior'],
+    ['Page suivante','Next page','الصفحة التالية','Página siguiente'],
+    ['Présenter les notes','Present notes','عرض الملاحظات','Presentar notas'],
+    ['PNG de cette page','Page PNG','صورة الصفحة','PNG de la página'],
+    ['Aucune note pour cette période.','No notes for this period.','لا ملاحظات لهذه الفترة.','No hay notas de este período.'],
+    ['Notes privées · hors du bilan PNG complet','Private notes · excluded from the full PNG','ملاحظات خاصة · لا تظهر في صورة التقرير الكامل','Notas privadas · excluidas del PNG completo'],
     ['Vue normale','Standard view','العرض العادي','Vista normal'],
     ['Validations','Completions','المرات المكتملة','Cumplimientos'],
     ['Tâches terminées','Tasks done','المهام المكتملة','Tareas completadas'],
@@ -249,9 +255,9 @@ export const colorPalettes = {
 };
 
 export const contentModes = ['habits','tasks','notes'];
-export const darkPalettes = ['graphite','navy','dracula','black'];
-export const lightPalettes = ['snow','mist','sand','lilac'];
-export const fontNames = {system:'Système',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo'};
+export const darkPalettes = ['graphite','navy','dracula','black','pine','merlot'];
+export const lightPalettes = ['snow','mist','sand','lilac','sage','rose'];
+export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;

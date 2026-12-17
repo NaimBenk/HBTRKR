@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { splitCopy } from '../src/presentation.mjs';
+
+test('presentation breaks at paragraphs, then sentences, then whole words',()=>{
+    for(const [text,limit,expected] of [
+        ['Première idée.\n\nEnsuite on continue.',21,'Première idée.\n\n'],
+        ['Une phrase. Et une autre.',15,'Une phrase. '],
+        ['أول كلمة؟ جملة أخرى',13,'أول كلمة؟ '],
+        ['Sans ponctuation ni retour',19,'Sans ponctuation '],
+        ['Intact',10,'Intact'],
+        ['',10,'']
+    ]){
+        const [part,rest] = splitCopy(text,s=>s.length<=limit,'fr');
+        assert.equal(part,expected);
+        assert.equal(part+rest,text);
+    }
+});
+
+test('long reflections keep every line, accent and joined emoji across pages',()=>{
+    const sample = 'Une ide\u0301e à suivre. 👨‍👨‍👦\n\n'.repeat(250)+'👨‍👨‍👦'.repeat(180);
+    let remaining = sample, merged = '';
+    const boundaries = new Set(Array.from(new Intl.Segmenter('fr').segment(sample),p=>p.index));
+    while(remaining){
+        assert(boundaries.has(merged.length));
+        const [part,next] = splitCopy(remaining,s=>s.length<=345,'fr');
+        assert(part.length>0 && part.length<=345);
+        merged += part;
+        remaining = next;
+    }
+    assert.equal(merged,sample);
+});
+
+test('a single oversized grapheme never stalls pagination',()=>{
+    assert.deepEqual(splitCopy('👩🏽‍💻!句',()=>false,'fr'),['👩🏽‍💻','!句']);
+});

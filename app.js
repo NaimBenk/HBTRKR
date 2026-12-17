@@ -3,7 +3,7 @@ import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-8';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-9';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -11,6 +11,7 @@ import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
+import { createPresentation } from './src/presentation.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
@@ -1377,7 +1378,7 @@ function openDayColorPicker(anchor, dateKey, onApplied){
     picker.style.left = Math.max(4,Math.min(left,innerWidth-width-4))+'px';
     picker.style.top = Math.max(4,Math.min(above ? anchorRect.top-height-6 : anchorRect.bottom+6,innerHeight-height-4))+'px';
     if(vertical){
-        if(anchor === mobileDayColor && above){
+        if(anchor === mobileDayColor && above && phoneViewport.matches){
             if(anchorRect.top > height+68) burgerBtn.style.setProperty('--palette-lift',-(height+6)+'px');
             else burgerBtn.dataset.covered = 'true';
         }
@@ -2212,7 +2213,7 @@ function setTaskTitle(button, name){
     const text = document.createElement('strong');
     text.className = 'task-section-title';
     text.textContent = name;
-    button.replaceChildren(document.createElement('span'), text, document.createElement('span'));
+    button.replaceChildren(text);
     button.setAttribute('aria-label', `${t('Titre')} ${name}. ${t('Maintenir pour sélectionner')}.`);
 }
 
@@ -2707,9 +2708,11 @@ function placeControls(){
     const docked = day || mobileMonth;
     document.documentElement.classList.toggle('mobile-calendar',mobileMonth);
     actionDock.hidden = !docked;
-    headerActions.hidden = docked;
-    if(docked && burgerBtn.parentElement !== actionDock) actionDock.append(burgerBtn);
-    if(!docked && burgerBtn.parentElement !== headerActions) headerActions.append(burgerBtn);
+    const phone = phoneViewport.matches;
+    document.documentElement.classList.toggle('desktop-layout',!phone);
+    headerActions.hidden = phone;
+    const menuParent = phone ? actionDock : headerActions;
+    if(burgerBtn.parentElement !== menuParent) menuParent.append(burgerBtn);
     if(mobileMonth && homeModeControl.parentElement !== bottomModes){
         bottomModes.prepend(homeModeControl);
         dockCapsule.append(monthNoteAdd,addHabitBtn);
@@ -3569,6 +3572,7 @@ function bindModeToggleSwipe(toggle, onModeChange){
     };
     syncModeToggleVisual(toggle, toggle.dataset.selectedMode || options()[0].dataset.mode);
     toggle.addEventListener('keydown', event => {
+        if(toggle.closest('.is-presenting')) return;
         const offsets = { ArrowLeft:-direction(), ArrowRight:direction() };
         if(!Object.hasOwn(offsets,event.key) && !['Home','End'].includes(event.key)) return;
         event.preventDefault();
@@ -4134,7 +4138,8 @@ function displayRecap(period, config, focus){
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record,monthlyNotes:data.monthlyNotes});
     root.classList.remove('hidden');
     root.classList.add('flex');
-    if(!config.downloadBtn.disabled) setActionLabel(config.downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
+    config.presentation.update(stats,data.monthlyNotes || {});
+    config.syncLabels();
     if(focus){
         enter(root.querySelector('.summary-card'));
         host.querySelector('[data-view=overview]')?.classList.add('play-chart');
@@ -4429,9 +4434,8 @@ function setActionLabel(button,label){
     button.title = label;
     button.setAttribute('aria-label',label);
 }
-function wideCapture(host){
-    return !!host.closest('.is-presenting') && ['overview','regularity'].includes(host.dataset.slide)
-        && !!host.querySelector('.recap-slide[data-view="'+host.dataset.slide+'"]');
+function exportLabel(host){
+    return t(host.closest('.is-presenting') ? 'PNG de cette page' : 'Télécharger PNG');
 }
 
 function bindRecap(root,host,title,prefix){
@@ -4447,12 +4451,22 @@ function bindRecap(root,host,title,prefix){
     downloadBtn.prepend(icon('download'));
     const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
     for(const button of tabs.children) button.prepend(icon(symbols[button.dataset.mode]));
-    function select(mode){
+    const presentation = createPresentation({root,host,tabs,t,locale,select,exit:()=>present(false)});
+    function syncLabels(){
+        const presenting = root.classList.contains('is-presenting');
+        setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
+        if(!downloadBtn.disabled) setActionLabel(downloadBtn,exportLabel(host));
+    }
+    function select(mode,last=false){
         const previous = host.dataset.slide;
         host.dataset.slide = mode;
-        if(mode !== 'notes') host.classList.remove('show-stories');
-        if(!downloadBtn.disabled) setActionLabel(downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
+        if(tabs.dataset.selectedMode!==mode) syncModeToggleVisual(tabs,mode);
+        syncLabels();
         host.scrollTop = 0;
+        if(root.classList.contains('is-presenting')){
+            presentation.show(last,Object.keys(symbols).indexOf(mode)-Object.keys(symbols).indexOf(previous));
+            return;
+        }
         const panel = Array.from(host.children).find(child => child.getClientRects().length);
         if(panel){
             panel.classList.add('play-chart');
@@ -4468,13 +4482,12 @@ function bindRecap(root,host,title,prefix){
     });
     function present(active){
         root.classList.toggle('is-presenting',active);
-        if(!root.classList.contains('hidden')) enter(root.querySelector('.summary-card'));
-        // Never reveal the notebook automatically when returning to a live audience.
-        if(active && tabs.dataset.selectedMode === 'notes') syncModeToggleVisual(tabs,'overview');
-        host.classList.remove('show-stories');
-        select(tabs.dataset.selectedMode);
         prettyBtn.setAttribute('aria-pressed',String(active));
-        setActionLabel(prettyBtn,t(active ? 'Vue normale' : 'Présentation'));
+        if(!active) presentation.stop();
+        if(root.classList.contains('hidden')) return;
+        select(tabs.dataset.selectedMode);
+        if(active) presentation.start();
+        else prettyBtn.focus({preventScroll:true});
     }
     prettyBtn.onclick = () => present(!root.classList.contains('is-presenting'));
     closeBtn.onclick = () => {
@@ -4483,11 +4496,12 @@ function bindRecap(root,host,title,prefix){
         present(false);
     };
     bindOverlayClose(root,() => closeBtn.click());
-    downloadBtn.onclick = () => downloadSummaryPng({
-        host, downloadBtn, presentation:wideCapture(host),
-        filename:'HBTRK-' + title.textContent.trim().replace(/\s+/g,'-') + (wideCapture(host) ? '-' + host.dataset.slide + '-16x9' : '') + '.png'
-    });
-    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn};
+    downloadBtn.onclick = () => {
+        const page = host.querySelector('.stage-sheet');
+        const suffix = page ? '-'+host.dataset.slide+'-'+page.querySelector('.stage-number').textContent.split(' / ')[0] : '';
+        return downloadSummaryPng({host,downloadBtn,page,filename:'HBTRK-'+title.textContent.trim()+suffix+'.png'});
+    };
+    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,presentation,syncLabels};
 }
 const monthConfig = bindRecap(monthModal,monthSummary,monthModalTitle,'month');
 const yearConfig = bindRecap(yearModal,yearSummary,yearModalTitle,'year');
@@ -4532,30 +4546,25 @@ function loadImageExportLibrary(){
     return imageExportLibrary;
 }
 
-async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
+async function downloadSummaryPng({host,downloadBtn,filename,page}){
+    if(page) host.focus({preventScroll:true});
     downloadBtn.disabled = true;
     setActionLabel(downloadBtn,t('Création…'));
     downloadBtn.dataset.exportState = 'loading';
-    const exportRoot = host.cloneNode(true);
+    const exportRoot = (page || host).cloneNode(true);
     try {
         const renderImage = await loadImageExportLibrary();
         exportRoot.classList.add('exporting');
-        exportRoot.classList.toggle('is-presenting',presentation);
+        exportRoot.style.removeProperty('transform');
         exportRoot.removeAttribute('id');
         exportRoot.removeAttribute('aria-labelledby');
         exportRoot.setAttribute('aria-hidden','true');
         exportRoot.inert = true;
         exportRoot.querySelectorAll('.no-export').forEach(element => element.remove());
-        if(presentation){
-            exportRoot.querySelector('.recap-details')?.remove();
-            for(const slide of exportRoot.querySelectorAll('.recap-slide')){
-                if(slide.dataset.view !== exportRoot.dataset.slide) slide.remove();
-            }
-        }
         document.body.appendChild(exportRoot);
         await document.fonts.ready;
-        const width = 1280;
-        const height = presentation ? 720 : exportRoot.scrollHeight;
+        const width = page ? exportRoot.offsetWidth : 1280;
+        const height = page ? exportRoot.offsetHeight : exportRoot.scrollHeight;
         const canvas = await renderImage(exportRoot, {
             backgroundColor:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
             scale:Math.min(1.5,16000 / height),
@@ -4571,7 +4580,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,presentation}){
     } finally {
         exportRoot?.remove();
         downloadBtn.disabled = false;
-        setActionLabel(downloadBtn,wideCapture(host) ? 'PNG 16:9' : t('Télécharger PNG'));
+        setActionLabel(downloadBtn,exportLabel(host));
     }
 }
 

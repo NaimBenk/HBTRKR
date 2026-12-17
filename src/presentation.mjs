@@ -1,0 +1,409 @@
+import { orderedNotes } from './notebook.mjs';
+import { icon } from './icons.mjs';
+import { move } from './motion.mjs';
+
+function el(tag,cls,text){
+    const node = document.createElement(tag);
+    if(cls) node.className = cls;
+    if(text !== undefined) node.textContent = text;
+    return node;
+}
+const pct = n=> n == null ? '—' : n+'%';
+const ratio = row=> row.planned ? row.done+' / '+row.planned : '—';
+const two = n=>String(n).padStart(2,'0');
+const publicViews = ['overview','regularity','details'];
+
+// Prefer a paragraph, sentence or word boundary. Retain all characters, including
+// line breaks, and never split a grapheme in a long, unbroken word.
+export function splitCopy(text,fits,locale){
+    if(!text) return [text,''];
+    const boundaries = [0];
+    let probe = 256;
+    // A long reflection can fill dozens of pages. Only segment as far as
+    // the first oversized prefix, including the last grapheme in full.
+    const enough = end=>{
+        boundaries.push(end);
+        if(end < probe) return false;
+        probe *= 2;
+        return !fits(text.slice(0,end));
+    };
+    if(Intl.Segmenter){
+        for(const part of new Intl.Segmenter(locale,{granularity:'grapheme'}).segment(text)){
+            if(enough(part.index+part.segment.length)) break;
+        }
+    } else {
+        for(const char of text) if(enough(boundaries.at(-1)+char.length)) break;
+    }
+    let low = 1, high = boundaries.length-1;
+    while(low < high){
+        const mid = Math.ceil((low+high)/2);
+        if(fits(text.slice(0,boundaries[mid]))) low = mid;
+        else high = mid-1;
+    }
+    const limit = boundaries[low];
+    if(limit >= text.length) return [text,''];
+    const prefix = text.slice(0,limit);
+    for(const pattern of [/\n+/gu,/[.!?؟。…]\s+/gu,/\s+/gu]){
+        const last = Array.from(prefix.matchAll(pattern)).at(-1);
+        if(!last) continue;
+        const cut = last.index+last[0].length;
+        if(cut >= limit*.65 && boundaries.includes(cut)) return [text.slice(0,cut),text.slice(cut)];
+    }
+    return [prefix,text.slice(limit)];
+}
+
+function meter(value){
+    const track = el('div','stage-track');
+    const fill = el('i');
+    fill.style.width = (value || 0)+'%';
+    track.append(fill);
+    return track;
+}
+
+function scoreboard(body,source,stats,mode,t){
+    const rhythm = mode === 'regularity';
+    const original = source.querySelector('[data-view="'+mode+'"]');
+    if(stats.future || !original){
+        body.append(el('p','stage-empty',t(stats.future ? 'Cette période n’a pas encore commencé.' : 'Aucune habitude planifiée')));
+        return;
+    }
+    body.classList.add('stage-board');
+    const scores = original.querySelector('.recap-scores').cloneNode(true);
+    const spotlight = original.querySelector('.recap-goals')?.cloneNode(true);
+    if(spotlight){
+        const more = spotlight.querySelector('.goal-more');
+        if(more){
+            spotlight.querySelector('.goal-lead h4').append(el('small','stage-goal-count',more.textContent));
+            more.remove();
+        }
+        body.append(spotlight);
+    }
+    body.append(scores);
+    const fig = original.querySelector('.recap-figure')?.cloneNode(true);
+    if(fig){
+        fig.querySelector('.recap-tooltip')?.remove();
+        for(const col of fig.querySelectorAll('button')){
+            const bar = el('div','recap-col');
+            bar.setAttribute('role','img');
+            bar.setAttribute('aria-label',col.getAttribute('aria-label'));
+            bar.append(...col.childNodes);
+            col.replaceWith(bar);
+        }
+        body.append(fig);
+    }
+    const takeaway = original.querySelector(rhythm ? '.recap-definition' : '.recap-notes');
+    if(takeaway?.children.length) body.append(takeaway.cloneNode(true));
+}
+
+function details(stats,t){
+    const {goal,task,rows,annual} = stats;
+    const sections = [];
+    if(goal.rows.length){
+        sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({
+            title:row.title, value:pct(row.percent), rate:row.percent, caption:ratio(row)+' '+t('validations')
+        }))});
+    }
+    if(rows.length){
+        sections.push({title:t('Habitudes'),rows:rows.map(row=>({
+            title:row.habit.name, value:pct(row.percent), rate:row.percent,
+            caption:ratio(row)+'   ·   '+t('Série de validations')+' '+row.best, delta:row.delta
+        }))});
+    }
+    if(task.planned){
+        const counts = [['Fait',task.done],['Non fait',task.missed],['À faire',task.pending]];
+        const items = counts.map(([key,n])=>({
+            title:t(key), caption:n+' / '+task.planned, value:pct(Math.round(100*n/task.planned)),
+            rate:100*n/task.planned, missed:key==='Non fait'
+        }));
+        if(task.priority.planned) items.push({title:t('Prioritaires terminées'),caption:ratio(task.priority),
+            rate:task.priority.percent,value:pct(task.priority.percent)});
+        sections.push({title:t('Tâches'),rows:items});
+    }
+    return sections;
+}
+
+function detailRows(body,rows,t){
+    body.classList.add('stage-ranks');
+    for(const row of rows){
+        const item = el('article','stage-rank');
+        const line = el('div','stage-rank-head');
+        const name = el('bdi','',row.title);
+        line.append(name);
+        if(row.delta != null) line.append(el('bdi','recap-delta '+(row.delta < 0 ? 'is-down' : row.delta ? 'is-up' : ''),
+            (row.delta>0?'+':'')+row.delta+' '+t('pts')));
+        line.append(el('strong','',row.value));
+        item.classList.toggle('missed',!!row.missed);
+        item.append(line,meter(row.rate),el('bdi','stage-caption',row.caption));
+        body.append(item);
+    }
+}
+
+// One month at a time. A reflection always begins on a fresh page.
+function notebookSections(stats,notes,locale,t){
+    const months = Object.keys(notes).filter(key=>key.startsWith(stats.period)).sort();
+    const fmt = new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'});
+    const sections = [];
+    for(const key of months){
+        const period = fmt.format(new Date(key+'-01'));
+        let current, gap = false, number = 0;
+        for(const note of orderedNotes(notes[key])){
+            if(!note.text.trim()){ gap = true; continue; }
+            const reflection = note.kind === 'reflection';
+            const heading = note.kind === 'separator';
+            if(!current || heading || reflection || current.reflection){
+                current = {period,reflection,rows:[]};
+                sections.push(current);
+                gap = false;
+            }
+            const child = !!note.parentId;
+            const index = !heading && !child && !reflection ? two(++number) : '';
+            current.rows.push({text:note.text,index,heading,child,important:note.important,gap});
+            gap = false;
+            if(reflection) current.title = t('Réflexion');
+        }
+    }
+    return sections;
+}
+
+function noteRow(row){
+    const node = el(row.heading ? 'h3' : 'div','stage-line');
+    const text = el('span','stage-text',row.text);
+    text.dir = 'auto';
+    if(row.index) node.append(el('bdi','stage-index',row.index));
+    for(const state of ['child','important','gap','heading','continued']){
+        if(row[state]) node.classList.add('is-'+state);
+    }
+    node.append(text);
+    return {node,text};
+}
+
+// Measure in the actual stage font and aspect ratio. Only the current slide is
+// mounted after pagination, so hidden pages never enter the exported image.
+function notePages(section,build,locale){
+    let body;
+    function next(){
+        body = build(section.title,section.period);
+        body.classList.add('stage-copy',section.reflection ? 'is-reflection' : 'is-list');
+    }
+    next();
+    const fits = ()=>body.scrollHeight <= body.clientHeight+1;
+    for(const original of section.rows){
+        let row = original;
+        while(row.text){
+            const {node,text} = noteRow(row);
+            body.append(node);
+            if(fits()) break;
+            // Keep a heading with at least the first line of its story.
+            const afterHeading = body.childElementCount === 2 && body.firstElementChild.classList.contains('is-heading');
+            if(body.childElementCount > 1 && !afterHeading){
+                node.remove();
+                next();
+                continue;
+            }
+            if(body.childElementCount === 2){
+                text.textContent = row.text.slice(0,65);
+                if(!fits()){ node.remove(); next(); continue; }
+            }
+            const [part,rest] = splitCopy(row.text,part=>{ text.textContent=part; return fits(); },locale);
+            text.textContent = part;
+            if(!rest) break;
+            row = {...row,text:rest,index:'',continued:true,gap:false};
+            next();
+        }
+    }
+}
+export function createPresentation({root,host,tabs,t,locale,select,exit}){
+    let stats, notes, pages = [], index = 0, portrait, idle, revision = 0, total = 0;
+    const active = ()=>root.classList.contains('is-presenting');
+    const card = root.querySelector('.summary-card');
+    const controls = el('div','stage-controls no-export');
+    const toolbar = root.querySelector('.summary-toolbar');
+    const pager = el('div','stage-pager');
+    const count = el('bdi','');
+    count.setAttribute('aria-live','polite');
+    const arrow = delta=>{
+        const button = el('button',delta < 0 ? 'stage-prev':'stage-next');
+        button.type = 'button';
+        button.append(icon('next'));
+        button.onclick = ()=>step(delta);
+        return button;
+    };
+    const prev = arrow(-1), next = arrow(1);
+    pager.append(prev,count,next);
+    card.prepend(controls);
+    controls.append(toolbar,tabs,pager);
+
+    function showControls(show,hideLater=true){
+        clearTimeout(idle);
+        if(!show && active() && controls.contains(document.activeElement)) host.focus({preventScroll:true});
+        root.classList.toggle('controls-visible',show);
+        if(show && hideLater) idle = setTimeout(()=>showControls(false),2400);
+    }
+    function step(by){
+        if(!active()) return;
+        const target = index+by;
+        if(target>=0 && target<pages.length){
+            display(target,by);
+            return;
+        }
+        // Public statistics can be traversed without ever exposing notes.
+        const modes = publicViews.indexOf(host.dataset.slide);
+        const adjacent = modes>=0 && publicViews[modes+by];
+        if(adjacent) select(adjacent,by<0);
+    }
+    function display(target,direction=0){
+        index = Math.max(0,Math.min(pages.length-1,target));
+        const page = pages[index];
+        const mode = publicViews.indexOf(host.dataset.slide);
+        prev.disabled = index===0 && mode<=0;
+        next.disabled = index===pages.length-1 && (mode<0 || mode===publicViews.length-1);
+        const number = index+1+Math.max(0,mode);
+        count.textContent = number+' / '+total;
+        page.querySelector('.stage-number').textContent = two(number)+' / '+two(total);
+        host.querySelectorAll('.stage-sheet').forEach(child=>{if(child!==page) child.remove();});
+        if(page.parentNode!==host) host.append(page);
+        fit();
+        if(!controls.contains(document.activeElement) || document.activeElement?.disabled) host.focus({preventScroll:true});
+        if(direction) move(page.querySelector('.stage-content'),[
+            {opacity:.25,transform:'translateX('+Math.sign(direction)*18+'px)'},{opacity:1,transform:'none'}
+        ],215);
+    }
+    function fit(){
+        const page = pages[index];
+        if(!page || !active()) return;
+        const width = portrait ? 720:1280, height = portrait ? 1080:720;
+        const scale = Math.min(host.clientWidth/width,host.clientHeight/height);
+        page.style.transform = 'translate(-50%, -50%) scale('+scale+')';
+    }
+    function render(target=0,direction=0){
+        if(!active() || !stats || !host.clientWidth) return;
+        const current = ++revision;
+        const mode = host.dataset.slide;
+        portrait = host.clientWidth < host.clientHeight;
+        host.querySelector('.stage-sheet')?.remove();
+        pages = [];
+        const lang = locale();
+        const format = options=>new Intl.DateTimeFormat(lang,{timeZone:'UTC',...options});
+        const period = format(stats.annual ? {year:'numeric'} : {month:'long',year:'numeric'}).format(new Date(stats.start));
+        const label = {overview:'Synthèse',regularity:'Régularité',details:'Détail',notes:'Notes'}[mode];
+        const range = format({day:'numeric',month:'short'});
+        const partial = stats.current ? range.format(new Date(stats.start))+' – '+range.format(new Date(stats.end)) : '';
+        function build(subtitle,month){
+            const page = el('section','stage-sheet stage-'+mode);
+            page.classList.toggle('portrait',portrait);
+            const head = el('header','stage-head');
+            const left = el('div','stage-period');
+            const eyebrow = el('div','stage-eyebrow');
+            const brand = document.querySelector('#appTitle .brand-wordmark');
+            if(brand) eyebrow.append(brand.cloneNode(true));
+            eyebrow.append(el('span','',t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel')));
+            left.append(eyebrow,el('h2','',month || period));
+            const right = el('div','stage-section');
+            right.append(el('strong','',subtitle || t(label)));
+            if(!month && partial) right.append(el('span','',partial));
+            head.append(left,right);
+            const content = el('div','stage-content');
+            const foot = el('footer','stage-foot');
+            if(subtitle) foot.append(el('span','',t(label)));
+            foot.append(el('i',''),el('bdi','stage-number'));
+            page.append(head,content,foot);
+            host.append(page);
+            pages.push(page);
+            return content;
+        }
+        if(mode==='notes'){
+            for(const section of notebookSections(stats,notes,lang,t)) notePages(section,build,lang);
+            total = pages.length || 1;
+        } else {
+            // The public report is one deck. Notes have an independent page count.
+            const perPage = portrait ? 5 : 4;
+            const sections = details(stats,t);
+            total = 2+Math.max(1,sections.reduce((n,section)=>n+Math.ceil(section.rows.length/perPage),0));
+            if(mode==='details'){
+                for(const section of sections){
+                    for(let start=0;start<section.rows.length;start+=perPage){
+                        detailRows(build(section.title),section.rows.slice(start,start+perPage),t);
+                    }
+                }
+            } else scoreboard(build(),host,stats,mode,t);
+        }
+        if(!pages.length) build().append(el('p','stage-empty',t(mode==='notes' ? 'Aucune note pour cette période.' : 'Aucune donnée pour cette période.')));
+        for(const page of pages){
+            const body = page.querySelector('.stage-content');
+            if(body.classList.contains('stage-copy') && body.scrollHeight<=body.clientHeight+1){
+                const height = [...body.children].reduce((n,item)=>n+item.offsetHeight,0);
+                if(height<body.clientHeight*.65){
+                    body.classList.add('spacious');
+                    if(body.scrollHeight>body.clientHeight+1) body.classList.remove('spacious');
+                }
+            }
+        }
+        prev.setAttribute('aria-label',t('Page précédente'));
+        next.setAttribute('aria-label',t('Page suivante'));
+        display(target,direction);
+        if(document.fonts.status==='loading') document.fonts.ready.then(()=>{
+            if(active() && revision===current) render(index);
+        });
+    }
+
+    new ResizeObserver(()=>{
+        if(!active() || !host.clientWidth) return;
+        if(portrait !== (host.clientWidth<host.clientHeight)) render(index);
+        else fit();
+    }).observe(host);
+    root.addEventListener('keydown',event=>{
+        if(!active() || event.altKey || event.ctrlKey || event.metaKey) return;
+        if(event.key==='Tab'){ showControls(true,false); return; }
+        if(event.key==='Escape'){
+            event.stopPropagation();
+            event.preventDefault();
+            exit();
+            return;
+        }
+        if(event.key.toLowerCase()==='h'){
+            showControls(!root.classList.contains('controls-visible'),false);
+            return;
+        }
+        if(event.defaultPrevented) return;
+        const rtl = document.dir==='rtl' ? -1 : 1;
+        const by = {ArrowLeft:-rtl,ArrowRight:rtl,PageDown:1,PageUp:-1}[event.key];
+        if(by){ event.preventDefault(); step(by); }
+    });
+    controls.addEventListener('pointerenter',e=>{
+        if(active() && e.pointerType==='mouse') showControls(true,false);
+    });
+    root.addEventListener('pointermove',event=>{
+        if(active() && event.pointerType==='mouse') showControls(true,!controls.contains(event.target));
+    },{passive:true});
+    let start;
+    host.addEventListener('pointerdown',event=>{
+        if(active() && event.isPrimary && event.button===0) start={x:event.clientX,y:event.clientY,id:event.pointerId};
+    });
+    host.addEventListener('pointercancel',()=>{start=null;});
+    host.addEventListener('pointerup',event=>{
+        if(!active() || event.pointerId!==start?.id) return;
+        const dx = start.x-event.clientX, dy = start.y-event.clientY;
+        start=null;
+        if(Math.abs(dx)>40 && Math.abs(dx)>Math.abs(dy)) step(Math.sign(dx)*(document.dir==='rtl'?-1:1));
+        else if(Math.hypot(dx,dy)<10) showControls(!root.classList.contains('controls-visible'));
+    });
+    return {
+        update(data,notebook){
+            stats=data;
+            notes=notebook;
+            if(active()) render(index);
+        },
+        show(last=false,direction=0){ render(last ? Infinity : 0,direction); },
+        start(){
+            host.focus({preventScroll:true});
+            showControls(false);
+        },
+        stop(){
+            revision++;
+            showControls(false);
+            host.querySelector('.stage-sheet')?.remove();
+            pages=[];
+            index=0;
+        }
+    };
+}

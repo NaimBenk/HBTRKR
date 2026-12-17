@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261217-8">
+<html lang="fr" class="opening" data-release="20261217-9">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-8">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-9">
 
   <style>
     html { background: var(--bg); }
@@ -657,10 +657,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   box-shadow: none;
 }
 .task-separator-line { min-height: 1.5rem; padding: .28rem .55rem; }
-.task-separator-line span,
-.mobile-task-separator span { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--connector)); }
-.task-separator-line span:last-child,
-.mobile-task-separator span:last-child { background: linear-gradient(90deg, var(--connector), transparent); }
 .task-section-row button { gap:.4rem; }
 .task-section-title { min-width:0; max-width:80%; color:var(--frost-ink); overflow-wrap:anywhere; font-size:.8rem; line-height:1.2; text-align:center; }
 .compact-task-row .task-section-title { font-size:.67rem; }
@@ -760,8 +756,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-8">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-8">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-9">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-9">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -1110,10 +1106,14 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button type="button" data-palette="navy">Navy</button>
         <button type="button" data-palette="dracula">Dracula</button>
         <button type="button" data-palette="black">Jet Black</button>
+        <button type="button" data-palette="pine">Pin</button>
+        <button type="button" data-palette="merlot">Merlot</button>
         <button type="button" data-palette="snow" hidden>Neige</button>
         <button type="button" data-palette="mist" hidden>Brume</button>
         <button type="button" data-palette="sand" hidden>Sable</button>
         <button type="button" data-palette="lilac" hidden>Lilas</button>
+        <button type="button" data-palette="sage" hidden>Sauge</button>
+        <button type="button" data-palette="rose" hidden>Rose</button>
       </div>
       <div class="setting-row">
         <span id="fontTitle">Police</span>
@@ -1232,6 +1232,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-8"></script>
+  <script type="module" src="./app.js?v=20261217-9"></script>
 </body>
 </html>
