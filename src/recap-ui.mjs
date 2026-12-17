@@ -127,7 +127,8 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
     if(stats.delta !== null) main.querySelector('.recap-value').append(badge(stats.delta));
     score('Jours complets',fraction(stats.perfect,stats.plannedDays),t('Toutes les habitudes'));
     score('Tâches terminées',ratio(task),task.planned ? pct(task.percent) : t('Aucune tâche'));
-    score('Objectifs réussis',ratio(goal),goal.pending ? goal.pending + ' ' + t('à évaluer') : goal.planned ? t('Objectifs évalués') : t('Aucun objectif'));
+    if(goal.activity.planned) score('Suivi des objectifs',pct(goal.activity.percent),ratio(goal.activity)+' '+t('validations'));
+    else score('Objectifs réussis',ratio(goal),goal.pending ? goal.pending + ' ' + t('à évaluer') : goal.planned ? t('Objectifs évalués') : t('Aucun objectif'));
     slide.append(scores);
 
     const weekday = format({weekday:'short'});
@@ -324,10 +325,20 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         if(task.priority.planned) facts.append(node('span','',t('Prioritaires terminées') + ' · ' + ratio(task.priority)));
         card.append(track,facts,tip(tips.tasks));
     }
-    if(!annual) details.append(goalsPanel(stats.period));
+    if(!annual) details.append(goalsPanel(stats.period,goal.rows));
     else if(goal.planned || goal.pending){
         const card = section('Objectifs mensuels');
-        card.append(node('p','recap-explain',t('Objectifs réussis') + ' · ' + ratio(goal) + '   /   ' + goal.pending + ' ' + t('à évaluer')));
+        const facts = [];
+        if(goal.planned) facts.push(t('Objectifs réussis')+' · '+ratio(goal));
+        if(goal.pending) facts.push(goal.pending+' '+t('à évaluer'));
+        card.append(node('p','recap-explain',facts.join('  ·  ')));
+        const activity = node('ul','goal-items');
+        for(const row of goal.rows){
+            const li = node('li');
+            li.append(node('span','',row.title),node('bdi','goal-rate',ratio(row)+(row.planned ? ' · '+pct(row.percent) : '')));
+            activity.append(li);
+        }
+        card.append(activity);
         if(goal.achievements.length){
             card.append(node('h4','',t('Trois mois consécutifs réussis')));
             const list = node('ul','goal-items');

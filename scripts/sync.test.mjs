@@ -34,6 +34,18 @@ test('monthly goals carry forward and unlock after three consecutive successful 
     assert.deepEqual(applyChanges({},changes).data.monthlyGoals,plans);
 });
 
+test('normalization and JSON backup keep monthly goal links, dates and explicit opt-outs',()=>{
+    const habit = {id:'legacy:lecture',name:'Livres',startDate:'2026-03-10',frequency:'daily'};
+    const plan = {configured:true,entries:[{id:'one',habitId:habit.id,title:'Lecture'}],review:{},dismissed:['two']};
+    const original = {habits:[habit],monthlyGoals:{'2026-03':plan},completions:{'2026-03-11':{Livres:'done'}}};
+    const restored = normalize(clone(appModel.exportableData(normalize(original))));
+    assert.deepEqual(restored.monthlyGoals,original.monthlyGoals);
+    assert.deepEqual(restored.completions,original.completions);
+    assert.equal(restored.habits.length,1);
+    assert.equal(restored.habits[0].startDate,habit.startDate);
+    assert.equal(restored.habits[0].id,plan.entries[0].habitId);
+});
+
 const task = (id, extra={}) => ({ id, name:id, date:'2026-09-07', kind:'task', status:'pending', important:false, rolloverFromId:null, rolloverRootId:null, ...extra });
 const habit = { id:'h1', name:'Lecture', startDate:'2026-09-01', mode:'weekly', daysOfWeek:[0,1,2,3,4,5,6] };
 const base = () => ({ habits:[clone(habit)], tasks:[task('one'),task('two')], completions:{}, dayColors:{}, taskRolloverSkips:{}, _rev:1, _syncVersion:SYNC_VERSION });

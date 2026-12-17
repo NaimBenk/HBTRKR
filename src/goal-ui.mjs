@@ -1,4 +1,4 @@
-import { goalsByMonth } from './monthly-goals.mjs';
+import { goalsByMonth, nextGoalPrompt, updateGoals } from './monthly-goals.mjs';
 
 function node(tag, label, className){
     const element = document.createElement(tag);
@@ -7,7 +7,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, readPlans, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, readPlans, readHabits, progress, enabled, savePlan, createId }){
     const prompted = new Set();
     function outside(event){
         const box = dialog.getBoundingClientRect();
@@ -22,6 +22,17 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
     });
     const plans = () => readPlans() || {};
     const overview = () => goalsByMonth(plans(), todayMonth());
+    const goalsFor = month => goalsByMonth(plans(),month).periods.get(month) || [];
+    const key = name => name.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr-FR');
+    const findHabit = goal => readHabits().find(habit => goal.habitId ? habit.id === goal.habitId : key(habit.name) === key(goal.title));
+    const titleFor = goal => findHabit(goal)?.name || goal.title;
+    function toggle(month,habit,ensureSelected=false){
+        const current = goalsFor(month);
+        const existing = current.find(goal => findHabit(goal)?.id === habit.id);
+        const selected = current.filter(goal => goal !== existing);
+        if(!existing || ensureSelected) selected.push({id:existing?.id || createId(),title:habit.name,habitId:habit.id});
+        return updateGoals(plans()[month],current,selected);
+    }
     const open = (title, month, body, save = null) => {
         const heading = node('h2', title);
         heading.id = 'goalDialogTitle';
@@ -45,7 +56,9 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
                 submit.disabled = true;
                 feedback.textContent = '';
                 try {
-                    if(await save()) dialog.close();
+                    const result = await save();
+                    if(typeof result === 'string') feedback.textContent = t(result);
+                    else if(result) dialog.close();
                     else feedback.textContent = t('Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
                 }
                 finally { submit.disabled = false; }
@@ -59,38 +72,81 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
         if(save) form.append(actions);
         dialog.replaceChildren(form);
         if(!dialog.open) dialog.showModal();
-        (form.querySelector('textarea, select') || close).focus();
+        (form.querySelector('input, select') || close).focus();
     };
 
     function setup(month = todayMonth()){
         const plan = plans()[month];
+        const current = goalsFor(month);
+        const previous = JSON.stringify(current);
+        const choices = node('div',null,'goal-choices');
+        const options = [];
+        const byHabit = new Map(current.map(item=>[findHabit(item)?.id,item]));
+        for(const habit of readHabits()){
+            const goal = byHabit.get(habit.id);
+            if(!goal && (habit.startDate.slice(0,7) > month || habit.deletedAt)) continue;
+            const label = node('label',null,'goal-choice');
+            const check = node('input');
+            check.type = 'checkbox';
+            check.checked = !!goal;
+            label.append(check,node('span',habit.name));
+            choices.append(label);
+            options.push({check,habit,goal});
+        }
+        const body = node('div',null,'goal-setup');
+        if(options.length) body.append(node('p',t('Choisis tes habitudes à mettre en avant.'),'frost-muted'),choices);
         const input = node('textarea', null, 'goal-input');
-        input.rows = 5;
-        input.value = plan?.entries.map(entry => entry.title).join('\n') || '';
-        const label = node('label', t('Un objectif par ligne.'), 'goal-input-label');
+        input.rows = 2;
+        input.value = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
+        const label = node('label', t('Nouvelles habitudes quotidiennes'), 'goal-input-label');
+        input.placeholder = t('Une habitude par ligne, à partir d’aujourd’hui.');
         label.append(input);
-        open(t('Objectifs du mois'), month, label, () => {
-            const existing = new Map((plan?.entries || []).map(goal => [goal.title, goal]));
-            const titles = [...new Set(input.value.split(/\r?\n/).map(line => line.trim().slice(0,200)).filter(Boolean))].slice(0,60);
-            return savePlan(month, {
-                ...plans()[month], configured:true,
-                entries:titles.map(title => existing.get(title) || {id:createId(),title}),
-                review:plans()[month]?.review || {}
-            },plan);
+        body.append(label);
+        open(t('Objectifs du mois'), month, body, () => {
+            if(JSON.stringify(goalsFor(month)) !== previous) return 'Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.';
+            const selected = current.filter(item => item.habitId && !findHabit(item));
+            for(const {check,habit,goal} of options){
+                if(!check.checked) continue;
+                if(!readHabits().some(item => item.id === habit.id && item.name === habit.name && item.deletedAt === habit.deletedAt)) return false;
+                selected.push({id:goal?.id || createId(),title:habit.name,habitId:habit.id});
+            }
+            const additions = [];
+            const names = new Set(selected.map(item => key(item.title)));
+            for(const line of input.value.split(/\r?\n/)){
+                const title = line.trim().replace(/\s+/g,' ');
+                if(!title || names.has(key(title))) continue;
+                if(title.length > 200) return 'Limite chaque nom à 200 caractères.';
+                const known = readHabits().find(habit => key(habit.name) === key(title));
+                if(known?.deletedAt || (known && known.startDate.slice(0,7) > month)) return 'Cette habitude existe déjà en dehors de ce mois.';
+                const habitId = known?.id || createId();
+                if(!known) additions.push({id:habitId,name:title,frequency:'daily'});
+                const goal = current.find(item => key(item.title) === key(title));
+                selected.push({id:goal?.id || createId(),title,habitId});
+                names.add(key(title));
+            }
+            return savePlan(month,updateGoals(plan,current,selected),plan,additions);
         });
+    }
+
+    function rateLabel(row){
+        return node('bdi',row.done+' / '+row.planned+' · '+row.percent+'%','goal-rate');
     }
 
     function review(month){
         const plan = plans()[month];
         const goals = overview().periods.get(month) || [];
+        const snapshot = JSON.stringify(goals);
         const list = node('div', null, 'goal-review-list');
+        const scores = progress(month);
         const controls = [];
         for(const goal of goals){
             const field = node('fieldset', null, 'goal-review');
-            field.append(node('legend', goal.title));
+            field.append(node('legend', titleFor(goal)));
+            const score = scores.find(row=>row.id === goal.id);
+            if(score?.planned) field.append(rateLabel(score));
             const result = node('select', null, 'goal-select');
             result.required = true;
-            result.setAttribute('aria-label', goal.title);
+            result.setAttribute('aria-label', titleFor(goal));
             for(const [value,name] of [['','À revoir'],['yes','Réussi'],['no','Raté']]){
                 const option = node('option', t(name));
                 option.value = value;
@@ -107,19 +163,23 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
             controls.push({goal,result,carry});
         }
         if(!goals.length) list.append(node('p', t('Aucun objectif'), 'frost-muted'));
-        open(t('Bilan des objectifs'), month, list, controls.length ? () => savePlan(month, {
-            configured:plan?.configured === true,
-            entries:plan?.entries || [],
-            review:Object.fromEntries(controls.map(({goal,result,carry}) => [goal.id,{success:result.value === 'yes',carry:carry.checked}]))
-        },plan) : null);
+        open(t('Bilan des objectifs'), month, list, controls.length ? () => {
+            if(JSON.stringify(goalsFor(month)) !== snapshot) return 'Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.';
+            return savePlan(month, {
+                ...plan, configured:plan?.configured === true,
+                entries:plan?.entries || [],
+                review:Object.fromEntries(controls.map(({goal,result,carry})=>[goal.id,{success:result.value === 'yes',carry:carry.checked}]))
+            },plan);
+        } : null);
     }
 
-    function panel(month, { allowAction = true } = {}){
+    function panel(month, rows){
         const list = node('section', null, 'goal-panel frost-surface');
         const header = node('div', null, 'goal-panel-header');
         header.append(node('h3', t('Objectifs du mois')));
         const current = todayMonth();
-        if(allowAction && month <= current){
+        const goals = overview().periods.get(month) || [];
+        if(enabled() && (month === current || (month < current && goals.length))){
             const button = node('button', t(month < current ? 'Bilan des objectifs' : 'Objectifs du mois'), 'app-button app-button--compact');
             button.type = 'button';
             button.classList.add('no-export');
@@ -128,13 +188,15 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
             header.append(button);
         }
         list.append(header);
-        const goals = overview().periods.get(month) || [];
         if(!goals.length) list.append(node('p', t('Aucun objectif'), 'frost-muted'));
         else{
             const items = node('ul', null, 'goal-items');
             for(const goal of goals){
                 const item = node('li');
-                item.append(node('span',goal.title), node('span',t(goal.success === null ? (month === current ? 'À faire' : 'À revoir') : goal.success ? 'Réussi' : 'Raté'),
+                const score = rows.find(row=>row.id === goal.id);
+                item.append(node('span',titleFor(goal)));
+                if(score?.planned) item.append(rateLabel(score));
+                if(goal.success !== null || !score?.planned) item.append(node('span',t(goal.success === null ? (month === current ? 'À faire' : 'À revoir') : goal.success ? 'Réussi' : 'Raté'),
                     `goal-status ${goal.success === null ? '' : goal.success ? 'goal-success' : 'goal-missed'}`));
                 items.append(item);
             }
@@ -143,9 +205,19 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
         return list;
     }
 
+    function prompt(manual){
+        const next = nextGoalPrompt(plans(),todayMonth(),prompted,{manual});
+        if(!next) return;
+        prompted.add(next.kind+'/'+next.month);
+        if(next.kind === 'review') review(next.month);
+        else setup(next.month);
+    }
+
     return {
-        panel,
-        overview,
+        panel, overview, toggle,
+        featured(month){
+            return new Set(goalsFor(month).map(goal=>findHabit(goal)?.id).filter(Boolean));
+        },
         achievements(){
             const list = node('ul',null,'goal-items');
             for(const {title,month} of overview().achievements){
@@ -158,18 +230,10 @@ export function createGoalUI({ dialog, translate:t, todayMonth, monthLabel, read
             if(!list.children.length) body.append(node('p',t('Aucune réussite pour le moment.')));
             open(t('Réussites'), null, body);
         },
-        start(){
-            const month = todayMonth();
-            const previous = [...overview().periods].find(([key,goals]) => key < month && goals.some(goal => goal.success === null));
-            if(previous) review(previous[0]);
-            else setup(month);
-        },
+        start(){ prompt(true); },
         maybePrompt(){
-            if(dialog.open || document.querySelector('[aria-modal="true"].flex')) return;
-            const month = todayMonth();
-            const previous = [...overview().periods].find(([key,goals]) => key < month && !prompted.has(key) && goals.some(goal => goal.success === null));
-            if(previous){ prompted.add(previous[0]); review(previous[0]); }
-            else if(!plans()[month]?.configured && !prompted.has(month)){ prompted.add(month); setup(month); }
+            if(!enabled() || dialog.open || document.querySelector('#navPanel[aria-hidden="false"],[aria-modal="true"].flex')) return;
+            prompt(false);
         },
         reset(){ prompted.clear(); if(dialog.open) dialog.close(); }
     };

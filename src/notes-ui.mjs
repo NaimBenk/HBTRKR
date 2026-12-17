@@ -10,7 +10,7 @@ function el(tag, name, text){
     return node;
 }
 
-export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe }){
+export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe, swipeAction, gestureHint }){
     const dialog = el('dialog','glass note-dialog');
     dialog.setAttribute('aria-labelledby','noteDialogTitle');
     document.body.append(dialog);
@@ -165,7 +165,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         section.setAttribute('aria-label',t('Notes du mois')+' · '+label(month));
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.'));
-        const hint = el('p','mobile-task-gesture-hint',t('Maintenir pour sélectionner')+' · '+t('Glisser à gauche pour marquer, à droite pour supprimer'));
+        const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
         const ids = new Set();
         const state = {list,reset:()=>{ ids.clear(); paint(); }};
@@ -243,7 +243,16 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             line.append(copy);
             row.append(line);
             const reveal = el('div','note-reveal');
-            reveal.append(icon('trash'),icon(note.kind === 'separator' ? 'trash' : 'flag'));
+            const actionFor = dx => swipeAction(dx > 0 ? 'right' : 'left',note.kind);
+            const preview = dx => {
+                const action = actionFor(dx);
+                if(reveal.dataset.action !== action){
+                    reveal.dataset.action = action;
+                    reveal.replaceChildren();
+                    if(action !== 'none') reveal.append(icon(action === 'delete' ? 'trash' : action));
+                }
+                return action !== 'none';
+            };
             row.prepend(reveal);
             copy.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
             copy.onkeydown = event => {
@@ -264,7 +273,12 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             copy.oncontextmenu = event => event.preventDefault();
             gestures({row,copy,line,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),
-                swipe:dx => dx > 0 || note.kind === 'separator' ? remove(note) : flag(note)});
+                preview, swipe:dx => {
+                    const action = actionFor(dx);
+                    if(action === 'delete') remove(note);
+                    if(action === 'flag') flag(note);
+                    if(action === 'edit') edit(month,note);
+                }});
             return row;
         }
         section.updateNotes = focusId => {
@@ -288,7 +302,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     return {panel,add:month=>edit(month),clear,close(){ clear(); dialog.close(); dialog.replaceChildren(); }};
 }
 
-function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,swipe}){
+function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,preview,swipe}){
     let press, frame, timer, suppress = false;
     copy.addEventListener('click',event => {
         if(suppress && event.detail){ event.preventDefault(); event.stopImmediatePropagation(); }
@@ -375,8 +389,9 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,swipe
             press.dx = dx;
             row.dataset.swipe = dx > 0 ? 'right' : 'left';
             row.classList.add('is-swiping');
-            row.classList.toggle('is-ready',Math.abs(dx) >= 68);
-            line.style.transform = 'translateX('+Math.min(96,Math.max(-96,dx))+'px)';
+            const max = preview(dx) ? 96 : 12;
+            row.classList.toggle('is-ready',max >= 68 && Math.abs(dx) >= 68);
+            line.style.transform = 'translateX('+Math.min(max,Math.max(-max,dx))+'px)';
         }
     };
     copy.onpointerup = event => {

@@ -218,6 +218,25 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             else put(next[table], id, clone(change.after));
         }
     }
+    // A new habit and its monthly star are one action. Reject both if a
+    // concurrent edit changed the plan, claimed the name or removed the habit.
+    const planChanges = changes.filter(change => change.table === 'monthlyGoals');
+    for(const change of planChanges){
+        const previous = new Set((change.before?.entries || []).map(goal=>goal.habitId));
+        for(const {habitId} of change.after?.entries || []){
+            if(habitId && !previous.has(habitId) && !Object.hasOwn(next.habits,habitId)){
+                conflict(change,'goal-habit-missing');
+            }
+        }
+    }
+    const removed = changes.filter(change=>change.table === 'habits' && change.kind === 'remove');
+    if(removed.length){
+        const linked = new Set(Object.values(next.monthlyGoals).flatMap(plan=>(plan?.entries || []).map(goal=>goal.habitId)));
+        for(const change of removed) if(linked.has(change.id)) conflict(change,'habit-still-linked');
+    }
+    if(conflicts.length && (planChanges.length || conflicts.some(change=>change.reason === 'habit-still-linked'))){
+        return {data:clone(source),conflicts};
+    }
     // A notebook gesture (such as moving a selection with its children)
     // must not partially apply when another session changed a selected entry.
     if(conflicts.some(c => c.table === 'notes')) return {data:clone(source), conflicts};

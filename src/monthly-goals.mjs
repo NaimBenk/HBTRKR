@@ -11,10 +11,12 @@ export function normalizeMonthlyGoals(value){
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !plan || typeof plan !== 'object') continue;
         const entries = Array.isArray(plan.entries) ? plan.entries.filter(entry => entry && typeof entry.id === 'string'
             && /^[a-zA-Z0-9-]+$/.test(entry.id) && typeof entry.title === 'string' && entry.title.trim())
-            .map(({id,title}) => ({id,title:title.trim().slice(0,200)})) : [];
+            .map(({id,title,habitId}) => ({id,title:title.trim().slice(0,200),
+                ...(typeof habitId === 'string' && habitId ? {habitId} : {})})) : [];
         const review = Object.fromEntries(Object.entries(plan.review || {}).filter(([id, result]) => /^[a-zA-Z0-9-]+$/.test(id)
             && result && typeof result.success === 'boolean').map(([id,result]) => [id, {success:result.success, carry:result.carry === true}]));
-        months[month] = { configured:plan.configured === true, entries, review };
+        const dismissed = Array.isArray(plan.dismissed) ? plan.dismissed.filter(id => typeof id === 'string') : [];
+        months[month] = { configured:plan.configured === true, entries, review, ...(dismissed.length ? {dismissed} : {}) };
     }
     return months;
 }
@@ -23,21 +25,59 @@ export function goalsByMonth(plans, through){
     const periods = new Map(), achievements = new Map();
     let previousMonth, previous = [];
     const months = new Set(Object.keys(plans));
-    if(through) months.add(through);
+    if(through){
+        // A carried goal can be awaiting review in a month with no saved plan.
+        for(const [month,plan] of Object.entries(plans)){
+            if(month < through && Object.values(plan.review || {}).some(result=>result.carry)) months.add(shiftMonth(month,1));
+        }
+        months.add(through);
+    }
     for(const month of [...months].sort()){
         if(through && month > through) break;
         const plan = plans[month];
-        const carried = previousMonth === shiftMonth(month, -1) ? previous.filter(goal => goal.carry && !achievements.has(goal.id)) : [];
-        const entries = new Map(carried.map(({id,title,streak}) => [id,{id,title,streak}]));
-        for(const entry of plan?.entries || []) entries.set(entry.id,{...entry,streak:entries.get(entry.id)?.streak || 0});
-        previous = [...entries.values()].map(({id,title,streak}) => {
+        const carried = previousMonth === shiftMonth(month, -1) ? previous.filter(goal => goal.carry && !achievements.has(goal.id) && !plan?.dismissed?.includes(goal.id)) : [];
+        const entries = new Map(carried.map(({success,carry,...goal}) => [goal.id,goal]));
+        for(const entry of plan?.entries || []){
+            // A late review can carry a habit already selected in the following month.
+            const prior = entry.habitId && carried.find(goal => goal.habitId === entry.habitId);
+            if(prior) entries.delete(prior.id);
+            entries.set(entry.id,{...entry,streak:prior?.streak || entries.get(entry.id)?.streak || 0,
+                ...(prior ? {carriedId:prior.id} : {})});
+        }
+        previous = [...entries.values()].map(({streak,...entry}) => {
+            const {id,title} = entry;
             const result = plan?.review && Object.hasOwn(plan.review,id) ? plan.review[id] : undefined;
             const nextStreak = result?.success ? streak + 1 : result ? 0 : streak;
             if(nextStreak >= 3 && !achievements.has(id)) achievements.set(id,{id,title,month,streak:nextStreak});
-            return {id,title,streak:nextStreak,success:result?.success ?? null,carry:result?.carry === true};
+            const goal = {...entry,streak:nextStreak,success:result?.success ?? null,carry:result?.carry === true};
+            if(carried.some(item=>item.id === id)) goal.carriedId = id;
+            return goal;
         });
         periods.set(month,previous);
         previousMonth = month;
     }
     return {periods, achievements:[...achievements.values()].reverse()};
+}
+// Preserve manual reviews and the identity of carried goals. Clearing a star
+// only changes this month, never the underlying habit or an earlier review.
+export function updateGoals(plan, current, selected){
+    const keep = new Set(selected.map(item => item.id));
+    const dismissed = new Set(plan?.dismissed || []);
+    for(const goal of current) if(!keep.has(goal.id) && goal.carriedId) dismissed.add(goal.carriedId);
+    for(const id of keep) dismissed.delete(id);
+    return {
+        configured:true,
+        entries:selected.map(({id,title,habitId})=>({id,title,...(habitId ? {habitId} : {})})),
+        review:plan?.review || {},
+        ...(dismissed.size ? {dismissed:[...dismissed]} : {})
+    };
+}
+export function nextGoalPrompt(plans,month,seen,{manual=false}={}){
+    const periods = goalsByMonth(plans,month).periods;
+    for(const [key,goals] of periods){
+        if(key >= month || (!manual && seen.has('review/'+key))) continue;
+        if(goals.some(goal=>goal.success === null)) return {kind:'review',month:key};
+    }
+    if(manual || (!plans[month]?.configured && !seen.has('setup/'+month))) return {kind:'setup',month};
+    return null;
 }

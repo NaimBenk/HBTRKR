@@ -1,6 +1,25 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Options','Options','الخيارات','Opciones'],
+    ['Retour au menu','Back to menu','العودة إلى القائمة','Volver al menú'],
+    ['Modes visibles','Visible modes','الأوضاع الظاهرة','Modos visibles'],
+    ['Palette sombre','Dark palette','لوحة الألوان الداكنة','Paleta oscura'],
+    ['Gestes','Gestures','الإيماءات','Gestos'],
+    ['Vers la gauche','Swipe left','سحب لليسار','Hacia la izquierda'],
+    ['Vers la droite','Swipe right','سحب لليمين','Hacia la derecha'],
+    ['Marquer','Flag','تمييز','Marcar'],
+    ['Désactivé','Off','معطّل','Desactivado'],
+    ['Le drapeau est réservé aux tâches et aux notes.','Flagging is available for tasks and notes.','يمكن تمييز المهام والملاحظات فقط.','Solo se pueden marcar tareas y notas.'],
+    ['Choisis tes habitudes à mettre en avant.','Choose habits to highlight.','اختر العادات التي تريد إبرازها.','Elige las rutinas que quieres destacar.'],
+    ['Nouvelles habitudes quotidiennes','New daily habits','عادات يومية جديدة','Nuevos hábitos diarios'],
+    ['Une habitude par ligne, à partir d’aujourd’hui.','One per line, starting today.','عادة واحدة في كل سطر، بدءًا من اليوم.','Una por línea, a partir de hoy.'],
+    ['Limite chaque nom à 200 caractères.','Use up to 200 characters per name.','الحد الأقصى للاسم 200 حرف.','Usa hasta 200 caracteres por nombre.'],
+    ['Cette habitude existe déjà en dehors de ce mois.','This habit already exists outside this month.','هذه العادة موجودة بالفعل خارج هذا الشهر.','Este hábito ya existe fuera de este mes.'],
+    ['Retirer des objectifs','Remove from goals','إزالة من الأهداف','Quitar de los objetivos'],
+    ['Objectif du mois','Monthly goal','هدف الشهر','Objetivo del mes'],
+    ['Objectif du mois de départ','Goal for the starting month','هدف شهر البداية','Objetivo del mes de inicio'],
+    ['Suivi des objectifs','Goal progress','تقدّم الأهداف','Progreso de objetivos'],
     ['Nom modifié sur un autre appareil.','Name changed on another device.','تغيّر الاسم على جهاز آخر.','Nombre modificado en otro dispositivo.'],
     ['Ancienne version détectée. Exporte la copie précédente via « À vérifier ».','Older version detected. Export the previous copy using “Needs review”.','تم اكتشاف إصدار قديم. صدّر النسخة السابقة عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia previa desde «Por revisar».'],
     ['Ancienne version détectée. Exporte la copie locale de tes notes via « À vérifier ».','Older version detected. Export your local notes using “Needs review”.','تم اكتشاف إصدار قديم. صدّر نسخة ملاحظاتك المحلية عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia local de tus notas desde «Por revisar».'],
@@ -54,7 +73,7 @@ const translations = new Map([
     ["« {name} » progresse de {n} points. Quelle méthode pourrais-tu reprendre ailleurs ?","“{name}” gained {n} points. What could you apply to another habit?","تقدّمت «{name}» بمقدار {n} نقطة. ما الطريقة التي يمكنك تكرارها في عادة أخرى؟","«{name}» sube {n} puntos. ¿Qué método podrías aplicar a otro hábito?"],
     ["« {name} » recule de {n} points. Essaie de l’associer à un geste déjà régulier.","“{name}” dropped {n} points. Try pairing it with an established routine.","تراجعت «{name}» بمقدار {n} نقطة. جرّب ربطها بعادة منتظمة.","«{name}» baja {n} puntos. Intenta asociarlo a una rutina establecida."],
     ["Il reste des objectifs à évaluer. Quel résultat concret te permettra de trancher ?","You still have goals to review. Which concrete result will help you decide?","لا تزال هناك أهداف للتقييم. ما النتيجة الملموسة التي ستحسم قرارك؟","Quedan objetivos por evaluar. ¿Qué resultado concreto te ayudará a decidir?"],
-    ["Tous les objectifs évalués sont atteints. Lequel mérite de devenir une habitude ?","You reached every reviewed goal. Which one could become a habit?","حققت كل الأهداف التي قيّمتها. أيها يمكن أن يتحول إلى عادة؟","Lograste todos los objetivos evaluados. ¿Cuál podría convertirse en hábito?"],
+    ["Tous les objectifs évalués sont atteints. Quelle routine veux-tu garder ?","You reached every reviewed goal. Which routine will you keep?","حققت كل الأهداف التي قيّمتها. أي روتين تريد الاحتفاظ به؟","Lograste todos los objetivos evaluados. ¿Qué rutina quieres mantener?"],
     ["Pour un objectif manqué, définis la plus petite étape réalisable cette semaine.","For a missed goal, define the smallest step you can take this week.","اختر هدفًا لم تحققه وحدّد أصغر خطوة ممكنة هذا الأسبوع.","Para un objetivo pendiente, define el paso más pequeño que puedas dar esta semana."],
     ["Il faut plusieurs occasions après un écart pour interpréter le taux de reprise.","Wait for several opportunities after a miss before interpreting the recovery rate.","انتظر عدة فرص بعد التعثر قبل تفسير نسبة العودة.","Espera varias oportunidades después de un fallo antes de interpretar la tasa de recuperación."],
     ["Après un écart, tu reprends au moins trois fois sur quatre. Comment prépares-tu ce retour ?","You resumed at least three times out of four after a miss. How do you prepare to return?","تعود بعد التعثر في ثلاث مرات من أربع على الأقل. كيف تستعد للعودة؟","Retomas el hábito al menos tres de cada cuatro veces. ¿Cómo preparas la vuelta?"],
@@ -206,10 +225,25 @@ export const colorPalettes = {
     gray:{dark:['#384150','#f1f5fb','#a5b0c1'],light:['#e6ebf2','#283344','#68778c']}
 };
 
+export const contentModes = ['habits','tasks','notes'];
+export const darkPalettes = ['graphite','navy','dracula','black'];
+export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
+export function gestureAction(preferences,side,kind){
+    const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
+    if(action === 'flag' && (kind === 'habit' || kind === 'separator')) return 'none';
+    return action;
+}
+
 export function readPreferences(storage){
     let value;
     try { value = JSON.parse(storage.getItem(preferenceKey)); } catch {}
+    const modes = contentModes.filter(mode => Array.isArray(value?.modes) && value.modes.includes(mode));
+    const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
+        modes:modes.length ? modes : [...contentModes],
+        palette:darkPalettes.includes(value?.palette) ? value.palette : 'graphite',
+        swipeLeft:action(value?.swipeLeft,'flag'),
+        swipeRight:action(value?.swipeRight,'delete'),
         theme:value?.theme === 'light' ? 'light' : 'dark',
         language:Object.hasOwn(languages,value?.language) ? value.language : 'fr',
         success:Object.hasOwn(colorPalettes,value?.success) ? value.success : 'green',

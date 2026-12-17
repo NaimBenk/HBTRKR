@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-release="20261217-2">
+<html lang="fr" data-release="20261217-3">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-2">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-3">
 
   <style>
     html { background: var(--bg); }
@@ -234,7 +234,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   border-radius: .7rem;
   background: rgba(0,0,0,.2);
 }
-.compact-day[data-day-color="default"] { background:var(--day-base); }
+.compact-day[data-day-color] { background:linear-gradient(145deg,var(--day-tint,transparent),transparent),var(--day-base); }
 .compact-day.is-today {
   position:relative;
   z-index:2;
@@ -383,12 +383,12 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   transition:color .18s ease,text-shadow .18s ease;
 }
 
-.compact-day[data-day-color="green"] { background: linear-gradient(145deg, rgba(49,216,116,.2), var(--day-base)); border-color: rgba(104,239,156,.36); }
-.compact-day[data-day-color="blue"] { background: linear-gradient(145deg, rgba(59,130,246,.22), var(--day-base)); border-color: rgba(96,165,250,.4); }
-.compact-day[data-day-color="purple"] { background: linear-gradient(145deg, rgba(168,85,247,.22), var(--day-base)); border-color: rgba(192,132,252,.4); }
-.compact-day[data-day-color="orange"] { background:linear-gradient(145deg,rgba(229,127,58,.26),var(--day-base)); border-color:rgba(240,162,97,.44); }
-.compact-day[data-day-color="red"] { background: linear-gradient(145deg, rgba(240,82,82,.22), var(--day-base)); border-color: rgba(248,113,113,.4); }
-.compact-day[data-day-color="gray"] { background: linear-gradient(145deg, rgba(148,163,184,.18), var(--day-base)); border-color: rgba(148,163,184,.3); }
+.compact-day[data-day-color="green"] { --day-tint:rgba(49,216,116,.2); border-color: rgba(104,239,156,.36); }
+.compact-day[data-day-color="blue"] { --day-tint:rgba(59,130,246,.22); border-color: rgba(96,165,250,.4); }
+.compact-day[data-day-color="purple"] { --day-tint:rgba(168,85,247,.22); border-color: rgba(192,132,252,.4); }
+.compact-day[data-day-color="orange"] { --day-tint:rgba(229,127,58,.26); border-color:rgba(240,162,97,.44); }
+.compact-day[data-day-color="red"] { --day-tint:rgba(240,82,82,.22); border-color: rgba(248,113,113,.4); }
+.compact-day[data-day-color="gray"] { --day-tint:rgba(148,163,184,.18); border-color: rgba(148,163,184,.3); }
 .compact-day.is-past .compact-day-number { color:var(--frost-muted); }
 .compact-day-head-tools { display: inline-flex; align-items: center; gap: .3rem; }
 .compact-day-color,
@@ -494,7 +494,6 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 }
 .mobile-task-button.is-important { border-color: rgba(255,215,0,.62); box-shadow: 0 0 0 1px rgba(255,215,0,.14), 0 8px 22px rgba(255,215,0,.08); }
 #dayPage {
-  --day-page-background:var(--bg);
   position: relative;
   isolation: isolate;
   background: transparent;
@@ -505,14 +504,14 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  background: var(--day-page-background);
+  background:radial-gradient(circle at 50% 20%, var(--day-tint,transparent), transparent 52%), var(--bg);
 }
-#dayPage[data-day-color="green"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(49,216,116,.18), transparent 52%), var(--bg); }
-#dayPage[data-day-color="blue"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(59,130,246,.19), transparent 52%), var(--bg); }
-#dayPage[data-day-color="purple"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(168,85,247,.19), transparent 52%), var(--bg); }
-#dayPage[data-day-color="orange"] { --day-page-background:radial-gradient(circle at 50% 20%,rgba(229,127,58,.22),transparent 52%),var(--bg); }
-#dayPage[data-day-color="red"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(240,82,82,.19), transparent 52%), var(--bg); }
-#dayPage[data-day-color="gray"] { --day-page-background: radial-gradient(circle at 50% 20%, rgba(148,163,184,.14), transparent 52%), var(--bg); }
+#dayPage[data-day-color="green"]::before { --day-tint:rgba(49,216,116,.18); }
+#dayPage[data-day-color="blue"]::before { --day-tint:rgba(59,130,246,.19); }
+#dayPage[data-day-color="purple"]::before { --day-tint:rgba(168,85,247,.19); }
+#dayPage[data-day-color="orange"]::before { --day-tint:rgba(229,127,58,.22); }
+#dayPage[data-day-color="red"]::before { --day-tint:rgba(240,82,82,.19); }
+#dayPage[data-day-color="gray"]::before { --day-tint:rgba(148,163,184,.14); }
 
 html { scroll-behavior: smooth; }
 #homePage { overflow: visible; }
@@ -540,9 +539,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   justify-self:center;
   overflow:hidden;
   scroll-margin-top:4.75rem;
-  animation:month-expand .34s cubic-bezier(.2,.8,.2,1) both;
 }
-.month-task-card.is-expanded.is-local-refresh { animation:none; }
 .month-task-card.is-expanded .compact-calendar-wrap { max-width:100%; padding-inline: 1rem; scrollbar-width: thin; scrollbar-color: var(--frost-muted) transparent; }
 .month-task-card.is-expanded .compact-day { min-height: 10rem; padding: .58rem; }
 .compact-day.is-focused-day { border-color:var(--frost-focus); box-shadow:0 0 0 2px rgba(var(--accent-rgb),.25); }
@@ -582,7 +579,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 .day-cell:active { transform: scale(.9); }
 .modal-card { animation: modal-enter .26s cubic-bezier(.2,.8,.2,1) both; }
 
-@keyframes month-expand { from { opacity: .65; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
 @keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-enter { from { opacity: 0; transform: translateY(.7rem) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
@@ -639,16 +635,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   pointer-events: none;
 }
 [data-swipe-direction]::before { opacity:1; }
-.habit-swipe-shell[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="right"]::before,
-.mobile-habit-main[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="right"]::before,
-.task-swipe-shell[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="right"]::before,
-.mobile-task-main[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="right"]::before { color:#fff; background: linear-gradient(90deg, rgba(239,68,68,.98), rgba(127,29,29,.8)); }
-.task-swipe-shell[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="left"]::before,
-.mobile-task-main[data-swipe-direction="delete"][data-swipe-ready="true"][data-swipe-side="left"]::before { color:#fff; background: linear-gradient(270deg, rgba(239,68,68,.98), rgba(127,29,29,.8)); }
-.task-swipe-shell[data-swipe-direction="flag"][data-swipe-ready="true"]::before,
-.mobile-task-main[data-swipe-direction="flag"][data-swipe-ready="true"]::before { color:#fff; background:linear-gradient(270deg,rgba(229,127,58,.9),rgba(155,68,37,.8)); }
-.task-swipe-shell[data-swipe-ready="true"]::before,
-.mobile-task-main[data-swipe-ready="true"]::before,
 .habit-swipe-shell[data-swipe-ready="true"]::before,
 .mobile-habit-main[data-swipe-ready="true"]::before { font-size:1.2rem; box-shadow:inset 0 0 0 2px rgba(255,255,255,.18); }
 .is-swipe-ready .compact-task,
@@ -777,8 +763,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-2">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-2">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-3">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-3">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -788,10 +774,19 @@ button:active:not(:disabled) { transform: scale(.97); }
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
       <div class="app-header-brand">
         <button id="appTitle" class="app-logo text-lg font-extrabold tracking-wide" aria-label="HBTRK — revenir à l’accueil">
-          <svg class="brand-wordmark" aria-hidden="true" viewBox="0 0 118 26" fill="none" stroke="currentColor" stroke-width="4.35" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 4v18M19 4v18M3 13h16M28 4v18h9a4.5 4.5 0 0 0 0-9h-9 8a4.5 4.5 0 0 0 0-9Z"/>
-            <path class="brand-t" d="M49 4h16m-8 0v18"/>
-            <path d="M72 22V4h9a5 5 0 0 1 0 10h-9m8 0 7 8M96 4v18m16-18L96 18m8-7 10 11"/>
+          <svg class="brand-wordmark" aria-hidden="true" viewBox="0 0 124 28" fill="currentColor">
+            <g class="brand-mark" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 15.5 10 23 24 5"/>
+              <path opacity=".5" d="M4 6.5 8.5 11"/>
+            </g>
+            <path fill-rule="evenodd" d="M33 5h4.8v6.8h6.4V5H49v18h-4.8v-7.1h-6.4V23H33z
+              M52 5h8.6c4.2 0 6 2 6 4.7 0 1.8-1 3.2-2.6 3.8 2.1.5 3.3 2 3.3 4.2 0 3.6-2.6 5.3-6.5 5.3H52z
+              M56.6 8.6v3.6h3.1c1.5 0 2.2-.7 2.2-1.8 0-1.2-.8-1.8-2.2-1.8z
+              M56.6 15.5v3.9h3.5c1.6 0 2.4-.7 2.4-2s-.9-1.9-2.4-1.9z
+              M68.3 5h15.8v4.1h-5.5V23h-4.8V9.1h-5.5z
+              M86 5h8.3c4.6 0 7.1 2.3 7.1 6.1 0 2.6-1.4 4.5-3.6 5.5l4.3 6.4h-5.5L93 17.3h-2.3V23H86z
+              M90.7 9v4.5h3.4c1.7 0 2.6-.9 2.6-2.3S95.8 9 94.1 9z
+              M104 5h4.8v7.4l6.3-7.4h5.8l-7 7.8 7.4 10.2h-5.8l-4.9-6.9-1.8 2V23H104z"/>
           </svg>
           <span class="sr-only">HBTRK</span>
         </button>
@@ -978,6 +973,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         </div>
       </div>
 
+      <label class="goal-choice"><input type="checkbox" id="habitGoalInput"><span>Objectif du mois de départ</span></label>
       <!-- Boutons Annuler / Ajouter -->
       <div class="flex justify-end gap-2">
         <button id="cancelAddHabit" type="button"
@@ -1058,6 +1054,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   <aside id="navPanel" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true"
          class="hidden fixed glass transition-transform duration-300 overflow-y-auto"
          style="visibility:hidden">
+    <div id="menuPane">
     <div class="menu-head">
       <div id="userBadge" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-12 14a8 7 0 0 1 16 0"/></svg><bdi id="userNamePart">—</bdi></div>
       <button id="closeMenu" class="close-button" type="button" aria-label="Fermer"></button>
@@ -1068,6 +1065,29 @@ button:active:not(:disabled) { transform: scale(.97); }
       <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
       <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
     </section>
+    <section class="nav-section">
+      <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
+        <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+        <span>Options</span>
+        <svg class="line-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+    </section>
+    <section class="nav-section">
+      <h3>HBTRK</h3>
+      <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
+      <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
+      <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
+    </section>
+    <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
+    </div>
+    <div id="optionsPane" hidden>
+      <div class="menu-head">
+        <button id="optionsBack" type="button" class="note-action" aria-label="Retour au menu">
+          <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
+        <h2>Options</h2>
+        <button id="closeOptions" class="close-button" type="button" aria-label="Fermer"></button>
+      </div>
     <section class="nav-section preferences">
       <h3>Préférences</h3>
         <div class="appearance-row">
@@ -1084,6 +1104,29 @@ button:active:not(:disabled) { transform: scale(.97); }
           <button type="button" class="mobile-mode-option" data-mode="es" aria-label="Español" lang="es">ES</button>
         </div>
     </section>
+    <section class="nav-section preferences">
+      <h3 id="paletteTitle">Palette sombre</h3>
+      <div class="palette-grid" role="group" aria-labelledby="paletteTitle">
+        <button type="button" data-palette="graphite">Graphite</button>
+        <button type="button" data-palette="navy">Navy</button>
+        <button type="button" data-palette="dracula">Dracula</button>
+        <button type="button" data-palette="black">Jet Black</button>
+      </div>
+    </section>
+    <section class="nav-section preferences">
+      <h3 id="modesTitle">Modes visibles</h3>
+      <div class="mode-choices" role="group" aria-labelledby="modesTitle">
+        <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
+        <label><input type="checkbox" value="tasks"><span>Tâches</span></label>
+        <label><input type="checkbox" value="notes"><span>Notes</span></label>
+      </div>
+    </section>
+    <section class="nav-section preferences">
+      <h3>Gestes</h3>
+      <label class="gesture-choice"><span>Vers la gauche</span><select id="swipeLeft" class="goal-select"></select></label>
+      <label class="gesture-choice"><span>Vers la droite</span><select id="swipeRight" class="goal-select"></select></label>
+      <p id="gestureHelp" class="frost-muted">Le drapeau est réservé aux tâches et aux notes.</p>
+    </section>
     <section class="nav-section">
       <h3>Données</h3>
       <div class="nav-pair">
@@ -1091,13 +1134,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         <button type="button" id="menuExport" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Exporter</span></button>
       </div>
     </section>
-    <section class="nav-section">
-      <h3>HBTRK</h3>
-      <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
-      <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
-      <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
-    </section>
-    <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
+    </div>
   </aside>
 
   <input id="fileInput" type="file" accept="application/json" class="hidden" />
@@ -1165,6 +1202,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-2"></script>
+  <script type="module" src="./app.js?v=20261217-3"></script>
 </body>
 </html>

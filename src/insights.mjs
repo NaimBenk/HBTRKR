@@ -22,7 +22,7 @@ export function insights(stats, t){
     if(rise) add(overview,'« {name} » progresse de {n} points. Quelle méthode pourrais-tu reprendre ailleurs ?',{name:rise.habit.name,n:rise.delta});
     if(fall) add(overview,'« {name} » recule de {n} points. Essaie de l’associer à un geste déjà régulier.',{name:fall.habit.name,n:-fall.delta});
     if(goal.pending) add(overview,'Il reste des objectifs à évaluer. Quel résultat concret te permettra de trancher ?');
-    else if(goal.planned && goal.done === goal.planned) add(overview,'Tous les objectifs évalués sont atteints. Lequel mérite de devenir une habitude ?');
+    else if(goal.planned && goal.done === goal.planned) add(overview,'Tous les objectifs évalués sont atteints. Quelle routine veux-tu garder ?');
     else if(goal.planned) add(overview,'Pour un objectif manqué, définis la plus petite étape réalisable cette semaine.');
     if(recovery.planned < 3) add(rhythm,'Il faut plusieurs occasions après un écart pour interpréter le taux de reprise.');
     else if(recovery.percent >= 75) add(rhythm,'Après un écart, tu reprends au moins trois fois sur quatre. Comment prépares-tu ce retour ?');

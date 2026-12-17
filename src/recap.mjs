@@ -103,14 +103,35 @@ export function buildRecap({period,today,habits,tasks,goals,isActive,isDone}){
         else if(!done) task.pending++;
     }
     rate(task.priority);
-    const goal = {...count(),pending:0,achievements:[]};
+    const goal = {...count(),pending:0,achievements:[],activity:count()};
+    const byHabit = new Map(now.rows.map(row=>[row.habit.id,row]));
+    const lines = new Map();
     for(const [month,entries] of goals.periods){
         if(future || !month.startsWith(period) || month > today.slice(0,7)) continue;
+        const counted = new Set();
         for(const entry of entries){
+            const row = entry.habitId ? byHabit.get(entry.habitId)
+                : now.rows.find(row=>row.habit.name.toLowerCase() === entry.title?.toLowerCase());
+            const bucket = row?.months[annual ? Number(month.slice(5))-1 : 0];
+            const id = row?.habit.id || entry.habitId || entry.id;
+            const line = lines.get(id) || {...count(),id:entry.id,title:row?.habit.name || entry.title,months:0};
+            if(!counted.has(id)){
+                line.months++;
+                counted.add(id);
+                if(bucket){
+                    line.done += bucket.done;
+                    line.planned += bucket.planned;
+                    goal.activity.done += bucket.done;
+                    goal.activity.planned += bucket.planned;
+                }
+                lines.set(id,line);
+            }
             if(entry.success === null) goal.pending++;
             else increment(goal,entry.success);
         }
     }
+    goal.rows = [...lines.values()].map(rate);
+    rate(goal.activity);
     goal.achievements = goals.achievements.filter(item => item.month.startsWith(period) && item.month <= today.slice(0,7));
     return {...now,annual,period,future,previous,earlier,delta:change(now,previous),task:rate(task),goal:rate(goal),rise,fall};
 }
