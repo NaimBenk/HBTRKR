@@ -1,5 +1,5 @@
 // Animate direct interactions only. Receiving a snapshot must never replay entrances.
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true};
 const playing = new WeakMap();
 export function move(element, frames, duration = 190){
     if(!element?.animate || reduced.matches || document.hidden) return;
@@ -80,4 +80,20 @@ export function animateOrder(parent, update, selector){
         const dy = previous.top - rect.top, dx = previous.left - rect.left;
         if(dy || dx) move(el,[{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],235);
     }
+}
+export function swipeBounds(width){
+    return {
+        revealThreshold:Math.min(38,Math.max(26,width*.09)),
+        activationThreshold:Math.min(96,Math.max(68,width*.25)),
+        thresholdReady:false
+    };
+}
+
+export async function swipeExit(row,surface,dx){
+    row.classList.remove('is-swiping');
+    row.classList.add('is-swipe-committing');
+    const exit = Math.sign(dx)*Math.max(innerWidth,row.offsetWidth*1.35);
+    surface.style.transform = 'translate3d('+exit+'px,0,0)';
+    surface.style.opacity = '0';
+    if(!reduced.matches) await new Promise(resolve=>setTimeout(resolve,150));
 }

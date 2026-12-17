@@ -1,7 +1,7 @@
 import { renderActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { animateOrder, enter } from './motion.mjs';
+import { animateOrder, enter, move, swipeBounds, swipeExit } from './motion.mjs';
 
 function el(tag, name, text){
     const node = document.createElement(tag);
@@ -10,7 +10,7 @@ function el(tag, name, text){
     return node;
 }
 
-export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe, swipeAction, gestureHint }){
+export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe, previewSwipe, gestureHint }){
     const dialog = el('dialog','glass note-dialog');
     dialog.setAttribute('aria-labelledby','noteDialogTitle');
     document.body.append(dialog);
@@ -69,29 +69,13 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         form.append(head,input);
         if(!original) form.append(format,hint);
         form.append(message,actions);
-        let discard = false;
-        function cancel(){
-            if(!discard && input.value !== (original?.text || '')){
-                discard = true;
-                message.textContent = t('Abandonner les modifications ?');
-                dismiss.textContent = t('Abandonner');
-                dismiss.classList.add('note-danger');
-                dismiss.setAttribute('aria-label',dismiss.textContent);
-                dismiss.focus();
-                return;
-            }
-            dialog.close();
-        }
+        function cancel(){ dialog.close(); }
         input.oninput = () => {
             if(!original){
                 format.hidden = !input.value.includes('\n');
                 describe();
             }
-            discard = false;
             message.textContent = '';
-            dismiss.textContent = t('Annuler');
-            dismiss.setAttribute('aria-label',dismiss.textContent);
-            dismiss.classList.remove('note-danger');
             save.disabled = !input.value.trim();
         };
         input.onkeydown = event => {
@@ -130,10 +114,18 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         };
         dialog.replaceChildren(form);
         dialog.oncancel = event => { event.preventDefault(); cancel(); };
-        dialog.onclick = event => {
+        function outside(event){
             const rect = dialog.getBoundingClientRect();
-            if(event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
-                event.clientY < rect.top || event.clientY > rect.bottom)) cancel();
+            return event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom);
+        }
+        let startedOutside = false;
+        dialog.onpointerdown = event=>{ startedOutside = outside(event); };
+        dialog.onclick = event => {
+            if(!startedOutside || !outside(event)) return;
+            startedOutside = false;
+            if(!input.value.trim() || input.value === original?.text) cancel();
+            else if(!save.disabled) form.requestSubmit();
         };
         save.disabled = !input.value;
         dialog.showModal();
@@ -195,7 +187,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 else changed.important = true;
                 return changed;
             });
-            save(next,note.id);
+            return save(next,note.id);
         }
         function paint(){
             const rows = entries();
@@ -243,15 +235,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             line.append(copy);
             row.append(line);
             const reveal = el('div','note-reveal');
-            const actionFor = dx => swipeAction(dx > 0 ? 'right' : 'left',note.kind);
-            const preview = dx => {
-                const action = actionFor(dx);
-                if(reveal.dataset.action !== action){
-                    reveal.dataset.action = action;
-                    reveal.replaceChildren();
-                    if(action !== 'none') reveal.append(icon(action === 'delete' ? 'trash' : action));
-                }
-                return action !== 'none';
+            const preview = (state,dx)=>{
+                previewSwipe(state,row,line,reveal,dx,note.kind,note.important);
+                reveal.style.width = Math.abs(dx)+'px';
             };
             row.prepend(reveal);
             copy.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
@@ -273,11 +259,19 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             copy.oncontextmenu = event => event.preventDefault();
             gestures({row,copy,line,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),
-                preview, swipe:dx => {
-                    const action = actionFor(dx);
-                    if(action === 'delete') remove(note);
-                    if(action === 'flag') flag(note);
-                    if(action === 'edit') edit(month,note);
+                preview, swipe:async (action,dx)=>{
+                    if(action === 'delete'){
+                        await swipeExit(row,line,dx);
+                        if(row.isConnected) await remove(note);
+                        if(row.isConnected){
+                            row.classList.remove('is-swipe-committing');
+                            line.style.opacity = line.style.transform = '';
+                        }
+                    } else if(action === 'flag'){
+                        await flag(note);
+                        const next = Array.from(list.children).find(item=>item.dataset.id === note.id);
+                        move(next?.querySelector('.note-line'),[{transform:'translateX('+dx+'px)'},{transform:'none'}],190);
+                    } else if(action === 'edit') edit(month,note);
                 }});
             return row;
         }
@@ -341,24 +335,25 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
     }
     function finish(accept){
         if(!press) return;
-        const {id,plan,dx,dragging,swiping,marker} = press;
+        const {id,plan,dx,dragging,swiping,marker,thresholdReady,action} = press;
         clearTimeout(timer);
         cancelAnimationFrame(frame);
         press = null;
         if(copy.hasPointerCapture(id)) copy.releasePointerCapture(id);
         marker?.classList.remove('note-before','note-after','note-indent');
-        row.classList.remove('is-moving','is-swiping','is-ready');
-        delete row.dataset.swipe;
-        line.style.transform = '';
+        row.classList.remove('is-moving','is-swiping','is-swipe-ready');
+        const reveal = row.querySelector('.note-reveal');
+        for(const key of ['swipeDirection','swipeSide','swipeVariant','swipeReady']) delete reveal.dataset[key];
+        if(!(accept && thresholdReady && action === 'delete')) line.style.transform = '';
         if(!accept || !row.isConnected) return;
         if(dragging && plan && ids.size) commit(plan);
-        else if(swiping && Math.abs(dx) >= 68) swipe(dx);
+        else if(swiping && thresholdReady) swipe(action,dx);
     }
     copy.onpointerdown = event => {
         if(!event.isPrimary || event.button !== 0 || press) return;
         suppress = false;
         const {pointerId:id, clientX:x0, clientY:y0} = event;
-        press = {id,x0,y0,selected:ids.has(note.id)};
+        press = {id,x0,y0,selected:ids.has(note.id),...swipeBounds(line.offsetWidth)};
         copy.setPointerCapture(id);
         if(!press.selected) timer = setTimeout(()=>{
             if(!row.isConnected) return finish(false);
@@ -387,11 +382,7 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
         } else if(!ids.size && (press.swiping || Math.abs(dx) > Math.abs(dy))){
             press.swiping = true;
             press.dx = dx;
-            row.dataset.swipe = dx > 0 ? 'right' : 'left';
-            row.classList.add('is-swiping');
-            const max = preview(dx) ? 96 : 12;
-            row.classList.toggle('is-ready',max >= 68 && Math.abs(dx) >= 68);
-            line.style.transform = 'translateX('+Math.min(max,Math.max(-max,dx))+'px)';
+            preview(press,dx);
         }
     };
     copy.onpointerup = event => {

@@ -1,12 +1,13 @@
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { animateOrder, enter, feedback, markChange, move, revealMonth } from './src/motion.mjs';
+import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-4';
+import { stylePicker } from './src/picker.mjs';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-5';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
-import { normalizeMonthlyGoals } from './src/monthly-goals.mjs';
+import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { gestureAction, gestureLabels, colorPalettes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
@@ -551,8 +552,10 @@ textInputMultiline?.addEventListener('keydown', event => {
     textInputForm.requestSubmit(textInputConfirm);
 });
 textInputCancel?.addEventListener('click', () => closeTextInputModal(null));
-textInputModal?.addEventListener('click', event => {
-    if(event.target === textInputModal) closeTextInputModal(null);
+bindOverlayClose(textInputModal,()=>{
+    const input = textInputUsesMultiline ? textInputMultiline : textInputValue;
+    if(input.value.trim() || (textInputUsesMultiline && input.value.includes('\n'))) textInputForm.requestSubmit(textInputConfirm);
+    else closeTextInputModal(null);
 });
 
 const caches = { streaks:new Map(), bestStreak:new Map(), monthRate:new Map() };
@@ -769,6 +772,7 @@ function extractLocalPart(email){
 }
 
 const hideAppForAuth = (hide) => {
+    document.documentElement.classList.add('opening');
     const method = hide ? 'add' : 'remove';
     headerEl.classList[method]('hidden');
     homePage.classList[method]('hidden');
@@ -1074,6 +1078,7 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
 
 function syncHomeModeControl(){
     monthNoteAdd.hidden = homePage.classList.contains('hidden') || expandedMonthMode !== 'notes' || !expandedMonthKey;
+    actionDock.dataset.monthAdd = String(expandedMonthMode === 'habits' || !monthNoteAdd.hidden);
     const visible = !homePage.classList.contains('hidden') && preferences.modes.length > 1;
     homeModeControl?.classList.toggle('hidden', !visible);
     document.documentElement.classList.toggle('has-home-mode-control', visible);
@@ -2024,12 +2029,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
     const updateSwipeFeedback = dx => previewSwipe(pointerState,row,surface,reveal,dx,task.kind,task.important);
 
     const animateSwipeDelete = async deltaX => {
-        const direction = deltaX < 0 ? -1 : 1;
-        const exitDistance = Math.max(window.innerWidth, reveal.getBoundingClientRect().width * 1.35);
-        surface.style.transform = `translate3d(${direction * exitDistance}px, 0, 0)`;
-        surface.style.opacity = '0';
-        row.classList.add('is-swipe-committing');
-        await new Promise(resolve => window.setTimeout(resolve, 150));
+        await swipeExit(row,surface,deltaX);
         await deleteTaskDirect(task);
     };
 
@@ -2134,9 +2134,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
             selecting:false,
             swiping:false,
             action:null,
-            thresholdReady:false,
-            revealThreshold:Math.min(38, Math.max(26, surfaceWidth * .09)),
-            activationThreshold:Math.min(96, Math.max(68, surfaceWidth * .25))
+            ...swipeBounds(surfaceWidth)
         };
         try { surface.setPointerCapture(event.pointerId); } catch(error){}
         window.addEventListener('pointermove', onPointerMove, { capture:true, passive:false });
@@ -2658,22 +2656,37 @@ let persistTimer = null;
 
 const redoButton = document.getElementById('redoButton');
 const dockCapsule = document.getElementById('dockCapsule');
-const smallControls = matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1024px)');
+const actionDock = document.getElementById('actionDock');
+const headerActions = document.querySelector('.app-header-actions');
+const bottomModes = document.querySelector('.mobile-day-mode');
 const monthNoteAdd = document.getElementById('monthNoteAdd');
 monthNoteAdd.append(icon('add'));
 monthNoteAdd.onclick = () => {
     const key = homePage.querySelector('.is-expanded .month-notes')?.dataset.month;
     if(key) notesUI.add(key);
 };
-function placeHistory(){
-    const docked = smallControls.matches && !dayPage.classList.contains('hidden');
-    const parent = docked ? dockCapsule : document.querySelector('.app-header-actions');
-    if(undoButton.parentElement !== parent){
-        if(docked) parent.append(undoButton,redoButton);
-        else parent.prepend(undoButton,redoButton);
+function placeControls(){
+    const day = !dayPage.classList.contains('hidden');
+    const mobileMonth = !day && phoneViewport.matches;
+    const docked = day || mobileMonth;
+    document.documentElement.classList.toggle('mobile-calendar',mobileMonth);
+    actionDock.hidden = !docked;
+    headerActions.hidden = docked;
+    if(docked && burgerBtn.parentElement !== actionDock) actionDock.append(burgerBtn);
+    if(!docked && burgerBtn.parentElement !== headerActions) headerActions.append(burgerBtn);
+    if(mobileMonth && homeModeControl.parentElement !== bottomModes){
+        bottomModes.prepend(homeModeControl);
+        dockCapsule.append(monthNoteAdd,addHabitBtn);
+    } else if(!mobileMonth && homeModeControl.parentElement === bottomModes){
+        headerActions.before(homeModeControl);
+        actionDock.after(monthNoteAdd);
+        headerActions.prepend(addHabitBtn);
     }
+    const parent = docked ? dockCapsule : headerActions;
+    if(docked && redoButton !== parent.lastElementChild) parent.append(undoButton,redoButton);
+    else if(!docked && undoButton.parentElement !== parent) parent.prepend(undoButton,redoButton);
 }
-smallControls.addEventListener('change',placeHistory);
+phoneViewport.addEventListener('change',placeControls);
 
 function updateUndoButton(){
     try {
@@ -2683,10 +2696,14 @@ function updateUndoButton(){
     dockCapsule.style.setProperty('--steps', Number(!undoButton.disabled)+Number(!redoButton.disabled));
 }
 
-function showInitialSyncState(){
+function showInitialSyncState(showNotice=false){
     if(initialSynced || localPreviewMode) return;
     dayPage.classList.add('hidden');
     homePage.classList.remove('hidden');
+    if(showNotice){
+        placeControls();
+        document.documentElement.classList.remove('opening');
+    }
     if(homePage.querySelector('[data-sync-placeholder]')) return;
     homePage.innerHTML = '<div data-sync-placeholder class="sync-placeholder"><h1>Connexion à tes données</h1><p>Ton calendrier s’affichera dès que ses données seront accessibles. Un échec de connexion ne signifie pas que tes habitudes ou tes tâches ont été supprimées.</p></div>';
 }
@@ -2718,7 +2735,7 @@ function setSyncStatus(state, detail = ''){
     const showNotice = !localPreviewMode && (state === 'error' || (state === 'offline' && blocked));
     syncNotice.hidden = !showNotice;
     if(showNotice) syncNoticeMessage.textContent = syncStatus.title;
-    if(blocked) showInitialSyncState();
+    if(blocked) showInitialSyncState(showNotice);
     updateUndoButton();
 }
 
@@ -3083,6 +3100,7 @@ async function renameHabit(habit, onChanged){
 
 async function deleteHabitFromDate(habit, dateKey, onChanged){
     const cut = isValidDateKey(dateKey) ? dateKey : formatDateKey(new Date());
+    if(data.monthlyGoals) data.monthlyGoals = unstarFrom(data.monthlyGoals,habit,cut.slice(0,7));
     if(!habit.deletedAt || cmpDateStr(cut, habit.deletedAt) < 0) habit.deletedAt = cut;
     for(const completionDate of Object.keys(data.completions)){
         if(cmpDateStr(completionDate, cut) < 0 || !data.completions[completionDate]?.[habit.name]) continue;
@@ -3094,6 +3112,7 @@ async function deleteHabitFromDate(habit, dateKey, onChanged){
     else renderYears();
     syncHomeModeControl();
     syncMobileDayMode();
+    refreshOpenSummaries();
     persistDebounced(0);
     showToast('Habitude supprimée à partir de cette date.');
 }
@@ -3175,11 +3194,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
     };
     const updateSwipe = dx => previewSwipe(state,row,surface,reveal,dx,'habit');
     const animateSwipeDelete = async dx => {
-        const exitDistance = Math.sign(dx)*Math.max(window.innerWidth, reveal.getBoundingClientRect().width * 1.35);
-        surface.style.transform = `translate3d(${exitDistance}px,0,0)`;
-        surface.style.opacity = '0';
-        row.classList.add('is-swipe-committing');
-        await new Promise(resolve => window.setTimeout(resolve, 150));
+        await swipeExit(row,surface,dx);
         await deleteHabitFromDate(habit, dateKey, onDeleted);
     };
     const onPointerMove = event => {
@@ -3652,6 +3667,7 @@ function updateOptions(){
     for(const select of swipeSettings){
         select.replaceChildren(...Object.entries(gestureLabels).map(([action,label])=>new Option(t(label),action)));
         select.value = preferences[select.id];
+        stylePicker(select,t(select.id === 'swipeLeft' ? 'Vers la gauche' : 'Vers la droite'));
     }
     document.getElementById('gestureHelp').hidden = !swipeSettings.some(select=>select.value === 'flag');
     for(const id of ['menuGoals','menuAchievements','addHabitBtn']){
@@ -3880,6 +3896,7 @@ bindDateWheel(document.getElementById('todayBtn'));
 
 function showDayPage(dateKey,replaceRoute = false,goToday = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
+    document.documentElement.classList.remove('opening');
     mobileDayMode = visibleMode(mobileDayMode);
     notesUI.clear();
     clearHabitSelection();
@@ -3894,8 +3911,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     const month = d.toLocaleDateString(locale(), { month:'long'});
     const rest = d.toLocaleDateString(locale(), { weekday:'long', day:'numeric' });
     if(notes) preferredNoteDay ??= d.getDate();
-    if(notes) dayTitle.textContent = monthLabel(dateKey.slice(0,7));
-    else dayTitle.innerHTML = `${month}<br> ${rest}`;
+    dayTitle.replaceChildren(month,document.createElement('br'),' '+(notes ? d.getFullYear() : rest));
     dayTitleSub.textContent = notes ? '' : dateKey;
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
@@ -3921,7 +3937,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     if(fromCalendar){
         enter(dayTitle);
         enter(dayHabitsList);
-        enter(document.querySelector('.day-bottom-stack'));
+        feedback(dayAdd);
     }
     updateRouteHash(`#/${notes ? 'notes' : 'day'}/${dateKey}`,replaceRoute);
 }
@@ -3955,7 +3971,7 @@ window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
 });
 
 function syncViewButton(){
-    placeHistory();
+    placeControls();
     appTitle.title = t(dayPage.classList.contains('hidden') ? 'Ouvrir la vue Jour' : 'Revenir au calendrier');
     appTitle.setAttribute('aria-label', 'HBTRK · ' + appTitle.title);
 }
@@ -4044,6 +4060,7 @@ function openYearModal(year, {focus=true} = {}){
 
 function goHome(targetDate){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
+    document.documentElement.classList.remove('opening');
     const today = targetDate ? parseDateKey(targetDate) : new Date();
     const dateKey = formatDateKey(today);
     const year = today.getFullYear(), month = today.getMonth();
@@ -4053,7 +4070,7 @@ function goHome(targetDate){
     dayPage.classList.add('hidden');
     syncViewButton();
     updateRouteHash('#/home', !window.location.hash);
-    enter(homeModeControl);
+    if(!phoneViewport.matches) enter(homeModeControl);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
 
@@ -4278,8 +4295,19 @@ function router(){
 
 window.addEventListener('popstate', router);
 
-function bindOverlayClose(overlayEl, closeFn){ if(!overlayEl) return; overlayEl.addEventListener('click', (e)=>{ if(e.target === overlayEl) closeFn(); }); }
-bindOverlayClose(modalAddHabit, ()=>{ modalAddHabit.classList.add('hidden'); modalAddHabit.classList.remove('flex'); });
+function bindOverlayClose(overlayEl, closeFn){
+    let outside = false;
+    overlayEl.addEventListener('pointerdown',event=>{ outside = event.target === overlayEl; });
+    overlayEl.addEventListener('click',event=>{
+        if(outside && event.target === overlayEl) closeFn();
+        outside = false;
+    });
+}
+document.getElementById('closeHabit').onclick = () => document.getElementById('cancelAddHabit').click();
+bindOverlayClose(modalAddHabit,()=>{
+    if(document.getElementById('habitNameInput').value.trim()) addHabitForm.requestSubmit(confirmAddHabit);
+    else document.getElementById('cancelAddHabit').click();
+});
 bindOverlayClose(modalInstall, ()=>{ modalInstall.classList.add('hidden'); modalInstall.classList.remove('flex'); });
 
 let app, db, docRef, unsubSnap, auth, currentUser;
@@ -4509,7 +4537,7 @@ function refreshNotes(month, focusId, action){
     }
 }
 const notesUI = createNotesUI({
-    t,label:monthLabel,notify:showToast,bindModeToggleSwipe,swipeAction,gestureHint,read:month => data.monthlyNotes?.[month] || [],
+    t,label:monthLabel,notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:month => data.monthlyNotes?.[month] || [],
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
         const next = {...data.monthlyNotes};
@@ -4529,7 +4557,7 @@ const notesUI = createNotesUI({
 
 const goalDialog = document.getElementById('goalDialog');
 const goalUI = createGoalUI({
-    dialog:goalDialog, translate:t,
+    dialog:goalDialog, translate:t, monthName:monthNameLong,
     today:()=>formatDateKey(new Date()),
     todayMonth:() => formatDateKey(new Date()).slice(0,7),
     monthLabel,
@@ -5112,6 +5140,7 @@ function initLocalPreview(){
     } catch(error){
         console.error('initialization error', error);
         setSyncStatus(navigator.onLine ? 'error' : 'offline');
+        document.documentElement.classList.remove('opening');
         headerEl?.classList.remove('hidden');
         homePage?.classList.remove('hidden');
         homePage.innerHTML = '<div class="compact-empty"><strong>HBTRK ne peut pas démarrer.</strong><br>Vérifie ta connexion internet puis recharge la page.</div>';

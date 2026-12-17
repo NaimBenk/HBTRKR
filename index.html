@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" data-release="20261217-4">
+<html lang="fr" class="opening" data-release="20261217-5">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-4">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-5">
 
   <style>
     html { background: var(--bg); }
@@ -39,6 +39,7 @@
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
+    .opening .app-header,.opening .day-bottom-stack { visibility:hidden; }
     * { scrollbar-width:none !important; }
     *::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
 
@@ -763,8 +764,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-4">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-4">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-5">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-5">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -882,21 +883,24 @@ button:active:not(:disabled) { transform: scale(.97); }
         </button>
       </div>
     </div>
-    <div id="actionDock" class="mobile-day-color">
+    <div id="actionDock">
       <div id="dockCapsule" role="group" aria-label="Actions du jour">
         <button id="dayAdd" type="button" aria-haspopup="dialog" aria-label="Ajouter"></button>
       </div>
+      <button id="mobileDayColor" type="button" class="mobile-day-color" aria-label="Changer la couleur du jour"><span class="mobile-day-color-dot" aria-hidden="true"></span></button>
     </div>
     <button id="monthNoteAdd" class="note-action note-add" type="button" aria-haspopup="dialog" aria-label="Nouvelle note" hidden></button>
-    <button id="mobileDayColor" type="button" class="mobile-day-color" aria-label="Changer la couleur du jour">
-      <span class="mobile-day-color-dot" aria-hidden="true"></span>
-    </button>
+
   </div>
 
   <!-- Modal Add Habit avec fréquence -->
   <div id="modalAddHabit" class="fixed inset-0 z-[80] hidden items-center justify-center dialog-shade p-4" role="dialog" aria-modal="true" aria-labelledby="addHabitTitle">
     <form id="addHabitForm" class="glass modal-form-card rounded-2xl p-5 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl" novalidate>
-      <h3 id="addHabitTitle" class="font-extrabold text-lg mb-3">Ajouter une habitude</h3>
+      <div class="menu-head input-heading mb-3">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        <h3 id="addHabitTitle" class="font-extrabold text-lg">Ajouter une habitude</h3>
+        <button id="closeHabit" type="button" class="close-button" aria-label="Fermer"></button>
+      </div>
 
       <!-- Nom -->
       <label for="habitNameInput" class="block text-xs frost-muted mb-1">Nom</label>
@@ -1139,8 +1143,8 @@ button:active:not(:disabled) { transform: scale(.97); }
     </section>
     <section class="nav-section preferences">
       <h3>Gestes</h3>
-      <label class="gesture-choice"><span>Vers la gauche</span><select id="swipeLeft" class="goal-select"></select></label>
-      <label class="gesture-choice"><span>Vers la droite</span><select id="swipeRight" class="goal-select"></select></label>
+      <div class="gesture-choice"><span id="swipeLeftLabel">Vers la gauche</span><select id="swipeLeft" aria-labelledby="swipeLeftLabel" class="goal-select"></select></div>
+      <div class="gesture-choice"><span id="swipeRightLabel">Vers la droite</span><select id="swipeRight" aria-labelledby="swipeRightLabel" class="goal-select"></select></div>
       <p id="gestureHelp" class="frost-muted">Le drapeau est réservé aux tâches et aux notes.</p>
     </section>
     <section class="nav-section">
@@ -1218,6 +1222,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-4"></script>
+  <script type="module" src="./app.js?v=20261217-5"></script>
 </body>
 </html>

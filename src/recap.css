@@ -59,7 +59,7 @@
 .story-list { list-style:none; padding:0; }
 .story-copy { padding:.85rem 0 .85rem .35rem; }
 .story-copy[data-kind=separator]:empty { padding:.6rem 0; border-top:0; }
-.story-copy + .story-copy { border-top:1px solid var(--toolbar-edge); }
+.story-copy + .story-copy { margin-block-start:.1rem; }
 .recap-detail .recap-tip { margin-top:1rem; }
 .recap-reference::before { content:""; display:inline-block; width:1.6em; border-top:2px dashed currentColor; margin-inline-end:.55em; vertical-align:middle; }
 .recap-baseline { position:absolute; inset-inline:0; border-top:2px dashed var(--frost-ink); opacity:.72; pointer-events:none; }

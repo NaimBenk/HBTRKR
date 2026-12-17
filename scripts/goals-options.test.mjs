@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeMonthlyGoals, goalsByMonth, nextGoalPrompt, updateGoals } from '../src/monthly-goals.mjs';
+import { normalizeMonthlyGoals, goalsByMonth, nextGoalPrompt, updateGoals, unstarFrom, hasHabitPeriod } from '../src/monthly-goals.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 import { buildRecap } from '../src/recap.mjs';
 import { gestureAction, readPreferences } from '../src/preferences.mjs';
@@ -100,4 +100,44 @@ test('display preferences always leave a visible mode and unsupported gestures a
     assert.equal(custom.palette,'navy');
     assert.equal(gestureAction(custom,'right','habit'),'edit');
     assert.equal(gestureAction(custom,'left','note'),'delete');
+});
+test('deleting a starred habit removes its goal from month and year, and undo restores both',()=>{
+    const source = {tasks:[],habits:[habit],completions:{},dayColors:{},taskRolloverSkips:{},monthlyGoals:{'2026-01':plan}};
+    const archived = {...source,habits:[{...habit,deletedAt:habit.startDate}],monthlyGoals:unstarFrom(source.monthlyGoals,habit,'2026-01')};
+    const changes = changesBetween(source,archived);
+    const saved = applyChanges(source,changes).data;
+    assert.deepEqual(saved.monthlyGoals['2026-01'].entries,[]);
+    const goals = goalsByMonth(saved.monthlyGoals,'2026-01',saved.habits);
+    for(const period of ['2026-01','2026']){
+        const recap = buildRecap({period,today:'2026-01-03',habits:saved.habits,tasks:[],goals,isActive:()=>false,isDone:()=>false});
+        assert.equal(recap.goal.rows.length,0);
+        assert.equal(recap.goal.pending,0);
+    }
+    const restored = applyChanges(saved,inverseChanges(changes)).data;
+    assert.deepEqual(restored.monthlyGoals,source.monthlyGoals);
+    assert.deepEqual(restored.habits,source.habits);
+    const remote = {...source,monthlyGoals:{'2026-01':january}};
+    assert.deepEqual(applyChanges(remote,changes).data,remote);
+});
+
+test('legacy empty goals are ignored, including reminders, without dropping historic activity',()=>{
+    const old = {'2026-01':plan};
+    const empty = {...habit,deletedAt:habit.startDate};
+    assert.equal(hasHabitPeriod(empty,'2026-01'),false);
+    assert.deepEqual(goalsByMonth(old,'2026-01',[empty]).periods.get('2026-01'),[]);
+    assert.equal(nextGoalPrompt(old,'2026-02',new Set(['setup/2026-02']),{habits:[empty]}),null);
+    const resumed = {...habit,startDate:'2026-03-01',periods:[{...habit,deletedAt:'2026-01-03'}]};
+    assert.equal(hasHabitPeriod(resumed,'2026-01'),true);
+    assert.equal(hasHabitPeriod(resumed,'2026-02'),false);
+    assert.equal(goalsByMonth(old,'2026-01',[resumed]).periods.get('2026-01').length,1);
+    assert.equal(old['2026-01'].entries.length,1);
+});
+
+test('archiving a carried habit keeps the review and unrelated stars, suppresses future carry',()=>{
+    const other = {id:'goal-two',title:'Podcast',habitId:'podcast'};
+    const plans = {'2026-01':january,'2026-02':{...plan,entries:[other]}};
+    const next = unstarFrom(plans,habit,'2026-02');
+    assert.deepEqual(next['2026-01'],january);
+    assert.deepEqual(next['2026-02'].dismissed,[entry.id]);
+    assert.deepEqual(goalsByMonth(next,'2026-02').periods.get('2026-02').map(row=>row.id),[other.id]);
 });

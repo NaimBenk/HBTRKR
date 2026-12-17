@@ -21,7 +21,36 @@ export function normalizeMonthlyGoals(value){
     return months;
 }
 
-export function goalsByMonth(plans, through){
+export function hasHabitPeriod(habit,month){
+    const from = month+'-01';
+    if(habit.deletedAt && habit.deletedAt <= from) return false;
+    const overlaps = p => p.startDate.slice(0,7) <= month &&
+        (!p.deletedAt || (p.deletedAt > from && p.deletedAt > p.startDate));
+    return overlaps(habit) || !!habit.periods?.some(overlaps);
+}
+
+// Archive and unstar as a single operation. An explicit dismissal prevents a
+// reviewed goal from reappearing via carry from the previous month.
+export function unstarFrom(plans,habit,month){
+    if(!plans) return plans;
+    const next = {...plans};
+    const months = Object.keys(plans).filter(key=>key >= month);
+    if(!months.includes(month)) months.push(month);
+    const periods = goalsByMonth(plans,months.sort().at(-1)).periods;
+    for(const key of months){
+        const current = periods.get(key) || [];
+        const keep = current.filter(g=>g.habitId ? g.habitId !== habit.id : g.title.toLocaleLowerCase('fr-FR') !== habit.name.toLocaleLowerCase('fr-FR'));
+        if(keep.length === current.length) continue;
+        const plan = updateGoals(plans[key],current,keep);
+        const review = {...plan.review};
+        for(const goal of current) if(!keep.includes(goal)) delete review[goal.id];
+        next[key] = {...plan,review,configured:plans[key]?.configured === true};
+    }
+    return next;
+}
+
+export function goalsByMonth(plans, through, habits){
+    const byId = new Map((habits || []).map(h=>[h.id,h]));
     const periods = new Map(), achievements = new Map();
     let previousMonth, previous = [];
     const months = new Set(Object.keys(plans));
@@ -44,7 +73,12 @@ export function goalsByMonth(plans, through){
             entries.set(entry.id,{...entry,streak:prior?.streak || entries.get(entry.id)?.streak || 0,
                 ...(prior ? {carriedId:prior.id} : {})});
         }
-        previous = [...entries.values()].map(({streak,...entry}) => {
+        // Old releases could leave a star on an instantly archived habit.
+        // Ignore zero-length schedules without editing the saved document.
+        previous = [...entries.values()].filter(entry=>{
+            const habit = byId.get(entry.habitId);
+            return !habit || hasHabitPeriod(habit,month);
+        }).map(({streak,...entry}) => {
             const {id,title} = entry;
             const result = plan?.review && Object.hasOwn(plan.review,id) ? plan.review[id] : undefined;
             const nextStreak = result?.success ? streak + 1 : result ? 0 : streak;
@@ -72,8 +106,8 @@ export function updateGoals(plan, current, selected){
         ...(dismissed.size ? {dismissed:[...dismissed]} : {})
     };
 }
-export function nextGoalPrompt(plans,month,seen,{manual=false}={}){
-    const periods = goalsByMonth(plans,month).periods;
+export function nextGoalPrompt(plans,month,seen,{manual=false,habits}={}){
+    const periods = goalsByMonth(plans,month,habits).periods;
     for(const [key,goals] of periods){
         if(key >= month || (!manual && seen.has('review/'+key))) continue;
         if(goals.some(goal=>goal.success === null)) return {kind:'review',month:key};

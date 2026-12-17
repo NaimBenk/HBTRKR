@@ -1,5 +1,6 @@
+import { stylePicker } from './picker.mjs';
 import { icon } from './icons.mjs';
-import { shiftMonth, goalsByMonth, nextGoalPrompt, updateGoals } from './monthly-goals.mjs';
+import { shiftMonth, goalsByMonth, nextGoalPrompt, updateGoals, hasHabitPeriod } from './monthly-goals.mjs';
 
 function node(tag, label, className){
     const element = document.createElement(tag);
@@ -8,7 +9,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, readPlans, readHabits, progress, enabled, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, enabled, savePlan, createId }){
     const prompted = new Set();
     function outside(event){
         const box = dialog.getBoundingClientRect();
@@ -18,12 +19,17 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
     let startedOutside = false;
     dialog.addEventListener('pointerdown', event => { startedOutside = outside(event); });
     dialog.addEventListener('click', event => {
-        if(startedOutside && outside(event)) dialog.close();
+        if(startedOutside && outside(event)){
+            const form = dialog.querySelector('form');
+            const submit = form?.querySelector('[type=submit]');
+            if(!submit || form.dataset.edited !== 'true') dialog.close();
+            else if(!submit.disabled) form.requestSubmit(submit);
+        }
         startedOutside = false;
     });
     const plans = () => readPlans() || {};
-    const overview = () => goalsByMonth(plans(), todayMonth());
-    const goalsFor = month => goalsByMonth(plans(),month).periods.get(month) || [];
+    const overview = () => goalsByMonth(plans(),todayMonth(),readHabits());
+    const goalsFor = month => goalsByMonth(plans(),month,readHabits()).periods.get(month) || [];
     const key = name => name.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr-FR');
     const findHabit = goal => readHabits().find(habit => goal.habitId ? habit.id === goal.habitId : key(habit.name) === key(goal.title));
     const titleFor = goal => findHabit(goal)?.name || goal.title;
@@ -41,6 +47,10 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         header.append(heading);
         if(month) header.append(node('p', monthLabel(month), 'frost-muted'));
         const form = node('form', null, 'goal-form');
+        const changed = event=>{
+            if(event.target.type !== 'month') form.dataset.edited = 'true';
+        };
+        form.oninput = form.onchange = changed;
         const actions = node('div', null, 'goal-actions');
         const close = node('button', null, 'close-button');
         close.type = 'button';
@@ -74,7 +84,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         if(save) form.append(actions);
         dialog.replaceChildren(form);
         if(!dialog.open) dialog.showModal();
-        (form.querySelector('input[type=checkbox],select') || close).focus({preventScroll:true});
+        (form.querySelector('input[type=checkbox],.goal-review .choice-trigger,select:not([hidden])') || close).focus({preventScroll:true});
     };
 
     const drafts = new Map();
@@ -84,8 +94,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         const previous = JSON.stringify(current);
         const past = month < todayMonth();
         const draft = drafts.get(month);
-        const inMonth = habit => [...(habit.periods || []),habit].some(period=>
-            period.startDate.slice(0,7) <= month && (!period.deletedAt || period.deletedAt > month+'-01'));
+        const inMonth = habit => hasHabitPeriod(habit,month);
         const canResume = habit => past ? !inMonth(habit) : habit.deletedAt && habit.deletedAt <= today();
         const choices = node('div',null,'goal-choices');
         const options = [];
@@ -140,6 +149,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             return button;
         }
         nav.append(arrow(-1),picker,arrow(1));
+        stylePicker(picker,t('Mois des objectifs'),{t,label:monthLabel,month:monthName});
         body.prepend(nav);
         if(past && current.length){
             const reviewButton = node('button',t('Bilan des objectifs'),'app-button app-button--compact');
@@ -185,7 +195,8 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             }
             return saved;
         });
-        (choices.querySelector('input') || nav.querySelector('button:enabled'))?.focus({preventScroll:true});
+        if(draft) dialog.querySelector('form').dataset.edited = 'true';
+        (choices.querySelector(':scope > label input') || nav.querySelector('.choice-trigger,button:enabled'))?.focus({preventScroll:true});
         dialog.scrollTop = 0;
     }
 
@@ -220,11 +231,17 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             const label = node('label', null, 'goal-carry');
             label.append(carry, t('Poursuivre le mois suivant'));
             field.append(result,label);
+            stylePicker(result,titleFor(goal));
             list.append(field);
             controls.push({goal,result,carry});
         }
         if(!goals.length) list.append(node('p', t('Aucun objectif'), 'frost-muted'));
         open(t('Bilan des objectifs'), month, list, controls.length ? () => {
+            const missing = controls.find(({result})=>!result.value);
+            if(missing){
+                (missing.result.nextElementSibling || missing.result).focus();
+                return 'Évalue chaque objectif avant d’enregistrer.';
+            }
             if(JSON.stringify(goalsFor(month)) !== snapshot) return 'Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.';
             return savePlan(month, {
                 ...plan, configured:plan?.configured === true,
@@ -267,7 +284,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
     }
 
     function prompt(manual){
-        const next = nextGoalPrompt(plans(),todayMonth(),prompted,{manual});
+        const next = nextGoalPrompt(plans(),todayMonth(),prompted,{manual,habits:readHabits()});
         if(!next) return;
         prompted.add(next.kind+'/'+next.month);
         if(next.kind === 'review') review(next.month);
