@@ -50,7 +50,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             button.dataset.mode = mode;
             format.append(button);
         }
-        const hint = el('p','note-caption');
+        const hint = el('p','note-caption tutorial-hint');
         function describe(){
             hint.textContent = t(!format.hidden && format.dataset.selectedMode === 'reflection'
                 ? 'Un seul bloc, avec les sauts de ligne.'
@@ -156,7 +156,11 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         section.dataset.month = month;
         section.setAttribute('aria-label',t('Notes du mois')+' · '+label(month));
         const list = el('ol','notes-list');
-        const empty = el('p','notes-empty',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.'));
+        const empty = el('p','notes-empty');
+        empty.append(
+            el('span','tutorial-hint',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
+            el('span','tutorial-alt',t('Aucune note pour cette période.'))
+        );
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
         const ids = new Set();

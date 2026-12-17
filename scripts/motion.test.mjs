@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('long task and note lists animate to the last row with bounded delays',async t=>{
+async function motionFixture(t){
     const reduced = {matches:false};
     const screen = {matchMedia:()=>reduced,document:{hidden:false,documentElement:{dir:'ltr'}},innerWidth:1000,innerHeight:1000};
     for(const [key,value] of Object.entries(screen)){
@@ -9,7 +9,12 @@ test('long task and note lists animate to the last row with bounded delays',asyn
         t.after(()=>original ? Object.defineProperty(globalThis,key,original) : delete globalThis[key]);
         globalThis[key] = value;
     }
-    const {enter,animateOrder} = await import('../src/motion.mjs');
+    const motion = await import('../src/motion.mjs?'+t.name);
+    return {motion,reduced};
+}
+
+test('long task and note lists animate to the last row with bounded delays',async t=>{
+    const {motion:{enter,animateOrder},reduced} = await motionFixture(t);
     const delays = [];
     const children = Array.from({length:42},(_,i)=>({
         dataset:{id:String(i)},
@@ -31,4 +36,35 @@ test('long task and note lists animate to the last row with bounded delays',asyn
     reduced.matches = true;
     enter(list,-1);
     assert.equal(delays.length,0);
+});
+
+test('date dial follows the selected axis, gains speed and respects reduced motion',async t=>{
+    const {motion:{pullDay},reduced} = await motionFixture(t);
+    const calls = [];
+    function animate(frames,{duration}){
+        const record = {start:frames[0].transform,duration};
+        calls.push(record);
+        return {cancel(){},effect:{updateTiming:timing=>Object.assign(record,timing)}};
+    }
+    const children = Array.from({length:42},()=>({animate}));
+    const list = {querySelector:()=>({children}),children:[{}]};
+    const title = {animate};
+    function turn(vertical,elapsed,step=1){
+        calls.length = 0;
+        pullDay(list,title,step,{vertical,elapsed});
+        return calls[1];
+    }
+    const slow = turn(false,400);
+    assert.equal(calls.length,children.length+1);
+    assert(calls.at(-1).delay<=32);
+    assert.match(slow.start,/translate3d\(\d+px,0,0\)/);
+    const fast = turn(false,28);
+    assert(fast.duration<slow.duration);
+    document.documentElement.dir = 'rtl';
+    assert.match(turn(false,400).start,/translate3d\(-\d+px,0,0\)/);
+    assert.match(turn(true,400).start,/translate3d\(0,\d+px,0\)/);
+    assert.match(turn(true,400,-1).start,/translate3d\(0,-\d+px,0\)/);
+    reduced.matches = true;
+    turn(false,25);
+    assert.equal(calls.length,0);
 });

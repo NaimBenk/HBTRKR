@@ -1,9 +1,9 @@
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
+import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-9';
+import { SyncClient } from './src/sync-client.mjs?v=20261218-1';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -3625,6 +3625,12 @@ const glassRange = document.getElementById('glassRange');
 const glassLevel = document.getElementById('glassLevel');
 const compactDay = document.getElementById('compactDay');
 const reverseScroll = document.getElementById('reverseScroll');
+const tutorial = document.getElementById('tutorial');
+const tutorialDescriptions = [
+    [compactDay,'compactHelp'],
+    [document.getElementById('todayBtn'),'compactHelp'],
+    [textInputMultiline,'textInputMultilineHint']
+];
 function previewGlass(value){
     const percent = value+'%';
     document.documentElement.style.setProperty('--transparency',value/100);
@@ -3698,6 +3704,12 @@ function applyPreferences(translateInterface = false){
     root.classList.toggle('compact-date',preferences.compactDay);
     compactDay.checked = preferences.compactDay;
     reverseScroll.checked = preferences.reverseScroll;
+    tutorial.checked = preferences.tutorial;
+    root.classList.toggle('tutorial-off',!preferences.tutorial);
+    for(const [control,id] of tutorialDescriptions){
+        if(preferences.tutorial) control.setAttribute('aria-describedby',id);
+        else control.removeAttribute('aria-describedby');
+    }
     glassRange.value = preferences.transparency;
     previewGlass(preferences.transparency);
     fontChoice.replaceChildren(...Object.entries(fontNames).map(([id,name])=>new Option(t(name),id)));
@@ -3826,6 +3838,7 @@ bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 fontChoice.onchange = () => savePreference('font',fontChoice.value);
 reverseScroll.onchange = () => savePreference('reverseScroll',reverseScroll.checked);
+tutorial.onchange = () => savePreference('tutorial',tutorial.checked);
 compactDay.onchange = () => {
     savePreference('compactDay',compactDay.checked);
     syncDayNavigationState();
@@ -3878,8 +3891,7 @@ if(mobileDayColor){
     });
 }
 
-// The central button acts as a date scrubber after a horizontal drag.
-function navigateDay(step,replace=false){
+function navigateDay(step,replace=false,dial=null){
     if(!focusedDateKey || dayPage.classList.contains('hidden')) return;
     const next = parseDateKey(focusedDateKey);
     if(mobileDayMode === 'notes'){
@@ -3890,10 +3902,8 @@ function navigateDay(step,replace=false){
     const key = formatDateKey(next);
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
-    if(document.querySelector('.day-nav-pill.is-scrubbing')){
-        // Keep the content fully visible while passing several dates quickly.
-        const x = Math.sign(step) * (document.documentElement.dir === 'rtl' ? -10 : 10);
-        move(dayTitle,[{transform:'translateX('+x+'px)'},{transform:'none'}],145);
+    if(dial){
+        pullDay(dayHabitsList,dayTitle,step,dial);
     } else {
         enter(dayHabitsList,Math.sign(step));
         enter(dayTitle,Math.sign(step));
@@ -3901,17 +3911,21 @@ function navigateDay(step,replace=false){
 }
 
 function bindDateWheel(button){
-    let press, blockClick = false, wheel = 0, reset;
+    let press, blockClick = false, wheel = 0, reset, lastTick = -Infinity;
+    function turn(step,replace,vertical=false){
+        const now = performance.now();
+        navigateDay(step,replace,{vertical,elapsed:now-lastTick});
+        lastTick = now;
+    }
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const scrollDirection = () => preferences.reverseScroll ? -1 : 1;
     const stepWidth = 32;
     const pill = button.parentElement;
     button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
-    button.setAttribute('aria-describedby','compactHelp');
     button.addEventListener('keydown',event=>{
         if(!['ArrowLeft','ArrowRight'].includes(event.key)) return;
         event.preventDefault();
-        navigateDay((event.key === 'ArrowRight' ? 1 : -1)*direction(),event.repeat);
+        turn((event.key === 'ArrowRight' ? 1 : -1)*direction(),event.repeat);
     });
     button.addEventListener('pointerdown',event=>{
         if(!event.isPrimary || event.button !== 0) return;
@@ -3937,7 +3951,7 @@ function bindDateWheel(button){
         const dx = (press.vertical ? vertical : horizontal)*scrollDirection();
         const count = Math.round(dx/stepWidth);
         if(count !== press.count && Math.abs(dx-press.count*stepWidth) > stepWidth*.58){
-            navigateDay(count-press.count,press.moved === true);
+            turn(count-press.count,press.moved === true,press.vertical);
             press.moved = true;
             press.count = count;
         }
@@ -3973,7 +3987,7 @@ function bindDateWheel(button){
         clearTimeout(reset);
         reset = setTimeout(()=>{wheel=0;},180);
         if(Math.abs(wheel) < 64) return;
-        navigateDay(Math.sign(wheel)*scrollDirection(),true);
+        turn(Math.sign(wheel)*scrollDirection(),true,!horizontal);
         wheel = 0;
     },{passive:false});
 }

@@ -98,7 +98,14 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         group.append(heading,entries);
         notebook.append(group);
     }
-    if(notebook.children.length === 1) notebook.append(node('p','recap-empty recap-privacy',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')));
+    if(notebook.children.length === 1){
+        const empty = node('p','recap-empty recap-privacy');
+        empty.append(
+            node('span','tutorial-hint',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')),
+            node('span','tutorial-alt',t('Aucune note pour cette période.'))
+        );
+        notebook.append(empty);
+    }
     host.append(notebook);
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));

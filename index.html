@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261217-9">
+<html lang="fr" class="opening" data-release="20261218-1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-9">
+  <link rel="stylesheet" href="./dist/style.css?v=20261218-1">
 
   <style>
     html { background: var(--bg); }
@@ -756,8 +756,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-9">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-9">
+  <link rel="stylesheet" href="./src/frost.css?v=20261218-1">
+  <link rel="stylesheet" href="./src/recap.css?v=20261218-1">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -1145,7 +1145,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         <span>Date compacte</span>
         <input id="compactDay" type="checkbox" role="switch" aria-describedby="compactHelp">
       </label>
-      <p id="compactHelp">Glisse pour changer de date. Appuie pour revenir à aujourd’hui.</p>
+      <p id="compactHelp" class="tutorial-hint">Glisse pour changer de date. Appuie pour revenir à aujourd’hui.</p>
       <label class="setting-row compact-setting">
         <span>Inverser le défilement des dates</span>
         <input id="reverseScroll" type="checkbox" role="switch">
@@ -1153,9 +1153,13 @@ button:active:not(:disabled) { transform: scale(.97); }
     </section>
     <section class="nav-section preferences">
       <h3>Gestes</h3>
+      <label class="setting-row compact-setting">
+        <span>Tutoriel</span>
+        <input id="tutorial" type="checkbox" role="switch" checked>
+      </label>
       <div class="gesture-choice"><span id="swipeLeftLabel">Vers la gauche</span><select id="swipeLeft" aria-labelledby="swipeLeftLabel" class="goal-select"></select></div>
       <div class="gesture-choice"><span id="swipeRightLabel">Vers la droite</span><select id="swipeRight" aria-labelledby="swipeRightLabel" class="goal-select"></select></div>
-      <p id="gestureHelp" class="frost-muted">Le drapeau est réservé aux tâches et aux notes.</p>
+      <p id="gestureHelp" class="frost-muted tutorial-hint">Le drapeau est réservé aux tâches et aux notes.</p>
     </section>
     <section class="nav-section">
       <h3>Données</h3>
@@ -1185,7 +1189,7 @@ button:active:not(:disabled) { transform: scale(.97); }
              class="app-input w-full" placeholder="Nom">
       <textarea id="textInputMultiline" rows="5" autocomplete="off" class="app-input hidden w-full"
                 aria-label="Liste de tâches" aria-describedby="textInputMultilineHint" placeholder="Une tâche par ligne"></textarea>
-      <div id="textInputMultilineHint" class="hidden">
+      <div id="textInputMultilineHint" class="hidden tutorial-hint">
         <span class="sr-only">Une tâche par ligne. « . » pour un titre, « - » pour une sous-tâche.</span>
         <span class="sr-only">Une ligne vide crée une séparation.</span>
         <div class="input-guide" aria-hidden="true">
@@ -1195,7 +1199,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         </div>
       </div>
       <div class="input-actions">
-        <span class="input-shortcut" aria-hidden="true">Ctrl + ↵</span>
+        <span class="input-shortcut tutorial-hint" aria-hidden="true">Ctrl + ↵</span>
         <button id="textInputConfirm" type="submit" class="app-button app-button--primary">Ajouter</button>
       </div>
     </form>
@@ -1232,6 +1236,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-9"></script>
+  <script type="module" src="./app.js?v=20261218-1"></script>
 </body>
 </html>

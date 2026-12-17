@@ -141,6 +141,13 @@ test('archiving a carried habit keeps the review and unrelated stars, suppresses
     assert.deepEqual(next['2026-02'].dismissed,[entry.id]);
     assert.deepEqual(goalsByMonth(next,'2026-02').periods.get('2026-02').map(row=>row.id),[other.id]);
 });
+test('usage hints are enabled by default and only an explicit false hides them',()=>{
+    for(const value of [undefined,true,false,null,0,'false']){
+        const prefs = readPreferences({getItem:()=>JSON.stringify({tutorial:value})});
+        assert.equal(prefs.tutorial,value!==false);
+    }
+});
+
 test('theme palettes stay separate and local appearance settings reject invalid values',()=>{
     const prefs = raw => readPreferences({getItem:()=>JSON.stringify(raw)});
     const saved = prefs({palette:'dracula',lightPalette:'mist',font:'cairo',compactDay:true,transparency:79.7});

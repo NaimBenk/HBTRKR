@@ -37,6 +37,10 @@ Les habitudes, tâches, couleurs et complétions sont synchronisées avec Fireba
 
 Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille au-dessus du bouton d’ajout règle la couleur du jour. Sur ordinateur, les commandes suivent le bord de la colonne centrale et le menu s’ouvre depuis l’en-tête.
 
+Fais glisser le bouton central de la date ou utilise la molette de la souris dessus pour parcourir les jours. En mode Notes, ce geste change le mois. L’animation suit la vitesse du geste et respecte la réduction des animations du système.
+
+Dans **Options → Gestes**, désactive **Tutoriel** pour masquer les conseils de navigation et de saisie. Ce choix est mémorisé sur ce navigateur. Les messages d’erreur et les pistes de réflexion des bilans restent visibles.
+
 Les notes appartiennent au mois entier. Saisir une note par ligne, commencer un titre par `.` et une sous-note par `-`. Une ligne vide insère un espace. Le sélecteur **Réflexion** conserve un texte multiligne en un seul bloc. Un appui long ou **Maj + Espace** ouvre la sélection des notes, tâches et habitudes. Glisser les éléments sous une note et vers la droite pour les indenter. Les flèches du menu ou **Alt + ↑ / ↓** permettent aussi de les déplacer. Glisser vers la gauche marque une note sans déplacer sa ligne. Glisser une note vers la droite la supprime immédiatement. Utiliser **Annuler** ou **Ctrl/Cmd + Z** pour la restaurer. Dans le calendrier sur téléphone, faire glisser une ligne pour déclencher l’action choisie dans les options. Faire glisser le fond de la grille pour se déplacer entre les jours.
 
 ## Mises à jour automatiques

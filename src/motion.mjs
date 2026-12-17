@@ -8,12 +8,38 @@ export function move(element, frames, duration = 190){
     playing.set(element, animation);
     return animation;
 }
+function dayRows(list){
+    return list.querySelector('.notes-list:not(:empty)')?.children || list.children;
+}
+
+// Keep the list legible when the next tick arrives before the previous one settles.
+// A short, capped offset between rows suggests momentum without trailing the dial.
+export function pullDay(list,title,step,{vertical,elapsed}){
+    if(reduced.matches || document.hidden) return;
+    const sign = Math.sign(step) * (!vertical && document.documentElement.dir === 'rtl' ? -1 : 1);
+    const speed = Math.abs(step)>1 ? 1 : Math.max(0,1-elapsed/210);
+    const distance = (vertical ? 22 : 32) + speed*(vertical ? 12 : 18);
+    const translate = n=>vertical ? 'translate3d(0,'+sign*n+'px,0)' : 'translate3d('+sign*n+'px,0,0)';
+    move(title,[{transform:translate(9)},{transform:'none'}],145);
+    const rows = dayRows(list);
+    const stagger = Math.min(5,32/Math.max(1,rows.length-1));
+    const stretch = vertical ? ' scaleY(1.015)' : ' scaleX(1.025)';
+    const frames = [
+        {transform:translate(distance)+stretch,opacity:.88},
+        {transform:translate(-1.25),opacity:1,offset:.9},
+        {transform:'none',opacity:1}
+    ];
+    for(let i=0;i<rows.length;i++){
+        move(rows[i],frames,205-speed*35)?.effect.updateTiming({delay:i*stagger,fill:'backwards'});
+    }
+}
+
 export function enter(element, direction = 0){
     if(!element || reduced.matches || document.hidden) return;
     const x = direction * (document.documentElement.dir === 'rtl' ? -1 : 1);
     const from = x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
     if(element.id === 'dayHabitsList'){
-        const rows = element.querySelector('.notes-list:not(:empty)')?.children || element.children;
+        const rows = dayRows(element);
         // Bound the duration of the cascade, never the number of participating rows.
         if(rows.length){
             const step = Math.min(16,150/Math.max(1,rows.length-1));
