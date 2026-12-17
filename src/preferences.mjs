@@ -19,7 +19,13 @@ const translations = new Map([
     ['Options','Options','الخيارات','Opciones'],
     ['Retour au menu','Back to menu','العودة إلى القائمة','Volver al menú'],
     ['Modes visibles','Visible modes','الأوضاع الظاهرة','Modos visibles'],
-    ['Palette sombre','Dark palette','لوحة الألوان الداكنة','Paleta oscura'],
+    ['Palettes','Palettes','لوحات الألوان','Paletas'],
+    ['Neige','Snow','ثلج','Nieve'],['Brume','Mist','ضباب','Bruma'],
+    ['Sable','Sand','رمل','Arena'],['Lilas','Lilac','ليلك','Lila'],
+    ['Transparence','Transparency','الشفافية','Transparencia'],
+    ['Date compacte','Compact date','تاريخ مصغّر','Fecha compacta'],
+    ['Glisse pour changer de date. Appuie pour revenir à aujourd’hui.','Slide to change the date. Tap to return to today.','اسحب لتغيير التاريخ. اضغط للعودة إلى اليوم.','Desliza para cambiar la fecha. Pulsa para volver a hoy.'],
+    ['Prioritaire','Important','مهم','Prioritaria'],
     ['Gestes','Gestures','الإيماءات','Gestos'],
     ['Vers la gauche','Swipe left','سحب لليسار','Hacia la izquierda'],
     ['Vers la droite','Swipe right','سحب لليمين','Hacia la derecha'],
@@ -243,6 +249,8 @@ export const colorPalettes = {
 
 export const contentModes = ['habits','tasks','notes'];
 export const darkPalettes = ['graphite','navy','dracula','black'];
+export const lightPalettes = ['snow','mist','sand','lilac'];
+export const fontNames = {system:'Système',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
@@ -256,7 +264,10 @@ export function readPreferences(storage){
     const modes = contentModes.filter(mode => Array.isArray(value?.modes) && value.modes.includes(mode));
     const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
-        font:['sans','serif'].includes(value?.font) ? value.font : 'system',
+        font:typeof value?.font === 'string' && Object.hasOwn(fontNames,value.font) ? value.font : 'system',
+        lightPalette:lightPalettes.includes(value?.lightPalette) ? value.lightPalette : 'snow',
+        transparency:Number.isFinite(value?.transparency) ? Math.min(100,Math.max(0,Math.round(value.transparency))) : 52,
+        compactDay:value?.compactDay === true,
         modes:modes.length ? modes : [...contentModes],
         palette:darkPalettes.includes(value?.palette) ? value.palette : 'graphite',
         swipeLeft:action(value?.swipeLeft,'flag'),

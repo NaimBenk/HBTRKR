@@ -88,7 +88,10 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
             const item = node('li','story-copy',note.text);
             item.dataset.kind = note.kind || 'note';
             item.classList.toggle('is-child',!!note.parentId);
-            if(note.important){ item.classList.add('is-flagged'); item.prepend(icon('flag')); }
+            if(note.important){
+                item.classList.add('is-flagged');
+                item.prepend(node('span','sr-only',t('Prioritaire')+' · '));
+            }
             item.dir = 'auto';
             entries.append(item);
         }

@@ -3,12 +3,13 @@ import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261217-5';
+import { SyncClient } from './src/sync-client.mjs?v=20261217-6';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
 import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
-import { gestureAction, gestureLabels, colorPalettes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
+import { bindCalendarPan } from './src/calendar-pan.mjs';
+import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
 import { watchRelease } from './src/release.mjs';
@@ -590,8 +591,6 @@ const yearSummary = document.getElementById('yearSummary');
 const yearModalTitle = document.getElementById('yearModalTitle');
 
 const burgerBtn   = document.getElementById('burgerBtn');
-const burgerIcon  = document.getElementById('burgerIcon');
-const closeIcon   = document.getElementById('closeIcon');
 const navPanel    = document.getElementById('navPanel');
 const navOverlay  = document.getElementById('navOverlay');
 const menuImport  = document.getElementById('menuImport');
@@ -788,8 +787,6 @@ const hideAppForAuth = (hide) => {
     navPanel.classList.add('hidden');
     navPanel.setAttribute('aria-hidden','true');
     navPanel.style.visibility = 'hidden';
-    burgerIcon.classList.remove('hidden');
-    closeIcon.classList.add('hidden');
     burgerBtn?.setAttribute('aria-expanded', 'false');
 
     modalAddHabit.classList.add('hidden'); modalAddHabit.classList.remove('flex');
@@ -851,59 +848,61 @@ function displayMenuOptions(open,animate=true){
 menuOptions.onclick = () => displayMenuOptions(true);
 optionsBack.onclick = () => displayMenuOptions(false);
 document.getElementById('closeOptions').onclick = closeNavPanel;
+let menuMorph;
+function morphMenu(open) {
+    menuMorph?.cancel();
+    const from = burgerBtn.getBoundingClientRect();
+    const to = navPanel.getBoundingClientRect();
+    if(!from.width || !to.width) return;
+    const circle = {
+        transform:'translate3d('+(from.x-to.x)+'px,'+(from.y-to.y)+'px,0) scale('+from.width/to.width+','+from.height/to.height+')',
+        borderRadius:'50%'
+    };
+    const panel = {transform:'none',borderRadius:getComputedStyle(navPanel).borderRadius};
+    // Keep the text at its natural size until the surface is almost open.
+    const pane = optionsPane.hidden ? menuPane : optionsPane;
+    move(pane,open ? [{opacity:0},{opacity:0,offset:.46},{opacity:1}] :
+        [{opacity:1},{opacity:0,offset:.3},{opacity:0}],open ? 355 : 215);
+    menuMorph = move(navPanel,open ? [circle,panel] : [panel,circle],open ? 355 : 215);
+    return menuMorph;
+}
+
 function openNavPanel() {
+    closeDayColorPicker();
     displayMenuOptions(false,false);
     navIsOpen = true;
-
-    // afficher panneau + overlay tout de suite
     navPanel.classList.remove('hidden');
     navOverlay.classList.remove('hidden');
-
-    // rendre le panneau visible et le slide-in
     navPanel.style.visibility = 'visible';
     navPanel.scrollTop = 0;
     navPanel.inert = false;
     navPanel.setAttribute('aria-hidden','false');
+    burgerBtn.setAttribute('aria-expanded','true');
+    morphMenu(true);
+    move(navOverlay,[{opacity:0},{opacity:1}],220);
     document.getElementById('closeMenu').focus({preventScroll:true});
-
-    // swap icônes burger / close
-    burgerIcon.classList.add('hidden');
-    closeIcon.classList.remove('hidden');
-    burgerBtn?.setAttribute('aria-expanded', 'true');
 }
 
 function closeNavPanel() {
+    if(!navIsOpen) return;
     navIsOpen = false;
     if(openStatusPalette){
         openStatusPalette = null;
         renderStatusSettings();
     }
-    burgerBtn?.setAttribute('aria-expanded', 'false');
-
+    burgerBtn.setAttribute('aria-expanded','false');
     if(navPanel.contains(document.activeElement)) burgerBtn.focus({preventScroll:true});
     navPanel.inert = true;
     navPanel.setAttribute('aria-hidden','true');
     navOverlay.classList.add('hidden');
-
-    // on cache APRÈS l'anim de transition
-    let finished = false;
-    const onEnd = event => {
-    if(event && (event.target !== navPanel || event.propertyName !== 'transform')) return;
-    if(finished) return;
-    finished = true;
-    navPanel.removeEventListener('transitionend', onEnd);
-    // si jamais entre-temps l'utilisateur a réouvert -> ne pas tout recacher
-    if (!navIsOpen) {
+    const hide = () => {
+        if(navIsOpen) return;
         navPanel.classList.add('hidden');
         navPanel.style.visibility = 'hidden';
-
-        burgerIcon.classList.remove('hidden');
-        closeIcon.classList.add('hidden');
-        burgerBtn?.setAttribute('aria-expanded', 'false');
-    }
     };
-    navPanel.addEventListener('transitionend', onEnd);
-    window.setTimeout(onEnd, 360);
+    const animation = morphMenu(false);
+    if(animation) animation.finished.then(hide,hide);
+    else hide();
 }
 
 if (burgerBtn) {
@@ -1314,7 +1313,11 @@ function setDayColor(dateKey, color){
 }
 
 function closeDayColorPicker(){
-    activeDayColorPicker?.remove();
+    if(!activeDayColorPicker) return;
+    if(activeDayColorPicker.contains(document.activeElement)) activeDayColorAnchor?.focus({preventScroll:true});
+    burgerBtn.style.removeProperty('--palette-lift');
+    burgerBtn.removeAttribute('data-covered');
+    activeDayColorPicker.remove();
     activeDayColorAnchor?.setAttribute('aria-expanded', 'false');
     activeDayColorPicker = null;
     activeDayColorAnchor = null;
@@ -1329,7 +1332,7 @@ function openDayColorPicker(anchor, dateKey, onApplied){
     const picker = document.createElement('div');
     picker.className = 'day-color-picker';
     picker.setAttribute('role', 'menu');
-    picker.setAttribute('aria-label', 'Couleur du jour');
+    picker.setAttribute('aria-label', t('Changer la couleur'));
     const currentColor = dayColorFor(dateKey);
     DAY_COLOR_CYCLE.forEach(color => {
         const option = document.createElement('button');
@@ -1356,11 +1359,33 @@ function openDayColorPicker(anchor, dateKey, onApplied){
     activeDayColorAnchor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
     const anchorRect = anchor.getBoundingClientRect();
-    const pickerRect = picker.getBoundingClientRect();
-    const left = Math.max(8, Math.min(anchorRect.right - pickerRect.width, window.innerWidth - pickerRect.width - 8));
-    const fitsBelow = anchorRect.bottom + pickerRect.height + 8 <= window.innerHeight;
-    picker.style.left = `${left}px`;
-    picker.style.top = `${fitsBelow ? anchorRect.bottom + 6 : anchorRect.top - pickerRect.height - 6}px`;
+    const vertical = isSmall() || anchor === mobileDayColor;
+    picker.classList.toggle('is-column',vertical);
+    if(vertical && Math.max(anchorRect.top,innerHeight-anchorRect.bottom) < picker.offsetHeight+16){
+        picker.classList.add('is-grid');
+    }
+    const width = picker.offsetWidth;
+    const height = picker.offsetHeight;
+    const left = vertical ? anchorRect.x+(anchorRect.width-width)/2 : anchorRect.right-width;
+    const above = anchorRect.top >= height+12 && (vertical || anchorRect.bottom+height+6 > innerHeight);
+    picker.style.left = Math.max(4,Math.min(left,innerWidth-width-4))+'px';
+    picker.style.top = Math.max(4,Math.min(above ? anchorRect.top-height-6 : anchorRect.bottom+6,innerHeight-height-4))+'px';
+    if(vertical){
+        if(anchor === mobileDayColor && above){
+            if(anchorRect.top > height+68) burgerBtn.style.setProperty('--palette-lift',-(height+6)+'px');
+            else burgerBtn.dataset.covered = 'true';
+        }
+        const closed = above ? '100% 0 0' : '0 0 100%';
+        move(picker,[{clipPath:'inset('+closed+' round 2rem)',opacity:0},{clipPath:'inset(0 round 2rem)',opacity:1}],245);
+    }
+    picker.onkeydown = event => {
+        if(event.key === 'Tab'){ closeDayColorPicker(); return; }
+        const items = [...picker.children];
+        const delta = {ArrowUp:-1,ArrowDown:1,ArrowLeft:-1,ArrowRight:1}[event.key];
+        if(!delta) return;
+        event.preventDefault();
+        items[(items.indexOf(event.target)+delta+items.length)%items.length].focus({preventScroll:true});
+    };
     picker.querySelector('.is-selected')?.focus({ preventScroll:true });
 }
 
@@ -1544,12 +1569,6 @@ function setTaskButtonContent(button, task){
         status.setAttribute('aria-hidden', 'true');
         button.appendChild(status);
     }
-    if(task.important){
-        const flag = document.createElement('span');
-        flag.className = 'task-important-mark';
-        flag.setAttribute('aria-hidden', 'true');
-        button.appendChild(flag);
-    }
     if(task.rolloverFromId){
         const rollover = document.createElement('span');
         rollover.className = 'task-rollover-mark';
@@ -1561,7 +1580,7 @@ function setTaskButtonContent(button, task){
     name.className = 'task-name';
     name.textContent = task.name;
     button.appendChild(name);
-    const label = `${task.name}, ${t(taskStatusLabel[task.status])}`;
+    const label = [task.name,task.important && t('Prioritaire'),t(taskStatusLabel[task.status])].filter(Boolean).join(', ');
     button.setAttribute('aria-label', `${label}. ${t('Appuyer pour changer le statut')}. ${t('Maintenir pour sélectionner')}.`);
     if(button.classList.contains('compact-task')) button.title = label;
 }
@@ -1916,7 +1935,7 @@ function syncRenderedTaskState(task,flagChanged=false){
         button.classList.toggle('is-important', task.important);
         setTaskButtonContent(button, task);
         button.dataset.status = normalizeTaskStatus(task.status);
-        if(flagChanged) feedback(button.querySelector('.task-important-mark') || button);
+        if(flagChanged) feedback(button);
         applyTaskSelectionToRow(row, task);
     });
 }
@@ -2443,6 +2462,7 @@ function makeCompactHabitDay(date,featured){
 function makeCompactCalendarWrap(year, month, mode = 'tasks'){
     const wrap = document.createElement('div');
     wrap.className = 'compact-calendar-wrap';
+    bindCalendarPan(wrap);
     wrap.dataset.monthMode = mode;
     wrap.tabIndex = 0;
     wrap.setAttribute('role','region');
@@ -2850,6 +2870,11 @@ function syncDayNavigationState(){
     const today = formatDateKey(new Date());
     const monthMode = dayPage.dataset.contentMode === 'notes';
     const selected = monthMode ? focusedDateKey.slice(0,7) === today.slice(0,7) : focusedDateKey === today;
+    const date = parseDateKey(focusedDateKey);
+    const stamp = date.toLocaleDateString(locale(),monthMode ? {month:'numeric'} : {day:'numeric'});
+    todayButton.dataset.stamp = stamp;
+    const label = date.toLocaleDateString(locale(),monthMode ? {month:'long',year:'numeric'} : {dateStyle:'long'});
+    todayButton.setAttribute('aria-label',t(monthMode ? 'Ce mois' : 'Aujourd’hui')+' · '+label);
     dayPage.classList.toggle('is-current-day', selected);
     todayButton.classList.toggle('is-selected-day', selected);
     todayButton.setAttribute('aria-pressed', String(selected));
@@ -3569,7 +3594,17 @@ function bindModeToggleSwipe(toggle, onModeChange){
     toggle.addEventListener('pointercancel', restore);
 }
 
-const fontSlider = document.getElementById('fontSlider');
+const fontChoice = document.getElementById('fontChoice');
+const glassRange = document.getElementById('glassRange');
+const glassLevel = document.getElementById('glassLevel');
+const compactDay = document.getElementById('compactDay');
+function previewGlass(value){
+    const percent = value+'%';
+    document.documentElement.style.setProperty('--transparency',value/100);
+    glassRange.style.setProperty('--level',percent);
+    glassRange.setAttribute('aria-valuetext',percent);
+    glassLevel.value = percent;
+}
 const themeSlider = document.getElementById('themeSlider');
 const languageSlider = document.getElementById('languageSlider');
 const statusSettings = document.getElementById('statusSettings');
@@ -3631,9 +3666,15 @@ function renderStatusSettings(){
 function applyPreferences(translateInterface = false){
     const root = document.documentElement;
     root.dataset.theme = preferences.theme;
-    root.dataset.palette = preferences.palette;
+    root.dataset.palette = preferences.theme === 'dark' ? preferences.palette : preferences.lightPalette;
     root.dataset.font = preferences.font;
-    syncModeToggleVisual(fontSlider,preferences.font);
+    root.classList.toggle('compact-date',preferences.compactDay);
+    compactDay.checked = preferences.compactDay;
+    glassRange.value = preferences.transparency;
+    previewGlass(preferences.transparency);
+    fontChoice.replaceChildren(...Object.entries(fontNames).map(([id,name])=>new Option(t(name),id)));
+    fontChoice.value = preferences.font;
+    stylePicker(fontChoice,t('Police'));
     root.lang = preferences.language;
     root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
     for(const key of ['success','missed']){
@@ -3652,7 +3693,7 @@ function applyPreferences(translateInterface = false){
 }
 
 const modeChecks = [...document.querySelectorAll('.mode-choices input')];
-const darkThemes = [...document.querySelectorAll('.palette-grid button')];
+const paletteButtons = [...document.querySelectorAll('.palette-grid button')];
 const swipeSettings = ['swipeLeft','swipeRight'].map(id=>document.getElementById(id));
 
 function updateOptions(){
@@ -3661,8 +3702,9 @@ function updateOptions(){
         input.checked = modes.includes(input.value);
         input.disabled = input.checked && modes.length === 1;
     }
-    for(const button of darkThemes){
-        button.setAttribute('aria-pressed',String(button.dataset.palette === preferences.palette));
+    for(const button of paletteButtons){
+        button.hidden = darkPalettes.includes(button.dataset.palette) !== (preferences.theme === 'dark');
+        button.setAttribute('aria-pressed',String(button.dataset.palette === document.documentElement.dataset.palette));
     }
     for(const select of swipeSettings){
         select.replaceChildren(...Object.entries(gestureLabels).map(([action,label])=>new Option(t(label),action)));
@@ -3698,9 +3740,8 @@ for(const input of modeChecks) input.onchange = () => {
     expandedMonthMode = nextMonth;
     syncHomeModeControl();
 };
-for(const button of darkThemes) button.onclick = () => {
-    preferences.theme = 'dark';
-    savePreference('palette',button.dataset.palette);
+for(const button of paletteButtons) button.onclick = () => {
+    savePreference(preferences.theme === 'dark' ? 'palette' : 'lightPalette',button.dataset.palette);
     feedback(button);
 };
 for(const select of swipeSettings) select.onchange = () => {
@@ -3755,10 +3796,13 @@ function savePreference(key,value){
 applyPreferences(true);
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
-bindModeToggleSwipe(fontSlider,mode => {
-    savePreference('font',mode);
-    feedback(fontSlider.querySelector('[aria-pressed=true]'));
-});
+fontChoice.onchange = () => savePreference('font',fontChoice.value);
+compactDay.onchange = () => {
+    savePreference('compactDay',compactDay.checked);
+    syncDayNavigationState();
+};
+glassRange.oninput = () => previewGlass(glassRange.valueAsNumber);
+glassRange.onchange = () => savePreference('transparency',glassRange.valueAsNumber);
 
 function setMobileDayMode(mode){
     clearTaskSelection();
@@ -3832,24 +3876,35 @@ function bindDateWheel(button){
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const stepWidth = 32;
     const pill = button.parentElement;
+    button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
+    button.setAttribute('aria-describedby','compactHelp');
+    button.addEventListener('keydown',event=>{
+        if(!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        navigateDay((event.key === 'ArrowRight' ? 1 : -1)*direction(),event.repeat);
+    });
     button.addEventListener('pointerdown',event=>{
         if(!event.isPrimary || event.button !== 0) return;
         blockClick = false;
         const compact = button.clientWidth < 66;
         const format = mobileDayMode === 'notes'
-            ? (compact ? {month:'short'} : {month:'short',year:'numeric'})
+            ? (compact ? {month:'numeric'} : {month:'short',year:'numeric'})
             : (compact ? {day:'numeric'} : {day:'numeric',month:'short'});
         press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,format};
         button.setPointerCapture(event.pointerId);
     });
     button.addEventListener('pointermove',event=>{
         if(press?.id !== event.pointerId) return;
-        const dx = (event.clientX - press.x)*direction();
+        const horizontal = (event.clientX - press.x)*direction();
+        const vertical = press.y - event.clientY;
         if(!press.active){
-            if(Math.abs(dx) < 9 || Math.abs(dx) <= Math.abs(event.clientY-press.y)) return;
+            if(Math.max(Math.abs(horizontal),Math.abs(vertical)) < 9) return;
+            press.vertical = Math.abs(vertical) > Math.abs(horizontal);
+            if(press.vertical && !preferences.compactDay) return;
             press.active = blockClick = true;
             pill.classList.add('is-scrubbing');
         }
+        const dx = press.vertical ? vertical : horizontal;
         const count = Math.round(dx/stepWidth);
         if(count !== press.count && Math.abs(dx-press.count*stepWidth) > stepWidth*.58){
             navigateDay(count-press.count,press.moved === true);

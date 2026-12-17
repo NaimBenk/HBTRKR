@@ -141,3 +141,15 @@ test('archiving a carried habit keeps the review and unrelated stars, suppresses
     assert.deepEqual(next['2026-02'].dismissed,[entry.id]);
     assert.deepEqual(goalsByMonth(next,'2026-02').periods.get('2026-02').map(row=>row.id),[other.id]);
 });
+test('theme palettes stay separate and local appearance settings reject invalid values',()=>{
+    const prefs = raw => readPreferences({getItem:()=>JSON.stringify(raw)});
+    const saved = prefs({palette:'dracula',lightPalette:'mist',font:'cairo',compactDay:true,transparency:79.7});
+    assert.equal(saved.palette,'dracula');
+    assert.equal(saved.lightPalette,'mist');
+    assert.equal(saved.transparency,80);
+    assert.equal(saved.compactDay,true);
+    for(const font of ['cairo','atkinson','nunito']) assert.equal(prefs({font}).font,font);
+    assert.equal(prefs({transparency:120}).transparency,100);
+    assert.equal(prefs({transparency:-1}).transparency,0);
+    assert.deepEqual(prefs({palette:'mist',lightPalette:'black',font:'constructor',compactDay:'true',transparency:'80'}),prefs({}));
+});

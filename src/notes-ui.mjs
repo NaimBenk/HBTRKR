@@ -229,7 +229,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             copy.type = 'button';
             const body = el('span','',note.text);
             body.dir = 'auto';
-            if(note.important) copy.append(icon('flag'));
+            if(note.important) copy.setAttribute('aria-label',note.text+' · '+t('Prioritaire'));
             if(!note.text) copy.setAttribute('aria-label',t('Séparateur'));
             copy.append(body);
             line.append(copy);

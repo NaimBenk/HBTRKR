@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261217-5">
+<html lang="fr" class="opening" data-release="20261217-6">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261217-5">
+  <link rel="stylesheet" href="./dist/style.css?v=20261217-6">
 
   <style>
     html { background: var(--bg); }
@@ -446,7 +446,6 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 @keyframes color-picker-in { from { opacity: 0; transform: translateY(-.2rem) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .compact-task-row { display: grid; gap: .18rem; }
-.compact-task-row.is-important .compact-task { border-color: rgba(255,215,0,.55); box-shadow: inset 0 0 0 1px rgba(255,215,0,.09); }
 
 .mobile-day-subline { display: flex; align-items: center; justify-content: center; gap: .55rem; }
 .day-bottom-stack {
@@ -493,7 +492,6 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   background: currentColor;
   box-shadow: 0 0 9px currentColor, inset 0 1px rgba(255,255,255,.35);
 }
-.mobile-task-button.is-important { border-color: rgba(255,215,0,.62); box-shadow: 0 0 0 1px rgba(255,215,0,.14), 0 8px 22px rgba(255,215,0,.08); }
 #dayPage {
   position: relative;
   isolation: isolate;
@@ -569,9 +567,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 .mobile-task-button { display: flex; align-items: center; justify-content: center; gap: .45rem; }
 .mobile-task-button { border-radius: 1.75rem; }
 .mobile-task-empty { padding: 1rem 0 .25rem; }
-.task-important-mark { flex: 0 0 auto; color: var(--priority); font-size: .9em; text-shadow: 0 0 10px rgba(255,215,0,.34); }
 .task-rollover-mark { flex: 0 0 auto; color: currentColor; font-size: .8em; opacity: .58; }
-.compact-task .task-important-mark,
 .compact-task .task-rollover-mark { margin-inline-end: .28rem; }
 .task-name { min-width: 0; }
 .compact-task .task-status-mark { margin-inline-end:.28rem; }
@@ -764,8 +760,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261217-5">
-  <link rel="stylesheet" href="./src/recap.css?v=20261217-5">
+  <link rel="stylesheet" href="./src/frost.css?v=20261217-6">
+  <link rel="stylesheet" href="./src/recap.css?v=20261217-6">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -816,7 +812,6 @@ button:active:not(:disabled) { transform: scale(.97); }
         </button>
         <button id="burgerBtn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="navPanel">
           <svg id="burgerIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
-          <svg id="closeIcon" class="hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
       </div>
     </div>
@@ -1064,7 +1059,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 
   <!-- Panneau menu -->
   <aside id="navPanel" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true"
-         class="hidden fixed glass transition-transform duration-300 overflow-y-auto"
+         class="hidden fixed glass overflow-y-auto"
          style="visibility:hidden">
     <div id="menuPane">
     <div class="menu-head">
@@ -1117,23 +1112,33 @@ button:active:not(:disabled) { transform: scale(.97); }
         </div>
     </section>
     <section class="nav-section preferences">
-      <h3 id="fontTitle">Police</h3>
-      <div id="fontSlider" class="mobile-mode-toggle preference-slider" role="group" aria-labelledby="fontTitle">
-        <button type="button" class="mobile-mode-option" data-mode="system">Système</button>
-        <button type="button" class="mobile-mode-option" data-mode="sans">Manrope</button>
-        <button type="button" class="mobile-mode-option" data-mode="serif">Lora</button>
+      <div class="setting-row">
+        <h3 id="fontTitle">Police</h3>
+        <div class="font-choice"><select id="fontChoice" class="goal-select" aria-labelledby="fontTitle"></select></div>
       </div>
-    </section>
-    <section class="nav-section preferences">
-      <h3 id="paletteTitle">Palette sombre</h3>
+      <div class="setting-row">
+        <label for="glassRange">Transparence</label>
+        <output for="glassRange" id="glassLevel"></output>
+      </div>
+      <input id="glassRange" type="range" min="0" max="100" step="1" value="52">
+      <h3 id="paletteTitle">Palettes</h3>
       <div class="palette-grid" role="group" aria-labelledby="paletteTitle">
         <button type="button" data-palette="graphite">Graphite</button>
         <button type="button" data-palette="navy">Navy</button>
         <button type="button" data-palette="dracula">Dracula</button>
         <button type="button" data-palette="black">Jet Black</button>
+        <button type="button" data-palette="snow" hidden>Neige</button>
+        <button type="button" data-palette="mist" hidden>Brume</button>
+        <button type="button" data-palette="sand" hidden>Sable</button>
+        <button type="button" data-palette="lilac" hidden>Lilas</button>
       </div>
     </section>
     <section class="nav-section preferences">
+      <label class="setting-row compact-setting">
+        <span>Date compacte</span>
+        <input id="compactDay" type="checkbox" role="switch" aria-describedby="compactHelp">
+      </label>
+      <p id="compactHelp">Glisse pour changer de date. Appuie pour revenir à aujourd’hui.</p>
       <h3 id="modesTitle">Modes visibles</h3>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
         <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
@@ -1222,6 +1227,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261217-5"></script>
+  <script type="module" src="./app.js?v=20261217-6"></script>
 </body>
 </html>
