@@ -359,7 +359,7 @@
 }
 #dayPage[data-content-mode="notes"]::before { --day-tint:transparent; }
 #dayPage { overflow-x:clip; }
-.day-heading { margin-block-end:2.05rem; padding-bottom:.5rem; }
+.day-heading { margin-block-end:2.3rem; padding-bottom:.5rem; }
 :root[lang=ar] #dayTitle { line-height:1.35; }
 #dayPage[data-content-mode="notes"] #dayTitle { font-variant-numeric:tabular-nums; }
 #dayPage[data-content-mode="notes"] .mobile-day-subline,
