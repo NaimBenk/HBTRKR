@@ -2,8 +2,9 @@ import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
+import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261218-1';
+import { SyncClient } from './src/sync-client.mjs?v=20261218-2';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -448,7 +449,8 @@ function backupSummary(source){
     const separators = source.tasks.length - tasks;
     const completedHabits = Object.values(source.completions).reduce((total, day) => total + Object.keys(day).length, 0);
     const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,0);
-    return `${source.habits.length} habitude${source.habits.length !== 1 ? 's' : ''}, ${tasks} tâche${tasks !== 1 ? 's' : ''}, ${separators} séparation${separators !== 1 ? 's' : ''} et ${completedHabits} validation${completedHabits !== 1 ? 's' : ''}` + (notes ? ' · '+t('Notes')+' '+notes : '');
+    const counts = [['Habitudes',source.habits.length],['Tâches',tasks],['Séparateurs',separators],['Validations',completedHabits],['Notes',notes]];
+    return counts.filter(([,n])=>n).map(([label,n])=>t(label)+' '+n).join(' · ');
 }
 
 function getHabitStatus(dateKey, habitName){
@@ -601,7 +603,7 @@ const fileInput = document.getElementById('fileInput');
 fileInput.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if(!initialSynced){ fileInput.value = ''; showToast('Attends le chargement de tes données avant un import.', 'error'); return; }
+    if(!initialSynced){ fileInput.value = ''; showToast(t('Attends le chargement de tes données avant un import.'), 'error'); return; }
 
     try {
     if(file.size > MAX_BACKUP_BYTES) throw new Error('backup-too-large');
@@ -621,7 +623,7 @@ fileInput.addEventListener('change', async (e) => {
     closeDayColorPicker();
     renderVisibleDataAfterFullChange();
     if(!await persistDebounced(0)) return;
-    showToast(`Importation réussie · ${backupSummary(data)}.`);
+    showToast([t('Importation réussie'),backupSummary(data)].filter(Boolean).join(' · '));
 
     } catch (err) {
     console.error("Erreur d'import JSON :", err);
@@ -653,7 +655,7 @@ window.addEventListener('beforeinstallprompt', event => {
 
 window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
-    showToast('HBTRK est installé.');
+    showToast(t('HBTRK est installé.'));
 });
 
 const appTitle = document.getElementById('appTitle');
@@ -714,50 +716,25 @@ const localizedWeekdays = width => {
 };
 let shortWeekdays = localizedWeekdays('short'), narrowWeekdays = localizedWeekdays('narrow');
 
-const isHabitActiveOn = (h, dateKey) => {
+const isHabitActiveOn = (h, dateKey, date) => {
     if(h.deletedAt && dateKey >= h.deletedAt) return false;
     if(dateKey < h.startDate){
         h = h.periods?.find(period=>dateKey >= period.startDate && dateKey < period.deletedAt);
         if(!h) return false;
     }
-    const d = parseDateKey(dateKey);
-    const start = parseDateKey(h.startDate);
-
-    // weekly
-    if (h.mode === "weekly") {
-    if (!Array.isArray(h.daysOfWeek)) return false;
-    const dow = d.getDay(); // 0=dimanche ... 6=samedi
-    return h.daysOfWeek.includes(dow);
+    // Calendar and recap loops share one local date across all habits in a day.
+    const d = date || parseDateKey(dateKey);
+    if(h.mode === 'weekly') return Array.isArray(h.daysOfWeek) && h.daysOfWeek.includes(d.getDay());
+    if(h.mode === 'interval'){
+        if(typeof h.everyXDays !== 'number' || h.everyXDays < 1) return false;
+        const days = calendarDayNumber(d) - calendarDayNumber(parseDateKey(h.startDate));
+        return days >= 0 && days % h.everyXDays === 0;
     }
-
-    // interval
-    if (h.mode === "interval") {
-    if (typeof h.everyXDays !== "number" || h.everyXDays < 1) return false;
-    const diffDays = calendarDayNumber(d) - calendarDayNumber(start);
-    return diffDays >= 0 && diffDays % h.everyXDays === 0;
-    }
-
-    // monthly
-    if (h.mode === "monthly") {
-    if (typeof h.dayOfMonth !== "number") return false;
-    const dayNum = d.getDate(); // 1..31
-    return dayNum === h.dayOfMonth;
-    }
-
-    // fallback: si ancien format "frequency" existe encore dans des anciennes données
-    if (h.frequency === 'daily') return true;
-    if (h.frequency === 'weekly') {
-    // compat très minimaliste : lundi uniquement
-    const dow = d.getDay();
-    return dow === 1;
-    }
-    if (h.frequency === 'monthly') {
-    return d.getDate() === 1;
-    }
-
-    return false;
+    if(h.mode === 'monthly') return d.getDate() === h.dayOfMonth;
+    // Legacy schedules without an explicit mode.
+    return h.frequency === 'daily' || (h.frequency === 'weekly' && d.getDay() === 1)
+        || (h.frequency === 'monthly' && d.getDate() === 1);
 };
-
 
 const getCompletionRate = (dateKey)=>{ const activeHabits = data.habits.filter(h=>isHabitActiveOn(h,dateKey)); if(activeHabits.length===0) return 0; const completed = activeHabits.filter(h=>isHabitDone(dateKey, h.name)).length; return completed / activeHabits.length; };
 
@@ -977,7 +954,7 @@ menuExport.onclick = () => {
     a.click();
     a.remove();
     window.setTimeout(()=>URL.revokeObjectURL(url), 1000);
-    showToast(`Sauvegarde exportée · ${backupSummary(backup.data)}.`);
+    showToast([t('Sauvegarde exportée'),backupSummary(backup.data)].filter(Boolean).join(' · '));
     closeNavPanel();
 };
 
@@ -992,7 +969,7 @@ menuInstall.onclick = async () => {
         deferredInstallPrompt.prompt();
         const choice = await deferredInstallPrompt.userChoice;
         deferredInstallPrompt = null;
-        if(choice.outcome === 'accepted') showToast('Installation lancée.');
+        if(choice.outcome === 'accepted') showToast(t('Installation lancée.'));
         return;
     }
     modalInstall.classList.remove('hidden');
@@ -1006,9 +983,10 @@ closeInstall.onclick = () => {
 };
 
 function habitStreakHistory(habitName, throughDateKey){
+    let history = caches.streaks.get(habitName);
+    if(history?.values.has(throughDateKey)) return history;
     const habit = data.habits.find(h=>h.name===habitName);
     if(!habit) return null;
-    let history = caches.streaks.get(habitName);
     if(!history){
         history = { next:parseDateKey(habit.periods?.[0]?.startDate || habit.startDate), values:new Map(), current:0, best:0 };
         caches.streaks.set(habitName, history);
@@ -1018,7 +996,7 @@ function habitStreakHistory(habitName, throughDateKey){
     // every calendar cell/badge. Local dates also handle DST and rest days.
     while(history.next <= through){
         const key = formatDateKey(history.next);
-        if(isHabitActiveOn(habit, key)){
+        if(isHabitActiveOn(habit, key, history.next)){
             history.current = isHabitDone(key, habitName) ? history.current + 1 : 0;
             history.best = Math.max(history.best, history.current);
         }
@@ -1034,14 +1012,25 @@ function computeStreakForHabit(habitName, asOfDateKey){
 
 function computeBestStreakCached(habitName){
     if(caches.bestStreak.has(habitName)) return caches.bestStreak.get(habitName);
-    const keys = Object.keys(data.completions).sort();
-    if(keys.length===0){ caches.bestStreak.set(habitName,0); return 0; }
-    const best = habitStreakHistory(habitName, keys[keys.length-1])?.best || 0;
+    let last = '';
+    for(const key of Object.keys(data.completions)) if(key > last) last = key;
+    const best = last ? habitStreakHistory(habitName,last)?.best || 0 : 0;
     caches.bestStreak.set(habitName,best); return best;
 }
 
 function monthRateCached(h, year, month){ const key=`${h.name}|${year}-${month}`; if(caches.monthRate.has(key)) return caches.monthRate.get(key); const r = monthRate(h, year, month); caches.monthRate.set(key,r); return r; }
-function monthRate(h, year, month){ const daysInMonth = new Date(year, month+1, 0).getDate(); let activeDays = 0, doneDays = 0; for(let d=1; d<=daysInMonth; d++){ const dk = formatDateKey(new Date(year, month, d)); if(isHabitActiveOn(h, dk)){ activeDays++; if(isHabitDone(dk, h.name)) doneDays++; } } return activeDays===0 ? 0 : doneDays/activeDays; }
+function monthRate(h, year, month){
+    const days = new Date(year, month+1, 0).getDate();
+    let planned = 0, done = 0;
+    for(let d=1;d<=days;d++){
+        const date = new Date(year,month,d);
+        const key = formatDateKey(date);
+        if(!isHabitActiveOn(h,key,date)) continue;
+        planned++;
+        if(isHabitDone(key,h.name)) done++;
+    }
+    return planned ? done/planned : 0;
+}
 
 function expandedMonthCard(year, month){
     return document.querySelector(`.month-task-card[data-year="${year}"][data-month="${month}"]`);
@@ -1063,13 +1052,14 @@ function refreshHomeMonthCard(year, month, { animate = true } = {}){
 function scrollExpandedMonthIntoView(year, month, dateKey = null){
     requestAnimationFrame(() => requestAnimationFrame(() => {
         const card = expandedMonthCard(year, month);
-        if(!card) return;
+        if(!card?.classList.contains('is-expanded') || homePage.classList.contains('hidden')) return;
         const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
         const target = focusedDay || card;
         // Don't animate through years of lazy calendar placeholders on entry.
         const farAway = Math.abs(target.getBoundingClientRect().top) > window.innerHeight * 1.5;
         const behavior = farAway ? 'instant' : calendarScrollBehavior();
-        target.scrollIntoView({ block:focusedDay ? 'center' : 'start', inline:'nearest', behavior });
+        const tall = focusedDay && focusedDay.offsetHeight > window.innerHeight-180;
+        target.scrollIntoView({ block:focusedDay && !tall ? 'center' : 'start', inline:'nearest', behavior });
         if(!focusedDay) return;
         const wrap = focusedDay.closest('.compact-calendar-wrap');
         if(wrap){
@@ -1078,7 +1068,7 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
             const targetLeft = wrap.scrollLeft + dayBounds.left - wrapBounds.left - (wrap.clientWidth - dayBounds.width) / 2;
             wrap.scrollTo({ left:targetLeft, behavior });
         }
-        focusedDay.focus({ preventScroll:true });
+        focusedDay.querySelector('.compact-day-number')?.focus({ preventScroll:true });
     }));
 }
 
@@ -1176,7 +1166,7 @@ function makeHomeMonthCard(y, m){
         expand.type='button';
         expand.className='month-expand-button';
         expand.setAttribute('aria-label', `${t('Développer')} · ${monthNameLong(m)} ${y}`);
-        expand.title='Développer le mois';
+        expand.title=expand.getAttribute('aria-label');
         expand.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
         // Keep the title dedicated to the recap. The rest of the card is one target.
         month.onclick = event => {
@@ -1212,16 +1202,18 @@ function makeHomeMonthCard(y, m){
         const first=new Date(y,m,1);
         const total=new Date(y,m+1,0).getDate();
         const offset=(first.getDay() + 6) % 7;
+        const entryDay = y===currentYear && m===currentMonth ? new Date().getDate() : 1;
         for(let i=0;i<offset;i++) days.appendChild(Object.assign(document.createElement('div'),{innerHTML:'\u00A0'}));
         for(let d=1; d<=total; d++){
             const date=new Date(y,m,d);
             const dk=formatDateKey(date);
             const btn=document.createElement('button');
             btn.className='day-cell text-[11px]';
+            btn.tabIndex = d === entryDay ? 0 : -1;
             btn.textContent=d;
             btn.dataset.dateKey=dk;
             btn.setAttribute('aria-label', calendarDateLabel.format(date));
-            applyDayCellStyle(btn, dk);
+            applyDayCellStyle(btn, dk, date);
             syncCurrentDayMarker(btn, dk);
             days.appendChild(btn);
         }
@@ -1229,6 +1221,28 @@ function makeHomeMonthCard(y, m){
     }
     return month;
 }
+
+// One tab stop per mini-calendar. Arrow keys also work on the expanded day headers.
+yearsContainer.addEventListener('keydown',event=>{
+    if(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const day = event.target.closest('.day-cell,.compact-day-number');
+    if(!day) return;
+    const direction = document.dir==='rtl' ? -1 : 1;
+    const moves = {ArrowLeft:-direction,ArrowRight:direction,ArrowUp:-7,ArrowDown:7};
+    if(!Object.hasOwn(moves,event.key) && !['Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const mini = day.classList.contains('day-cell');
+    const days = [...day.closest('.month-task-card').querySelectorAll(mini ? '.day-cell' : '.compact-day-number')];
+    const index = event.key==='Home' ? 0 : event.key==='End' ? days.length-1 : days.indexOf(day)+moves[event.key];
+    const next = days[index];
+    if(!next || next===day) return;
+    if(mini){
+        day.tabIndex = -1;
+        next.tabIndex = 0;
+    }
+    next.focus({preventScroll:true});
+    next.scrollIntoView({block:'nearest',inline:'nearest'});
+});
 
 function ensureYearRendered(y, parent = yearsContainer){
     if(document.getElementById('year-'+y) || parent.querySelector?.(`#year-${y}`)) return;
@@ -1252,7 +1266,7 @@ function ensureYearRendered(y, parent = yearsContainer){
     const load = document.createElement('button');
     load.type = 'button';
     load.className = 'app-button app-button--ghost';
-    load.textContent = `Afficher le calendrier de ${y}`;
+    load.textContent = t('Afficher le calendrier')+' · '+y;
     load.onclick = () => {
         mountYearCalendar(el);
         el.querySelector('.month-name-button')?.focus();
@@ -1388,7 +1402,9 @@ function openDayColorPicker(anchor, dateKey, onApplied){
     picker.onkeydown = event => {
         if(event.key === 'Tab'){ closeDayColorPicker(); return; }
         const items = [...picker.children];
-        const delta = {ArrowUp:-1,ArrowDown:1,ArrowLeft:-1,ArrowRight:1}[event.key];
+        const dir = document.dir==='rtl' ? -1 : 1;
+        const columns = picker.classList.contains('is-grid') ? 4 : 1;
+        const delta = {ArrowUp:-columns,ArrowDown:columns,ArrowLeft:-dir,ArrowRight:dir}[event.key];
         if(!delta) return;
         event.preventDefault();
         items[(items.indexOf(event.target)+delta+items.length)%items.length].focus({preventScroll:true});
@@ -1485,8 +1501,7 @@ function taskMonthStats(year, month){
 
 function compactMonthMeta(year, month){
     const stats = taskMonthStats(year, month);
-    if (!stats.total) return 'Aucune tâche';
-    return `${stats.done}/${stats.total} terminées · ${Math.round(stats.rate * 100)}%`;
+    return stats.total ? monthProgress(t('Tâches terminées'),stats) : t('Aucune tâche');
 }
 
 function habitMonthStats(year, month){
@@ -1494,11 +1509,13 @@ function habitMonthStats(year, month){
     let total = 0;
     let done = 0;
     for(let day = 1; day <= totalDays; day++){
-        const dateKey = formatDateKey(new Date(year, month, day));
-        data.habits.filter(habit => isHabitActiveOn(habit, dateKey)).forEach(habit => {
+        const date = new Date(year, month, day);
+        const dateKey = formatDateKey(date);
+        for(const habit of data.habits){
+            if(!isHabitActiveOn(habit,dateKey,date)) continue;
             total++;
-            if(isHabitDone(dateKey, habit.name)) done++;
-        });
+            if(isHabitDone(dateKey,habit.name)) done++;
+        }
     }
     return { total, done, rate:total ? done / total : 0 };
 }
@@ -1506,8 +1523,11 @@ function habitMonthStats(year, month){
 function expandedMonthMeta(year, month, mode){
     if(mode === 'tasks') return compactMonthMeta(year, month);
     const stats = habitMonthStats(year, month);
-    if(!stats.total) return 'Aucune habitude active';
-    return `${stats.done}/${stats.total} habitudes cochées · ${Math.round(stats.rate * 100)}%`;
+    return stats.total ? monthProgress(t('Habitudes réalisées'),stats) : t('Aucune habitude planifiée');
+}
+
+function monthProgress(label,stats){
+    return label+' · \u2066'+stats.done+' / '+stats.total+'\u2069 · '+Math.round(stats.rate*100)+'%';
 }
 
 const taskStatusLabel = {
@@ -1540,18 +1560,18 @@ async function renameTask(task){
     });
     if(proposed === null) return false;
     task = data.tasks.find(current => current.id === task.id);
-    if(!task){ showToast('Cette tâche a été supprimée sur un autre appareil.', 'error'); return false; }
+    if(!task){ showToast(t('Cette tâche a été supprimée sur un autre appareil.'), 'error'); return false; }
     if(task.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const nextName = proposed.trim().replace(/\s+/g, ' ');
     if(!nextName || nextName === task.name) return false;
     if(!isTitle && findTaskNameConflict(nextName, task.date, task.parentId, task)){
-        showToast('Cette tâche existe déjà dans cette liste.', 'error');
+        showToast(t('Cette tâche existe déjà dans cette liste.'), 'error');
         return false;
     }
     task.name = nextName;
     syncRenderedTaskState(task);
     persistDebounced(0);
-    showToast(isTitle ? 'Titre renommé.' : 'Tâche renommée.');
+    showToast(t(isTitle ? 'Titre renommé.' : 'Tâche renommée.'));
     return true;
 }
 
@@ -1823,7 +1843,7 @@ async function duplicateSelectedTasksTomorrow(){
     rerenderTaskViews(tomorrow,true);
     if(!await persistDebounced(0)) return;
     const label = parseDateKey(tomorrow).toLocaleDateString(locale(), { day:'numeric', month:'long' });
-    showToast(`Sélection dupliquée au ${label}.`);
+    showToast(t('Sélection dupliquée')+' · '+label);
 }
 
 function clearHabitSelection(){
@@ -1987,7 +2007,7 @@ async function deleteTaskDirect(task){
     rerenderTaskViews(taskDate,true);
     if(taskSelection) refreshTaskSelection();
     persistDebounced();
-    showToast(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.');
+    showToast(t(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.'));
 }
 
 function previewSwipe(state,row,surface,reveal,deltaX,kind,important=false){
@@ -2139,7 +2159,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
                 resetSwipe();
                 releaseTaskClickSuppression(row);
                 await setTaskImportant(task, nextImportant);
-                showToast(nextImportant ? 'Tâche marquée comme importante.' : 'Flag important retiré.');
+                showToast(t(nextImportant ? 'Tâche marquée comme importante.' : 'Priorité retirée.'));
                 return;
             }
             resetSwipe();
@@ -2188,6 +2208,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
 
 function bindTaskKeyboardShortcuts(button, task){
     button.addEventListener('keydown', event => {
+        if(event.ctrlKey || event.metaKey || event.isComposing) return;
         if(event.shiftKey && event.code === 'Space'){
             event.preventDefault();
             toggleTaskSelection(task);
@@ -2302,20 +2323,17 @@ async function addCompactTask(dateKey){
         if(!isChild && kind === 'task') parentIds.set(index, id);
         added[isChild ? 'child' : kind === 'separator' && name ? 'title' : kind]++;
     }
-    const childNotice = skippedChildren ? ' Les sous-tâches ignorées doivent avoir un nom et suivre une tâche principale.' : '';
-    if(!Object.values(added).some(Boolean)){
-        showToast(skippedDuplicates ? `Toutes les tâches valides existent déjà.${childNotice}` : childNotice.trim(), 'error');
-        return;
+    const count = Object.values(added).reduce((sum,n)=>sum+n,0);
+    const messages = [];
+    if(count){
+        rerenderTaskViews(dateKey,true);
+        persistDebounced();
+        const tasks = added.task + added.child;
+        messages.push(tasks > 1 ? t('Tâches ajoutées')+' · '+tasks : t(tasks ? 'Tâche ajoutée' : 'Liste mise à jour'));
     }
-    rerenderTaskViews(dateKey,true);
-    persistDebounced();
-    const summary = [
-        added.task ? `${added.task} tâche${added.task > 1 ? 's' : ''}` : '',
-        added.child ? `${added.child} sous-tâche${added.child > 1 ? 's' : ''}` : '',
-        added.title ? `${added.title} titre${added.title > 1 ? 's' : ''}` : '',
-        added.separator ? `${added.separator} séparation${added.separator > 1 ? 's' : ''}` : ''
-    ].filter(Boolean).join(' et ');
-    showToast(`Ajout : ${summary}.${skippedDuplicates ? ` ${skippedDuplicates} doublon${skippedDuplicates > 1 ? 's' : ''} ignoré${skippedDuplicates > 1 ? 's' : ''}.` : ''}${childNotice}`);
+    if(skippedDuplicates) messages.push(t('Doublons ignorés')+' · '+skippedDuplicates);
+    if(skippedChildren) messages.push(t('Chaque sous-tâche doit avoir un nom et suivre une tâche.'));
+    if(messages.length) showToast(messages.join('  ·  '),count ? 'info' : 'error');
 }
 
 function rerenderTaskViews(dateKey,animate=false){
@@ -2357,9 +2375,20 @@ function decorateExpandedMonthDay(day, dateKey, mode){
 function makeCompactDayHead(date, dateKey, completionRate){
     const head = document.createElement('div');
     head.className = 'compact-day-head';
-    const number = document.createElement('span');
+    const number = document.createElement('button');
+    number.type = 'button';
     number.className = 'compact-day-number';
     number.textContent = date.getDate();
+    number.dataset.weekday = shortWeekdays[(date.getDay()+6)%7];
+    number.dataset.today = t('Auj.');
+    number.title = t('Ouvrir la vue Jour')+' · '+calendarDateLabel.format(date);
+    number.setAttribute('aria-label',number.title);
+    number.onclick = event=>{
+        expandedMonthFocusDateKey = dateKey;
+        mobileDayMode = expandedMonthMode;
+        showDayPage(dateKey);
+        if(!event.detail) dayTitle.focus({preventScroll:true});
+    };
     const rate = document.createElement('span');
     rate.className = 'compact-day-rate';
     rate.textContent = `${Math.round(completionRate * 100)}%`;
@@ -2384,7 +2413,8 @@ function makeCompactTaskDay(date, dayTasks = tasksForDate(formatDateKey(date))){
     day.className = 'compact-day';
     day.dataset.dateKey = dateKey;
     decorateExpandedMonthDay(day, dateKey, 'tasks');
-    day.setAttribute('aria-label', `${date.toLocaleDateString(locale(), { weekday:'long', day:'numeric', month:'long' })} · ${t('Tâches')}`);
+    day.setAttribute('role','group');
+    day.setAttribute('aria-label', `${calendarDateLabel.format(date)} · ${t('Tâches')}`);
 
     const list = document.createElement('div');
     list.className = 'compact-task-list';
@@ -2416,7 +2446,8 @@ function refreshExpandedHabitMetrics(dateKey){
 }
 
 function activeHabitRows(date,featured){
-    const active = data.habits.filter(habit=>isHabitActiveOn(habit,date));
+    const day = parseDateKey(date);
+    const active = data.habits.filter(habit=>isHabitActiveOn(habit,date,day));
     return active.sort((a,b)=>Number(featured.has(b.id))-Number(featured.has(a.id)));
 }
 
@@ -2458,7 +2489,8 @@ function makeCompactHabitDay(date,featured){
     day.className = 'compact-day compact-habit-day';
     day.dataset.dateKey = dateKey;
     decorateExpandedMonthDay(day, dateKey, 'habits');
-    day.setAttribute('aria-label', `${date.toLocaleDateString(locale(), { weekday:'long', day:'numeric', month:'long' })} · ${t('Habitudes')}`);
+    day.setAttribute('role','group');
+    day.setAttribute('aria-label', `${calendarDateLabel.format(date)} · ${t('Habitudes')}`);
 
     const list = document.createElement('div');
     list.className = 'compact-habit-list';
@@ -2466,13 +2498,14 @@ function makeCompactHabitDay(date,featured){
     if(!activeHabits.length){
         const empty = document.createElement('div');
         empty.className = 'compact-habit-empty';
-        empty.textContent = 'Repos';
+        empty.textContent = t('Repos');
         list.appendChild(empty);
     } else {
         activeHabits.forEach(habit => list.appendChild(makeCompactHabitRow(habit, dateKey,featured)));
     }
 
-    day.append(makeCompactDayHead(date, dateKey, getCompletionRate(dateKey)), list);
+    const rate = activeHabits.length ? activeHabits.filter(h=>isHabitDone(dateKey,h.name)).length/activeHabits.length : 0;
+    day.append(makeCompactDayHead(date, dateKey, rate), list);
     return day;
 }
 
@@ -2513,8 +2546,15 @@ function makeCompactCalendarWrap(year, month, mode = 'tasks'){
     return wrap;
 }
 
-function applyDayCellStyle(btn, dk){
-    const active = data.habits.filter(habit => isHabitActiveOn(habit, dk));
+function applyDayCellStyle(btn, dk, date){
+    // Empty dates cannot have progress or a record, including after an undo.
+    if(!data.completions[dk]){
+        btn.classList.remove('gold','has-progress');
+        btn.style.removeProperty('--completion');
+        return;
+    }
+    const day = date || parseDateKey(dk);
+    const active = data.habits.filter(habit => isHabitActiveOn(habit, dk,day));
     const completed = active.filter(habit => isHabitDone(dk, habit.name));
     const rate = active.length ? completed.length / active.length : 0;
     const allGold = rate === 1 && completed.every(habit =>
@@ -2687,7 +2727,7 @@ closeDayPanel();
 
 
 const clamp3 = (n)=>{ const s = String(Math.max(0, n|0)); return s.length>3 ? s.slice(0,3) : s; };
-const makeStreakBadge=(cur,best,isBestNow)=>{ const span=document.createElement('span'); span.className='streak-badge'+(isBestNow && cur>0 ? ' streak-badge--best':'' ); span.textContent=`${clamp3(cur)}/${clamp3(best)}`; span.title='Série actuelle / meilleur record'; return span; };
+const makeStreakBadge=(cur,best,isBestNow)=>{ const span=document.createElement('span'); span.className='streak-badge'+(isBestNow && cur>0 ? ' streak-badge--best':'' ); span.textContent=`${clamp3(cur)}/${clamp3(best)}`; span.title=t('Série actuelle / meilleur record'); return span; };
 
 let persistTimer = null;
 
@@ -3063,7 +3103,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
         name.textContent = h.name;
         const streak = document.createElement('span');
         streak.className = 'compact-habit-streak';
-        streak.title = 'Série actuelle / meilleur record';
+        streak.title = t('Série actuelle / meilleur record');
         btn.append(name, streak);
     } else {
         const width = isDayView ? ['w-4/5'] : ['w-auto'];
@@ -3118,12 +3158,12 @@ async function renameHabit(habit, onChanged){
     });
     if(proposed === null) return false;
     habit = data.habits.find(current => current.id === habit.id);
-    if(!habit){ showToast('Cette habitude a été supprimée sur un autre appareil.', 'error'); return false; }
+    if(!habit){ showToast(t('Cette habitude a été supprimée sur un autre appareil.'), 'error'); return false; }
     if(habit.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const newName = proposed.trim().replace(/\s+/g, ' ');
     if(!newName || newName === habit.name) return false;
     if(findHabitNameConflict(newName, habit)){
-        showToast('Ce nom est déjà utilisé.', 'error');
+        showToast(t('Ce nom est déjà utilisé.'), 'error');
         return false;
     }
     const oldName = habit.name;
@@ -3141,7 +3181,7 @@ async function renameHabit(habit, onChanged){
     if(typeof onChanged === 'function') onChanged();
     else renderYears();
     persistDebounced(0);
-    showToast('Habitude renommée.');
+    showToast(t('Habitude renommée.'));
     return true;
 }
 
@@ -3161,7 +3201,7 @@ async function deleteHabitFromDate(habit, dateKey, onChanged){
     syncMobileDayMode();
     refreshOpenSummaries();
     persistDebounced(0);
-    showToast('Habitude supprimée à partir de cette date.');
+    showToast(t('Habitude supprimée à partir de cette date.'));
 }
 
 function applyHabitOrder(orderedNames){
@@ -3399,7 +3439,7 @@ function populateHabits(dateKey, container, minimal=false){
     if(actives.length===0){
         const empty = document.createElement('div');
         empty.className = 'mobile-habit-empty';
-        empty.textContent = t('Aucune habitude planifiée');
+        empty.append(icon('calendar'),t('Aucune habitude planifiée'));
         container.append(empty);
         return;
     }
@@ -3423,12 +3463,7 @@ function populateHabits(dateKey, container, minimal=false){
             }
             row.remove();
             markHomeRenderDirty();
-            if(!container.querySelector('.mobile-habit-row')){
-                const empty = document.createElement('div');
-                empty.className = 'mobile-habit-empty text-sm frost-muted';
-                empty.textContent = 'Aucune habitude active.';
-                container.insertBefore(empty, container.querySelector('.mobile-habit-gesture-hint'));
-            }
+            if(!container.querySelector('.mobile-habit-row')) rerenderSelf();
         };
         bindHabitPointerGestures({
             row,
@@ -3520,9 +3555,10 @@ function populateMobileTasks(dateKey, container){
     const tasks = tasksForDate(dateKey);
     if(!tasks.length){
         const empty = document.createElement('div');
-        empty.className = 'text-sm frost-muted mobile-task-empty';
-        empty.textContent = t('Aucune tâche prévue.');
+        empty.className = 'mobile-task-empty';
+        empty.append(icon('list'),t('Aucune tâche prévue.'));
         container.appendChild(empty);
+        return;
     }
     tasks.forEach(task => container.appendChild(makeMobileTaskRow(task)));
     const hint = document.createElement('div');
@@ -3696,27 +3732,49 @@ function renderStatusSettings(){
     statusSettings.parentElement.after(palette);
 }
 
-function applyPreferences(translateInterface = false){
+function applyPreferences(changed){
     const root = document.documentElement;
-    root.dataset.theme = preferences.theme;
-    root.dataset.palette = preferences.theme === 'dark' ? preferences.palette : preferences.lightPalette;
-    root.dataset.font = preferences.font;
-    root.classList.toggle('compact-date',preferences.compactDay);
-    compactDay.checked = preferences.compactDay;
-    reverseScroll.checked = preferences.reverseScroll;
-    tutorial.checked = preferences.tutorial;
-    root.classList.toggle('tutorial-off',!preferences.tutorial);
-    for(const [control,id] of tutorialDescriptions){
-        if(preferences.tutorial) control.setAttribute('aria-describedby',id);
-        else control.removeAttribute('aria-describedby');
+    const init = !changed;
+    const translate = init || changed === 'language';
+    if(init || changed === 'font') root.dataset.font = preferences.font;
+    if(init || changed === 'compactDay'){
+        root.classList.toggle('compact-date',preferences.compactDay);
+        compactDay.checked = preferences.compactDay;
     }
-    glassRange.value = preferences.transparency;
-    previewGlass(preferences.transparency);
-    fontChoice.replaceChildren(...Object.entries(fontNames).map(([id,name])=>new Option(t(name),id)));
-    fontChoice.value = preferences.font;
-    stylePicker(fontChoice,t('Police'));
-    root.lang = preferences.language;
-    root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
+    if(init) reverseScroll.checked = preferences.reverseScroll;
+    if(init || changed === 'tutorial'){
+        tutorial.checked = preferences.tutorial;
+        root.classList.toggle('tutorial-off',!preferences.tutorial);
+        for(const [control,id] of tutorialDescriptions){
+            if(preferences.tutorial) control.setAttribute('aria-describedby',id);
+            else control.removeAttribute('aria-describedby');
+        }
+    }
+    if(init || changed === 'transparency'){
+        glassRange.value = preferences.transparency;
+        previewGlass(preferences.transparency);
+    }
+    if(translate){
+        root.lang = preferences.language;
+        root.dir = preferences.language === 'ar' ? 'rtl' : 'ltr';
+        for(const update of staticTranslations) update();
+        fontChoice.replaceChildren(...Object.entries(fontNames).map(([id,name])=>new Option(t(name),id)));
+        fontChoice.value = preferences.font;
+        stylePicker(fontChoice,t('Police'));
+        syncModeToggleVisual(languageSlider, preferences.language);
+    }
+    if(init || ['theme','palette','lightPalette'].includes(changed)){
+        root.dataset.theme = preferences.theme;
+        root.dataset.palette = preferences.theme === 'dark' ? preferences.palette : preferences.lightPalette;
+        document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
+    }
+    if(translate || changed === 'theme') syncModeToggleVisual(themeSlider, preferences.theme);
+    if(init || ['theme','success','missed'].includes(changed)) applyStatusColors(root);
+    if(translate || ['theme','success','missed'].includes(changed)) renderStatusSettings();
+    if(translate || ['modes','theme','palette','lightPalette','swipeLeft','swipeRight'].includes(changed)) updateOptions(translate);
+}
+
+function applyStatusColors(root){
     for(const key of ['success','missed']){
         const colors = colorPalettes[preferences[key]][preferences.theme];
         ['bg','ink','edge'].forEach((part,index) => root.style.setProperty(`--${key}-${part}`,colors[index]));
@@ -3724,19 +3782,13 @@ function applyPreferences(translateInterface = false){
     const edge = colorPalettes[preferences.success][preferences.theme][2];
     const rgb = edge.slice(1).match(/../g).map(hex => parseInt(hex,16));
     root.style.setProperty('--accent-rgb', rgb.join(','));
-    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
-    syncModeToggleVisual(themeSlider, preferences.theme);
-    syncModeToggleVisual(languageSlider, preferences.language);
-    if(translateInterface) for(const update of staticTranslations) update();
-    renderStatusSettings();
-    updateOptions();
 }
 
 const modeChecks = [...document.querySelectorAll('.mode-choices input')];
 const paletteButtons = [...document.querySelectorAll('.palette-grid button')];
 const swipeSettings = ['swipeLeft','swipeRight'].map(id=>document.getElementById(id));
 
-function updateOptions(){
+function updateOptions(translate = false){
     const modes = preferences.modes;
     for(const input of modeChecks){
         input.checked = modes.includes(input.value);
@@ -3746,7 +3798,7 @@ function updateOptions(){
         button.hidden = darkPalettes.includes(button.dataset.palette) !== (preferences.theme === 'dark');
         button.setAttribute('aria-pressed',String(button.dataset.palette === document.documentElement.dataset.palette));
     }
-    for(const select of swipeSettings){
+    if(translate) for(const select of swipeSettings){
         select.replaceChildren(...Object.entries(gestureLabels).map(([action,label])=>new Option(t(label),action)));
         select.value = preferences[select.id];
         stylePicker(select,t(select.id === 'swipeLeft' ? 'Vers la gauche' : 'Vers la droite'));
@@ -3806,7 +3858,7 @@ function gestureHint(kind){
 function savePreference(key,value){
     preferences[key] = value;
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
-    applyPreferences(key === 'language');
+    applyPreferences(key);
     if(key !== 'language') return;
     clearTaskSelection();
     clearHabitSelection();
@@ -3833,7 +3885,7 @@ function savePreference(key,value){
     refreshOpenSummaries();
 }
 
-applyPreferences(true);
+applyPreferences();
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 fontChoice.onchange = () => savePreference('font',fontChoice.value);
@@ -3993,6 +4045,31 @@ function bindDateWheel(button){
 }
 bindDateWheel(document.getElementById('todayBtn'));
 
+// Observe only the current list so history, remote patches and local edits all
+// update the same count without scanning the calendar or rebuilding the view.
+const dayProgress = document.getElementById('dayProgress');
+function syncDayProgress(){
+    if(dayPage.classList.contains('hidden')) return;
+    const items = mobileDayMode==='notes' ? [] : dayHabitsList.querySelectorAll('button[data-status]');
+    dayProgress.hidden = !items.length;
+    if(!items.length) return;
+    let done = 0;
+    for(const button of items) if(button.dataset.status === 'done') done++;
+    const label = t(mobileDayMode==='tasks' ? 'Tâches terminées' : 'Habitudes réalisées');
+    const count = done+' / '+items.length;
+    if(dayProgress.title === label+' · '+count) return;
+    dayProgress.title = label+' · '+count;
+    dayProgress.setAttribute('aria-label',label);
+    dayProgress.setAttribute('aria-valuenow',done);
+    dayProgress.setAttribute('aria-valuemax',items.length);
+    dayProgress.setAttribute('aria-valuetext',count);
+    dayProgress.style.setProperty('--day-progress',done/items.length*100+'%');
+    dayProgress.querySelector('bdi').textContent = count;
+}
+new MutationObserver(syncDayProgress).observe(dayHabitsList,{
+    subtree:true,childList:true,attributeFilter:['data-status']
+});
+
 function showDayPage(dateKey,replaceRoute = false,goToday = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     document.documentElement.classList.remove('opening');
@@ -4007,11 +4084,15 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     syncViewButton();
     const d=parseDateKey(dateKey);
     const notes = mobileDayMode === 'notes';
-    const month = d.toLocaleDateString(locale(), { month:'long'});
-    const rest = d.toLocaleDateString(locale(), { weekday:'long', day:'numeric' });
+    // Reuse the calendar formatter when scrubbing through dates.
+    const parts = calendarDateLabel.formatToParts(d);
+    const {weekday,day,month,year} = Object.fromEntries(parts.map(({type,value})=>[type,value]));
     if(notes) preferredNoteDay ??= d.getDate();
-    dayTitle.replaceChildren(month,document.createElement('br'),' '+(notes ? d.getFullYear() : rest));
-    dayTitleSub.textContent = notes ? '' : dateKey;
+    const firstLine = notes ? month : weekday+' '+day;
+    const secondLine = notes ? year : (preferences.language === 'es' ? 'de ' : '')+month;
+    dayTitle.replaceChildren(firstLine,document.createElement('br'),' '+secondLine);
+    dayTitle.setAttribute('aria-label',notes ? month+' '+year : parts.map(part=>part.value).join(''));
+    dayTitleSub.textContent = notes ? '' : year;
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
     applyMobileDayAppearance(dateKey);
@@ -4186,89 +4267,22 @@ function goHome(targetDate){
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
 
-const modalAddHabit=document.getElementById('modalAddHabit');
+const modalAddHabit = document.getElementById('modalAddHabit');
+const addHabitForm = document.getElementById('addHabitForm');
+const confirmAddHabit = document.getElementById('confirmAddHabit');
+const habitEditor = bindHabitForm(addHabitForm,{t,locale,isValidDateKey,bindModeToggleSwipe,syncModeToggleVisual});
 addHabitBtn.onclick = ()=>{
     if(!initialSynced && !localPreviewMode) return;
     clearHabitSelection();
-    // reset champs de base
-    document.getElementById('habitGoalInput').checked = false;
-    document.getElementById('habitNameInput').value = '';
-    document.getElementById('habitStartInput').value = !dayPage.classList.contains('hidden') && focusedDateKey
-        ? focusedDateKey : (expandedMonthFocusDateKey || (expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)) : formatDateKey(new Date())));
-
-    // weekly par défaut
-    activateMode('weekly');
-
-    for(const button of document.querySelectorAll('#weeklyDaysRow .dayToggle')){
-        button.setAttribute('aria-pressed','true');
-    }
-
-    // valeurs défaut interval/monthly
-    document.getElementById('everyXDaysInput').value = "3";
-    document.getElementById('dayOfMonthInput').value = "1";
-
+    const monthStart = expandedMonthKey && formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1));
+    const date = !dayPage.classList.contains('hidden') ? focusedDateKey : expandedMonthFocusDateKey || monthStart;
+    habitEditor.reset(date || formatDateKey(new Date()));
+    dialogOpeners.set(modalAddHabit,document.activeElement);
     modalAddHabit.classList.remove('hidden');
     modalAddHabit.classList.add('flex');
-    requestAnimationFrame(()=>document.getElementById('habitNameInput').focus());
+    document.getElementById('habitNameInput').focus({preventScroll:true});
 };
 
-// Exclusivité visuelle des modes
-function activateMode(mode){
-    const rW = document.getElementById('freqWeeklyRadio');
-    const rI = document.getElementById('freqIntervalRadio');
-    const rM = document.getElementById('freqMonthlyRadio');
-
-    rW.checked = (mode === 'weekly');
-    rI.checked = (mode === 'interval');
-    rM.checked = (mode === 'monthly');
-    document.getElementById('freqWeeklyBlock').classList.toggle('is-selected', mode === 'weekly');
-    document.getElementById('freqIntervalBlock').classList.toggle('is-selected', mode === 'interval');
-    document.getElementById('freqMonthlyBlock').classList.toggle('is-selected', mode === 'monthly');
-}
-
-// click sur le bloc weekly
-document.getElementById('freqWeeklyBlock').addEventListener('click', (e)=>{
-    // si on clique sur un bouton jour, on reste en weekly
-    activateMode('weekly');
-    e.stopPropagation();
-});
-
-// click sur le bloc interval
-document.getElementById('freqIntervalBlock').addEventListener('click', (e)=>{
-    activateMode('interval');
-    e.stopPropagation();
-});
-
-// click sur le bloc monthly
-document.getElementById('freqMonthlyBlock').addEventListener('click', (e)=>{
-    activateMode('monthly');
-    e.stopPropagation();
-});
-
-// toggle des jours de la semaine
-document.querySelectorAll('#weeklyDaysRow .dayToggle').forEach(btn=>{
-    btn.addEventListener('click', (e)=>{
-    // forcer le mode weekly (l'utilisateur a touché aux jours)
-    activateMode('weekly');
-
-    btn.setAttribute('aria-pressed',String(btn.getAttribute('aria-pressed') !== 'true'));
-    e.stopPropagation();
-    });
-});
-
-// si l'utilisateur tape dans le champ "tous les X jours", on force interval
-document.getElementById('everyXDaysInput').addEventListener('input', ()=>{
-    activateMode('interval');
-});
-
-// si l'utilisateur tape dans le champ "le X du mois", on force monthly
-document.getElementById('dayOfMonthInput').addEventListener('input', ()=>{
-    activateMode('monthly');
-});
-
-
-const addHabitForm = document.getElementById('addHabitForm');
-const confirmAddHabit = document.getElementById('confirmAddHabit');
 let habitSubmitBusy = false;
 bindInputEnterSubmit(addHabitForm, confirmAddHabit);
 
@@ -4277,69 +4291,14 @@ addHabitForm.addEventListener('submit', async (event)=>{
     event.preventDefault();
     if(habitSubmitBusy) return;
 
-    const name  = document.getElementById('habitNameInput').value.trim();
-    const start = document.getElementById('habitStartInput').value;
-
-    if (!name || !start) {
-    showToast('Ajoute un nom et une date de début.', 'error');
-    (!name ? document.getElementById('habitNameInput') : document.getElementById('habitStartInput')).focus();
-    return;
-    }
-
-    // Déterminer quel mode est actif
-    const modeWeekly   = document.getElementById('freqWeeklyRadio').checked;
-    const modeInterval = document.getElementById('freqIntervalRadio').checked;
-    const modeMonthly  = document.getElementById('freqMonthlyRadio').checked;
-
-    let habitPayload = {
-    name,
-    startDate: start,
-    mode: null,
-    daysOfWeek: null,
-    everyXDays: null,
-    dayOfMonth: null
-    };
-
-    if (modeWeekly) {
-    habitPayload.mode = "weekly";
-    const dayBtns = Array.from(document.querySelectorAll('#weeklyDaysRow .dayToggle'));
-    habitPayload.daysOfWeek = dayBtns
-        .filter(btn => btn.getAttribute('aria-pressed') === 'true')
-        .map(btn => parseInt(btn.getAttribute('data-dow'), 10));
-    if (habitPayload.daysOfWeek.length === 0) {
-        showToast('Choisis au moins un jour pour la fréquence hebdomadaire.', 'error');
-        return;
-    }
-    } else if (modeInterval) {
-    habitPayload.mode = "interval";
-    const val = parseInt(document.getElementById('everyXDaysInput').value, 10);
-    if (isNaN(val) || val < 1) {
-        showToast('Le nombre de jours doit être supérieur ou égal à 1.', 'error');
-        document.getElementById('everyXDaysInput').focus();
-        return;
-    }
-    habitPayload.everyXDays = val;
-    } else if (modeMonthly) {
-    habitPayload.mode = "monthly";
-    const domVal = parseInt(document.getElementById('dayOfMonthInput').value, 10);
-    if (isNaN(domVal) || domVal < 1 || domVal > 31) {
-        showToast('Le jour du mois doit être compris entre 1 et 31.', 'error');
-        document.getElementById('dayOfMonthInput').focus();
-        return;
-    }
-    habitPayload.dayOfMonth = domVal;
-    } else {
-    // Si rien n'est coché, on force weekly par défaut avec tous les jours
-    habitPayload.mode = "weekly";
-    habitPayload.daysOfWeek = [1,2,3,4,5,6,0];
-    }
-
+    const habitPayload = habitEditor.read();
+    if(!habitPayload) return;
     const res = addHabitSmart(habitPayload);
-    if(res.action === 'invalid') return;
+    if(res.action === 'invalid') return habitEditor.report(t('Vérifie le nom et la date de début.'));
     if(res.action === 'duplicate'){
-        showToast(res.target.deletedAt ? t('Reprise possible à partir du')+' '+res.target.deletedAt : t('Cette habitude est déjà active.'), 'error');
-        document.getElementById('habitNameInput').focus();
-        return;
+        return habitEditor.report(res.target.deletedAt
+            ? t('Reprise possible à partir du')+' '+parseDateKey(res.target.deletedAt).toLocaleDateString(locale())
+            : t('Cette habitude est déjà active.'));
     }
 
     if(document.getElementById('habitGoalInput').checked){
@@ -4402,7 +4361,7 @@ function router(){
     return;
     }
 
-    goHome();
+    goHome(route==='home' ? expandedMonthFocusDateKey : null);
 }
 
 window.addEventListener('popstate', router);
@@ -4590,7 +4549,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,page}){
     } catch(error){
         console.error('export png error', error);
         downloadBtn.dataset.exportState = 'error';
-        showToast("Impossible de générer l'image pour le moment.", 'error');
+        showToast(t('Impossible de générer l’image pour le moment.'), 'error');
     } finally {
         exportRoot?.remove();
         downloadBtn.disabled = false;

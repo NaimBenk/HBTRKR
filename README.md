@@ -37,6 +37,10 @@ Les habitudes, tâches, couleurs et complétions sont synchronisées avec Fireba
 
 Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille au-dessus du bouton d’ajout règle la couleur du jour. Sur ordinateur, les commandes suivent le bord de la colonne centrale et le menu s’ouvre depuis l’en-tête.
 
+Dans le calendrier déplié, sélectionne le numéro d’un jour pour ouvrir son détail. Les flèches du clavier parcourent les jours et les semaines du mois. Les touches **Début** et **Fin** rejoignent le premier et le dernier jour. Dans la vue Jour, le compteur à côté de l’année suit les tâches ou les habitudes terminées. Les sous-tâches comptent, les titres et les espaces sont exclus.
+
+Pour ajouter une habitude, choisis les jours de la semaine, un intervalle en jours ou une date récurrente dans le mois. Le formulaire indique le champ à corriger si la fréquence est invalide.
+
 Fais glisser le bouton central de la date ou utilise la molette de la souris dessus pour parcourir les jours. En mode Notes, ce geste change le mois. L’animation suit la vitesse du geste et respecte la réduction des animations du système.
 
 Dans **Options → Gestes**, désactive **Tutoriel** pour masquer les conseils de navigation et de saisie. Ce choix est mémorisé sur ce navigateur. Les messages d’erreur et les pistes de réflexion des bilans restent visibles.

@@ -158,6 +158,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty');
         empty.append(
+            icon('notes'),
             el('span','tutorial-hint',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
             el('span','tutorial-alt',t('Aucune note pour cette période.'))
         );

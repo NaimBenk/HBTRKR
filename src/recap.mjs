@@ -49,9 +49,10 @@ export function buildRecap({period,today,habits,tasks,goals,isActive,isDone}){
                 const point = {...count(),key};
                 if(!annual) points.push(point);
                 if(future || key > end) continue;
-                const weekday = (new Date(key).getUTCDay()+6)%7;
+                const date = new Date(key+'T00:00:00');
+                const weekday = (date.getDay()+6)%7;
                 for(const row of rows){
-                    if(!isActive(row.habit,key)) continue;
+                    if(!isActive(row.habit,key,date)) continue;
                     const done = isDone(key,row.habit.name);
                     increment(weekdays[weekday],done);
                     increment(weekday < 5 ? workweek : weekend,done);

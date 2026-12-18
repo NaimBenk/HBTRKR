@@ -326,7 +326,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 @media(max-height:460px){
   .is-presenting .stage-controls { display:flex; width:max-content; bottom:.4rem; padding:.3rem; gap:.2rem; }
   .is-presenting .recap-tabs { width:11rem; }
-  .is-presenting .recap-tabs .mobile-mode-option span { position:absolute; clip-path:inset(50%); }
+  .is-presenting .recap-tabs .mobile-mode-option span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .is-presenting .recap-tabs .line-icon { display:block; }
   .is-presenting .stage-pager button,.is-presenting .summary-toolbar button { width:2.35rem; height:2.35rem; min-height:2.35rem; }
 }

@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261218-1">
+<html lang="fr" class="opening" data-release="20261218-2">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="description" content="HBTRK réunit habitudes, tâches quotidiennes et bilans dans un calendrier annuel clair.">
 
   <title>HBTRK</title>
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261218-1">
+  <link rel="stylesheet" href="./dist/style.css?v=20261218-2">
 
   <style>
     html { background: var(--bg); }
@@ -138,9 +138,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 .app-button--ghost { background: transparent; border-color: transparent; }
 .app-button--compact { min-height: 2rem; padding: .35rem .7rem; }
 .app-button:disabled { cursor: not-allowed; opacity: .5; }
-.frequency-card { cursor: pointer; transition: border-color .18s ease, background .18s ease, box-shadow .18s ease; }
-.frequency-card:hover { border-color: var(--frost-muted); background:var(--control); }
-.frequency-card.is-selected { border-color: rgba(var(--accent-rgb),.42); background: rgba(var(--accent-rgb),.075); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.05); }
 .dayToggle { min-width: 0; border: 1px solid var(--frost-edge); }
 body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) { overflow: hidden; }
 
@@ -252,7 +249,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   color:#171203;
   box-shadow:0 3px 12px rgba(255,215,0,.2);
 }
-.compact-day.is-today .compact-day-number::after { content:"Aujourd’hui"; font-size:.44rem; font-weight:900; letter-spacing:.035em; text-transform:uppercase; }
+.compact-day.is-today .compact-day-number::after { content:attr(data-today); font-size:.5rem; font-weight:900; letter-spacing:.035em; text-transform:uppercase; }
 .compact-day.is-outside { min-height: 0; border-color: transparent; background: transparent; }
 .compact-day-head { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: .42rem; }
 .compact-day-number { font-size: .72rem; font-weight: 850; }
@@ -697,10 +694,6 @@ button:active:not(:disabled) { transform: scale(.97); }
 .toast-stack { position: fixed; z-index: 120; right: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .5rem; pointer-events: none; }
 .app-toast { max-width: 22rem; padding: .75rem 1rem; border: 1px solid var(--frost-edge); border-radius: .75rem; background: var(--panel); box-shadow: 0 14px 40px rgba(0,0,0,.4); color: var(--frost-ink); font-size: .78rem; animation: toast-in .2s ease-out; }
 .app-toast--error { border-color: rgba(240,82,82,.55); }
-@media(max-width:900px) {
-  #dayPage:not(.hidden) ~ .toast-stack { bottom:calc(8.75rem + env(safe-area-inset-bottom)); }
-  .day-bottom-stack:has(.selection-tools:not([hidden])) ~ .toast-stack { bottom:calc(9.5rem + env(safe-area-inset-bottom)); }
-}
 @keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } }
 
 @media (max-width: 900px) {
@@ -739,7 +732,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   .day-bottom-stack { display:flex; align-items:center; justify-content:center; gap:.65rem; width:min(42rem,calc(100% - 1rem)); }
   .mobile-day-color { position:static; flex:none; }
   #dayHabitsList { padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
-  #dayPage:not(.hidden) ~ .toast-stack { bottom:calc(5rem + env(safe-area-inset-bottom)); }
 }
 @media (orientation:landscape) and (max-height:520px) and (min-width:540px) and (max-width:639px) {
   .day-bottom-stack, .mobile-day-mode { gap:.35rem; }
@@ -756,8 +748,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261218-1">
-  <link rel="stylesheet" href="./src/recap.css?v=20261218-1">
+  <link rel="stylesheet" href="./src/frost.css?v=20261218-2">
+  <link rel="stylesheet" href="./src/recap.css?v=20261218-2">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -839,11 +831,12 @@ button:active:not(:disabled) { transform: scale(.97); }
     <div id="habitsList" class="space-y-3 max-h-144 overflow-auto pb-2"></div>
   </div>
 
-  <section id="dayPage" class="hidden pt-20 w-full px-4 min-h-[100dvh] flex flex-col">
+  <section id="dayPage" role="main" aria-labelledby="dayTitle" class="hidden pt-20 w-full px-4 min-h-[100dvh] flex flex-col">
     <div class="day-heading w-full max-w-2xl mx-auto text-center mb-4">
-      <div id="dayTitle" class="text-5xl font-extrabold pt-10 pb-4"></div>
+      <h1 id="dayTitle" tabindex="-1" class="text-5xl font-extrabold pt-10 pb-4"></h1>
       <div class="mobile-day-subline">
-        <div id="dayTitleSub" class="text-sm frost-muted"></div>
+        <span id="dayTitleSub" class="text-sm frost-muted"></span>
+        <span id="dayProgress" role="progressbar" hidden><span aria-hidden="true"></span><bdi></bdi></span>
       </div>
     </div>
     <div id="dayHabitsList" class="w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center"></div>
@@ -886,107 +879,56 @@ button:active:not(:disabled) { transform: scale(.97); }
 
   <!-- Modal Add Habit avec fréquence -->
   <div id="modalAddHabit" class="fixed inset-0 z-[80] hidden items-center justify-center dialog-shade p-4" role="dialog" aria-modal="true" aria-labelledby="addHabitTitle">
-    <form id="addHabitForm" class="glass modal-form-card rounded-2xl p-5 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl" novalidate>
+    <form id="addHabitForm" class="glass modal-form-card w-full max-w-md" novalidate>
       <div class="menu-head input-heading mb-3">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
         <h3 id="addHabitTitle" class="font-extrabold text-lg">Ajouter une habitude</h3>
         <button id="closeHabit" type="button" class="close-button" aria-label="Fermer"></button>
       </div>
 
-      <!-- Nom -->
-      <label for="habitNameInput" class="block text-xs frost-muted mb-1">Nom</label>
-      <input id="habitNameInput"
-        class="app-input w-full py-2.5 px-4 rounded-xl border mb-3"
-        placeholder="Nom de l'Habitude" enterkeyhint="done"/>
-
-      <!-- Date de début -->
-      <label for="habitStartInput" class="block text-xs frost-muted mb-1">Active à partir de</label>
-      <input id="habitStartInput" type="date"
-        class="app-input w-full py-2.5 px-4 rounded-xl border mb-4" />
-
-      <!-- Fréquence -->
-      <div class="mb-4">
-        <div class="text-xs frost-muted mb-2 font-semibold">Fréquence</div>
-
-        <!-- MODE A : Hebdomadaire -->
-        <div id="freqWeeklyBlock"
-          class="frequency-card mb-3 p-3 rounded-xl border">
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-sm font-semibold">Hebdomadaire</div>
-            <input id="freqWeeklyRadio" type="radio" name="freqMode" value="weekly"
-              class="w-4 h-4" aria-label="Fréquence hebdomadaire">
+      <div class="habit-fields">
+        <label class="habit-field">
+          <span>Nom</span>
+          <input id="habitNameInput" class="app-input" placeholder="Nom de l’habitude" enterkeyhint="done" required>
+        </label>
+        <label class="habit-field">
+          <span>Date de début</span>
+          <input id="habitStartInput" type="date" class="app-input" required>
+        </label>
+        <div class="habit-field">
+          <span id="frequencyLabel">Fréquence</span>
+          <div id="habitFrequency" class="mobile-mode-toggle" role="group" aria-labelledby="frequencyLabel" data-selected-mode="weekly">
+            <button type="button" class="mobile-mode-option" data-mode="weekly" aria-controls="freqWeeklyBlock">Semaine</button>
+            <button type="button" class="mobile-mode-option" data-mode="interval" aria-controls="freqIntervalBlock">Intervalle</button>
+            <button type="button" class="mobile-mode-option" data-mode="monthly" aria-controls="freqMonthlyBlock">Mois</button>
           </div>
-
-<div id="weeklyDaysRow" class="flex gap-1">
-  <button type="button" data-dow="1" aria-label="Lundi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">L</button>
-  <button type="button" data-dow="2" aria-label="Mardi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">M</button>
-  <button type="button" data-dow="3" aria-label="Mercredi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">M</button>
-  <button type="button" data-dow="4" aria-label="Jeudi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">J</button>
-  <button type="button" data-dow="5" aria-label="Vendredi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">V</button>
-  <button type="button" data-dow="6" aria-label="Samedi" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">S</button>
-  <button type="button" data-dow="0" aria-label="Dimanche" aria-pressed="true" class="dayToggle flex-1 py-2 text-xs rounded-md font-semibold">D</button>
-</div>
-
-
-          <div class="text-[10px] frost-muted mt-2">
-            Choisis les jours où l'habitude apparaît.
+          <div class="schedule-fields">
+            <div id="freqWeeklyBlock">
+              <div id="weeklyDaysRow" role="group" data-i18n-label="Jours de la semaine"></div>
+              <p class="tutorial-hint">Sélectionne les jours de la semaine.</p>
+            </div>
+            <div id="freqIntervalBlock" hidden>
+              <label class="schedule-number">
+                <span>Intervalle en jours</span>
+                <input id="everyXDaysInput" type="number" min="1" step="1" inputmode="numeric" class="app-input" value="3">
+              </label>
+              <p class="tutorial-hint">La première occurrence est le jour de départ.</p>
+            </div>
+            <div id="freqMonthlyBlock" hidden>
+              <label class="schedule-number">
+                <span>Jour du mois</span>
+                <input id="dayOfMonthInput" type="number" min="1" max="31" step="1" inputmode="numeric" class="app-input" value="1">
+              </label>
+              <p class="tutorial-hint">Les mois sans ce jour sont ignorés.</p>
+            </div>
           </div>
         </div>
-
-        <!-- MODE B : Tous les X jours -->
-        <div id="freqIntervalBlock"
-          class="frequency-card mb-3 p-3 rounded-xl border">
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-sm font-semibold">Tous les X jours</div>
-            <input id="freqIntervalRadio" type="radio" name="freqMode" value="interval"
-              class="w-4 h-4" aria-label="Fréquence tous les X jours">
-          </div>
-
-          <div class="flex items-center gap-2">
-            <input id="everyXDaysInput" type="number" min="1"
-              class="app-input w-16 py-2 px-3 rounded-lg border text-sm"
-              value="3">
-            <label for="everyXDaysInput" class="text-xs frost-muted">Intervalle en jours</label>
-          </div>
-
-          <div class="text-[10px] frost-muted mt-2">
-            Apparaît le jour de départ, puis à nouveau après X jours, etc.
-          </div>
-        </div>
-
-        <!-- MODE C : Le X du mois -->
-        <div id="freqMonthlyBlock"
-          class="frequency-card mb-4 p-3 rounded-xl border">
-          <div class="flex items-center justify-between mb-2">
-            <div class="text-sm font-semibold">Chaque mois le…</div>
-            <input id="freqMonthlyRadio" type="radio" name="freqMode" value="monthly"
-              class="w-4 h-4" aria-label="Fréquence mensuelle">
-          </div>
-
-          <div class="flex items-center gap-2">
-            <input id="dayOfMonthInput" type="number" min="1" max="31"
-              class="app-input w-16 py-2 px-3 rounded-lg border text-sm"
-              value="1">
-            <label for="dayOfMonthInput" class="text-xs frost-muted">Jour du mois</label>
-          </div>
-
-          <div class="text-[10px] frost-muted mt-2">
-            Si le mois n’a pas ce jour (ex: 31), l’habitude n’apparaît pas.
-          </div>
-        </div>
+        <label class="goal-choice"><input type="checkbox" id="habitGoalInput"><span>Objectif du mois de départ</span></label>
       </div>
-
-      <label class="goal-choice"><input type="checkbox" id="habitGoalInput"><span>Objectif du mois de départ</span></label>
-      <!-- Boutons Annuler / Ajouter -->
-      <div class="flex justify-end gap-2">
-        <button id="cancelAddHabit" type="button"
-          class="app-button app-button--ghost">
-          Annuler
-        </button>
-        <button id="confirmAddHabit" type="submit"
-          class="app-button app-button--primary">
-          Ajouter
-        </button>
+      <p class="form-error" id="habitError" role="alert"></p>
+      <div class="input-actions">
+        <button id="cancelAddHabit" type="button" class="app-button">Annuler</button>
+        <button id="confirmAddHabit" type="submit" class="app-button app-button--primary">Ajouter</button>
       </div>
     </form>
   </div>
@@ -1236,6 +1178,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261218-1"></script>
+  <script type="module" src="./app.js?v=20261218-2"></script>
 </body>
 </html>

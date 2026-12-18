@@ -37,6 +37,19 @@ test('comparisons cross New Year and respect leap days without inventing Februar
     assert.equal(recap({period:'2025-02'}).previous.planned,31);
 });
 
+test('recap schedules receive the same local calendar date across all habits',()=>{
+    const result = recap({
+        today:'2026-03-31',habits:[{name:'A'},{name:'B'}],
+        isActive(habit,key,date){
+            assert.deepEqual([date.getFullYear(),date.getMonth()+1,date.getDate()],key.split('-').map(Number));
+            return habit.name === 'A' ? date.getDay() === 0 : date.getDate() === 29;
+        }
+    });
+    assert.equal(result.planned,6);
+    assert.equal(result.points[28].planned,2);
+    assert.equal(result.previous.planned,4);
+});
+
 test('weekday, weekend and overall rates weight scheduled occurrences, not daily percentages',()=>{
     const result = recap({today:'2026-03-02',habits:[{name:'A'},{name:'B'}],
         isActive:(habit,key) => habit.name === 'A' || key.endsWith('-01'),
@@ -117,7 +130,7 @@ test('all accent palettes have legible text on filled controls in both themes',(
 
 test('legacy green is not tied to weekly selection or used outside the independent day palette',()=>{
     const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
-    const source = read('../app.js') + read('../index.html').split('\n').filter(line=>!line.includes('data-day-color')&&!line.includes('data-color=')).join('\n');
+    const source = read('../app.js') + read('../src/habit-form.mjs') + read('../index.html').split('\n').filter(line=>!line.includes('data-day-color')&&!line.includes('data-color=')).join('\n');
     assert.doesNotMatch(source,/#31d874|#68ef9c|49,216,116|--green\b/i);
-    assert.match(source,/filter\(btn => btn.getAttribute\('aria-pressed'\) === 'true'\)/);
+    assert.ok(source.includes("weekdays.querySelectorAll('[aria-pressed=true]')"));
 });

@@ -211,10 +211,9 @@
   #textInputMultiline { height:26dvh; }
   .input-heading { margin-bottom:.6rem; }
 }
-.app-input, .frequency-card { color:var(--frost-ink); background:var(--glass-control); border-color:var(--frost-edge); }
+.app-input { color:var(--frost-ink); background:var(--glass-control); border-color:var(--frost-edge); }
 .app-input::placeholder { color:var(--frost-muted); }
 .app-input:focus, .goal-input:focus, .goal-select:focus { border-color:var(--frost-focus); }
-.frequency-card.is-selected { border-color:var(--success-edge); }
 .dayToggle[aria-pressed="true"],
 .status-success, .compact-task[data-status="done"], .mobile-task-button[data-status="done"],
 .compact-habit[data-status="done"], .habit-toggle-button.habit-is-done, .goal-items .goal-success {
@@ -252,7 +251,7 @@
 [data-swipe-direction][data-swipe-side="right"]::after { left:.85rem; right:auto; }
 [data-swipe-ready="true"]::after { color:white; }
 .dayToggle[aria-pressed="false"] { background:var(--control); color:var(--frost-muted); }
-.dayToggle[aria-pressed="true"] { box-shadow:inset 0 -3px var(--success-edge); }
+.dayToggle[aria-pressed="true"] { border-color:var(--success-edge); }
 .compact-task[data-status=pending],.compact-habit:not(.habit-is-done),
 .mobile-task-button[data-status="pending"], .habit-toggle-button:not(.compact-habit):not(.habit-is-done) {
   background:var(--glass-control); color:var(--frost-ink); border-color:var(--frost-edge);
@@ -346,6 +345,7 @@
 .goal-dialog-header { position:relative; padding-inline-end:2.75rem; min-height:2.25rem; }
 .goal-dialog-header .close-button { position:absolute; inset-inline-end:0; top:0; }
 .goal-form { overflow-wrap:anywhere; }
+.goal-form > :nth-child(2) { min-width:0; }
 .goal-select option { background:var(--panel); color:var(--frost-ink); }
 .goal-dialog { overscroll-behavior:contain; }
 @media (max-width:520px) {
@@ -386,9 +386,6 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 #dayAdd { color:var(--on-accent); background:var(--accent); border-color:transparent; z-index:2; }
 #dayAdd svg { width:1.45rem; height:1.45rem; stroke-width:2.2; }
 #dayPage:has(.is-task-selected,.is-habit-selected,.note-row.is-selected) #dayHabitsList { padding-bottom:calc(12.5rem + env(safe-area-inset-bottom)); }
-#dayPage:not(.hidden) + .day-bottom-stack:has(.selection-tools:not([hidden])) ~ .toast-stack {
-  bottom:calc(12.5rem + env(safe-area-inset-bottom));
-}
 @media(max-width:390px){
   .day-nav-pill.glass-toolbar { gap:0; --target:2.55rem; }
   #todayBtn { padding-inline:.65rem; }
@@ -532,7 +529,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .note-dialog::backdrop { background:var(--shade); backdrop-filter:blur(4px); }
 .note-caption { font-size:.78rem; color:var(--frost-muted); margin-top:.15rem; text-transform:capitalize; }
 .note-dialog textarea { display:block; line-height:1.65; width:100%; border:1px solid var(--toolbar-edge); border-radius:1rem; padding:.8rem 1rem; max-height:44dvh; }
-.note-dialog textarea { min-height:7rem; height:min(16rem,35dvh); resize:vertical; }
+.note-dialog textarea { min-height:5rem; height:min(16rem,35dvh); resize:vertical; }
 .note-dialog textarea:focus { outline:2px solid var(--accent); outline-offset:-2px; }
 .note-actions { margin-top:1rem; justify-content:flex-end; flex-wrap:wrap; }
 .note-actions button { min-height:2.7rem; font-size:.84rem; padding-inline:1.1rem; }
@@ -842,7 +839,6 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
 @keyframes dock-rise { from { opacity:0; transform:translateY(100%) scale(.72); } 75% { opacity:1; transform:translateY(-2px); } to { transform:none; } }
 @media(max-width:470px){
   #dayPage:has(.is-task-selected,.is-habit-selected,.note-row.is-selected) #dayHabitsList { padding-bottom:calc(16rem + env(safe-area-inset-bottom)); }
-  #dayPage:not(.hidden) + .day-bottom-stack:has(.selection-tools:not([hidden])) ~ .toast-stack { bottom:calc(12rem + env(safe-area-inset-bottom)); }
 }
 body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toast-stack .app-toast:not(.app-toast--error) { visibility:hidden; }
 @media(prefers-reduced-motion:no-preference){
@@ -995,4 +991,114 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 @media(min-width:640px) and (max-width:719px){
   .desktop-layout #homeModeToggle { width:13rem; }
   .desktop-layout #homeModeToggle .mobile-mode-option { font-size:.72rem; }
+}
+/* Keep the action row within reach. Only the fields scroll on short screens. */
+#addHabitForm,#textInputForm,.note-dialog form,.goal-form {
+  display:flex; flex-direction:column; min-height:0;
+}
+#addHabitForm,#textInputForm { max-height:calc(100dvh - 2rem); padding:1.15rem; }
+#addHabitForm,.goal-dialog,.note-dialog { --editor-pad:1.15rem; padding:var(--editor-pad); }
+:is(.goal-dialog,.note-dialog)[open] { max-height:calc(100dvh - 2rem); overflow-y:auto; overscroll-behavior:contain; }
+:is(.goal-dialog,.note-dialog) form { max-height:calc(100dvh - 2rem - 2 * var(--editor-pad)); }
+.goal-form > :nth-child(2),.habit-fields {
+  min-height:0; overflow-y:auto; overscroll-behavior:contain; scroll-padding-block:.4rem;
+  padding:.25rem; margin:-.25rem;
+}
+.goal-form > :not(:nth-child(2)),.input-heading,.input-actions,.note-actions,.note-format,.note-caption { flex:none; }
+.goal-form .goal-choices { max-height:none; overflow:visible; }
+.goal-choice:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; }
+.goal-choice input:focus-visible { outline:none; }
+.goal-form .goal-actions button { min-height:2.7rem; }
+.habit-fields { display:flex; flex-direction:column; gap:.85rem; }
+.habit-fields > * { flex:none; }
+.habit-field { display:grid; gap:.38rem; min-width:0; grid-template-columns:minmax(0,1fr); }
+.habit-field > span,.schedule-number { color:var(--frost-muted); font-weight:650; font-size:.8rem; }
+.habit-field .app-input {
+  width:100%; min-width:0; border:1px solid var(--frost-edge); border-radius:.9rem;
+  padding:.62rem .85rem; font-size:1rem; line-height:1.4; font-weight:500;
+}
+.habit-field .app-input:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+#habitFrequency { width:100%; box-shadow:none; background:var(--control); }
+#habitFrequency button { min-width:0; min-height:2.25rem; padding:.35rem .1rem; font-size:clamp(.72rem,3.3vw,.82rem); }
+.schedule-fields { margin-top:.22rem; }
+.schedule-fields [hidden] { display:none; }
+#weeklyDaysRow { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(.18rem,1vw,.38rem); }
+.dayToggle { height:2.4rem; border-radius:.73rem; font-size:.8rem; font-weight:700; text-transform:capitalize; }
+.schedule-number { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.schedule-number .app-input { width:6rem; padding:.45rem .5rem; text-align:center; font-variant-numeric:tabular-nums; }
+.schedule-fields .tutorial-hint { font-size:.75rem; line-height:1.45; color:var(--frost-muted); margin-top:.42rem; }
+.habit-fields .goal-choice { min-height:2.75rem; padding:.6rem .8rem; gap:.65rem; }
+.form-error { color:var(--missed-ink); background:var(--missed-bg); font-size:.86rem; padding:.6rem .75rem; border-radius:.75rem; margin-top:.7rem; }
+.form-error:empty { display:none; }
+#addHabitForm .input-actions,.note-actions { gap:.6rem; }
+#addHabitForm .input-actions button,.note-actions button { width:auto; flex:1; min-height:2.75rem; padding-inline:.55rem; }
+@media(max-height:650px),(max-width:350px){
+  #textInputForm,#addHabitForm,.goal-dialog,.note-dialog { --editor-pad:.88rem; padding:var(--editor-pad); }
+  .input-heading { margin-bottom:.72rem; }
+  .input-heading h3,.input-heading h2 { font-size:1rem; }
+  .habit-fields { gap:.65rem; }
+  .note-format,.note-actions,.note-format + .note-caption { margin-top:.55rem; }
+}
+@media(max-height:440px){
+  .input-actions { padding-top:.55rem; }
+  .note-dialog .note-format + .note-caption,#textInputMultilineHint { display:none; }
+  .note-dialog textarea,#textInputMultiline { min-height:3.75rem; }
+  .goal-form { gap:.6rem; }
+}
+/* Quiet feedback, clear of the action dock and navigation pills. */
+#toastStack {
+  left:50%; right:auto; translate:-50% 0; justify-items:center; width:min(24rem,calc(100vw - 8rem));
+  bottom:calc(8.7rem + env(safe-area-inset-bottom)); text-align:center;
+}
+#toastStack .app-toast { max-width:100%; overflow-wrap:anywhere; text-wrap:pretty; font-weight:600; }
+body:has(#dayPage.hidden) #toastStack { bottom:calc(5.5rem + env(safe-area-inset-bottom)); }
+body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env(safe-area-inset-bottom)); }
+@media(min-width:500px) and (max-height:500px){
+  body #toastStack, body:has(.selection-tools:not([hidden])) #toastStack,
+  body:has(#dayPage.hidden) #toastStack { top:max(.6rem,env(safe-area-inset-top)); bottom:auto; width:min(18rem,calc(100vw - 16rem)); }
+}
+#dayProgress:not([hidden]) {
+  display:inline-flex; align-items:center; gap:.4rem; font-size:.84rem; font-weight:650;
+  font-variant-numeric:tabular-nums; color:var(--frost-muted);
+}
+#dayProgress::before { content:""; width:1px; height:.85rem; margin-inline-end:.15rem; background:var(--frost-edge); }
+#dayProgress span {
+  width:.96rem; height:.96rem; border-radius:50%;
+  background:conic-gradient(var(--accent) var(--day-progress),var(--frost-edge) 0);
+  mask:radial-gradient(closest-side,transparent 58%,black 64%);
+}
+#dayProgress bdi { direction:ltr; }
+@property --day-progress { syntax:"<percentage>"; initial-value:0%; inherits:true; }
+@media(prefers-reduced-motion:no-preference) {
+  #dayProgress { transition:--day-progress .25s ease-out; }
+}
+#dayTitle { text-wrap:balance; overflow-wrap:anywhere; }
+@media(max-width:420px) and (orientation:portrait){
+  #dayTitle { font-size:clamp(2.1rem,11.4vw,3rem); }
+}
+.mobile-task-gesture-hint { font-size:.72rem; text-wrap:balance; line-height:1.55; }
+.mobile-habit-empty,.mobile-task-empty,.notes-empty { color:var(--frost-muted); padding:1.5rem 1rem; text-align:center; font-size:.95rem; }
+.mobile-habit-empty .line-icon,.mobile-task-empty .line-icon,.notes-empty .line-icon {
+  display:block; margin:0 auto .8rem; width:1.75rem; height:1.75rem; stroke-width:1.5; color:var(--accent);
+}
+.compact-day { scroll-margin-block:6.25rem 6rem; }
+.day-cell,.compact-day-number,.compact-day button { scroll-margin-block:5rem 6rem; }
+.compact-day-number {
+  display:inline-flex; align-items:center; min-height:2rem; min-width:0; max-width:100%;
+  gap:.35rem; padding:.22rem .38rem; border-radius:2rem; font-variant-numeric:tabular-nums;
+}
+.compact-day-number::after {
+  content:attr(data-weekday); font-size:.65rem; font-weight:600; color:var(--frost-muted);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.compact-day.is-today .compact-day-number::after { color:inherit; }
+.compact-day-head-tools { flex:none; }
+.compact-day-head { gap:.15rem; }
+.compact-day-rate { font-size:.66rem; font-variant-numeric:tabular-nums; }
+.compact-day-color { min-width:1.6rem; min-height:1.6rem; }
+@media(hover:hover) {
+  .compact-day:not(.is-today) .compact-day-number:hover { background:var(--hover); color:var(--accent); }
+}
+@media(pointer:coarse){
+  .compact-day-number { min-height:2.2rem; }
 }
