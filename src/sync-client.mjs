@@ -97,17 +97,22 @@ export class SyncClient {
                 this.onConflict(conflicts);
             }
         }
-        // Current clients send {} after deleting the last note. If an older
-        // full-document writer strips the field, retain the last verified copy
-        // for recovery, without silently resurrecting potentially stale notes.
-        if(!downgraded && confirmed && incoming.monthlyNotes === undefined && this.remote?.monthlyNotes &&
-            Object.keys(this.remote.monthlyNotes).length && incoming._rev > this.remote._rev){
-            const saved = this.savedConflicts();
-            const revision = this.remote._rev;
-            if(!saved.some(entry => entry.notesRevision === revision)){
-                const conflicts = [{ table:'notes', reason:'notes-omitted', before:this.remote.monthlyNotes }];
-                this.write('conflicts', [...saved, { notesRevision:revision, conflicts }].slice(-20));
-                this.onConflict(conflicts);
+        // Deleting the last note leaves an explicit {} or []. Preserve a
+        // recovery copy if a full-document writer drops either field instead.
+        if(!downgraded && confirmed && this.remote && incoming._rev > this.remote._rev){
+            const conflicts = [];
+            for(const field of ['monthlyNotes','permanentNotes']){
+                if(incoming[field] === undefined && this.remote[field] && Object.keys(this.remote[field]).length){
+                    conflicts.push({table:'notes',reason:'notes-omitted',field,before:this.remote[field]});
+                }
+            }
+            if(conflicts.length){
+                const saved = this.savedConflicts();
+                const revision = this.remote._rev;
+                if(!saved.some(entry=>entry.notesRevision === revision)){
+                    this.write('conflicts', [...saved, { notesRevision:revision, conflicts }].slice(-20));
+                    this.onConflict(conflicts);
+                }
             }
         }
         this.remote = incoming;

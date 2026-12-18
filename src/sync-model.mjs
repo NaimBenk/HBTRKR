@@ -41,9 +41,12 @@ function model(data){
         taskOrder[task.date] ||= [];
         taskOrder[task.date].push(task.id);
     }
-    // Each month has its own ordering. Text edits and moves can merge independently.
+    // Share per-note merges and ordering, while keeping permanent notes in a
+    // separate field on the wire so existing monthly clients preserve them.
     const notes = Object.create(null), noteOrder = {};
-    for(const [month, list] of Object.entries(data.monthlyNotes || {})){
+    const notebooks = Object.entries(data.monthlyNotes || {});
+    if(data.permanentNotes) notebooks.push(['permanent',data.permanentNotes]);
+    for(const [month, list] of notebooks){
         noteOrder[month] = list.map(({id,...entry}) => {
             const key = month + '/' + id;
             notes[key] = { ...entry, month };
@@ -308,12 +311,13 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         taskRolloverSkips[date].push(root);
     }
     const data = { ...source, habits, tasks, completions, taskRolloverSkips, dayColors:next.dayColors };
-    if(source.monthlyNotes || Object.keys(next.notes).length){
-        data.monthlyNotes = {};
+    if(source.monthlyNotes || source.permanentNotes || Object.keys(next.notes).length){
+        if(source.monthlyNotes) data.monthlyNotes = {};
+        if(source.permanentNotes) data.permanentNotes = [];
         for(const [month,ids] of Object.entries(next.noteOrder)){
             const list = ids.filter(key => next.notes[key]).map(key => {
                 const {month:period, ...entry} = next.notes[key];
-                return {id:key.slice(8), ...entry};
+                return {id:key.slice(month.length+1), ...entry};
             });
             const byId = new Map(list.map(entry => [entry.id, entry]));
             for(const note of list){
@@ -326,7 +330,8 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                     return {data:clone(source),conflicts};
                 }
             }
-            if(list.length) data.monthlyNotes[month] = list;
+            if(month === 'permanent') data.permanentNotes = list;
+            else if(list.length) (data.monthlyNotes ??= {})[month] = list;
         }
     }
     if(source.monthlyGoals || Object.keys(next.monthlyGoals).length) data.monthlyGoals = next.monthlyGoals;

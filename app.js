@@ -2,9 +2,10 @@ import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
+import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261218-2';
+import { SyncClient } from './src/sync-client.mjs?v=20261218-3';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
@@ -322,6 +323,7 @@ function normalizeData(raw){
         taskRolloverSkips,
         dayColors,
         completions,
+        ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes) } : {}),
         ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes) } : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
         _rev: Number.isFinite(Number(safe._rev)) ? Number(safe._rev) : 0,
@@ -329,28 +331,34 @@ function normalizeData(raw){
     };
 }
 
+function normalizeNoteList(list){
+    if(!Array.isArray(list)) throw new Error('invalid-note-list');
+    const ids = new Set();
+    const entries = list.map(entry => {
+        if(typeof entry?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) || ids.has(entry.id)
+            || typeof entry.text !== 'string' || (!entry.text.trim() && entry.kind !== 'separator')) throw new Error('invalid-note');
+        ids.add(entry.id);
+        if(entry.kind !== undefined && !['separator','reflection'].includes(entry.kind)) throw new Error('invalid-note-kind');
+        return { id:entry.id, text:entry.text,
+            ...(entry.kind ? {kind:entry.kind} : {}),
+            ...(entry.important === true ? {important:true} : {}),
+            ...(entry.parentId ? {parentId:entry.parentId} : {}) };
+    });
+    const byId = new Map(entries.map(note => [note.id,note]));
+    entries.forEach(note => {
+        if(!note.parentId) return;
+        const parent = byId.get(note.parentId);
+        if(!parent || parent.parentId || parent.kind === 'separator' || note.kind === 'separator') throw new Error('invalid-note-parent');
+    });
+    return entries;
+}
+
 function normalizeNotes(raw){
     const months = {};
     if(!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('invalid-notes');
     for(const [key, list] of Object.entries(raw)){
-        if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key) || !Array.isArray(list)) throw new Error('invalid-period');
-        const ids = new Set();
-        const entries = list.map(entry => {
-            if(typeof entry?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(entry.id) || ids.has(entry.id)
-                || typeof entry.text !== 'string' || (!entry.text.trim() && entry.kind !== 'separator')) throw new Error('invalid-note');
-            ids.add(entry.id);
-            if(entry.kind !== undefined && !['separator','reflection'].includes(entry.kind)) throw new Error('invalid-note-kind');
-            return { id:entry.id, text:entry.text,
-                ...(entry.kind ? {kind:entry.kind} : {}),
-                ...(entry.important === true ? {important:true} : {}),
-                ...(entry.parentId ? {parentId:entry.parentId} : {}) };
-        });
-        const byId = new Map(entries.map(note => [note.id,note]));
-        entries.forEach(note => {
-            if(!note.parentId) return;
-            const parent = byId.get(note.parentId);
-            if(!parent || parent.parentId || parent.kind === 'separator' || note.kind === 'separator') throw new Error('invalid-note-parent');
-        });
+        if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) throw new Error('invalid-period');
+        const entries = normalizeNoteList(list);
         if(entries.length) months[key] = entries;
     }
     return months;
@@ -386,6 +394,7 @@ function exportableData(source = data){
         taskRolloverSkips: normalized.taskRolloverSkips,
         dayColors: normalized.dayColors,
         completions: normalized.completions,
+        ...(normalized.permanentNotes ? { permanentNotes:normalized.permanentNotes } : {}),
         ...(normalized.monthlyNotes ? { monthlyNotes:normalized.monthlyNotes } : {}),
         ...(normalized.monthlyGoals ? { monthlyGoals:normalized.monthlyGoals } : {})
     };
@@ -416,6 +425,9 @@ function validateBackupData(payload){
     if(!payload.completions || typeof payload.completions !== 'object' || Array.isArray(payload.completions)) return false;
     if(payload.taskRolloverSkips !== undefined && (!payload.taskRolloverSkips || typeof payload.taskRolloverSkips !== 'object' || Array.isArray(payload.taskRolloverSkips))) return false;
     if(payload.dayColors !== undefined && (!payload.dayColors || typeof payload.dayColors !== 'object' || Array.isArray(payload.dayColors))) return false;
+    if(payload.permanentNotes !== undefined){
+        try { normalizeNoteList(payload.permanentNotes); } catch { return false; }
+    }
     if(payload.monthlyNotes !== undefined){
         try { normalizeNotes(payload.monthlyNotes); } catch { return false; }
     }
@@ -448,7 +460,7 @@ function backupSummary(source){
     const tasks = source.tasks.filter(task => task.kind !== 'separator').length;
     const separators = source.tasks.length - tasks;
     const completedHabits = Object.values(source.completions).reduce((total, day) => total + Object.keys(day).length, 0);
-    const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,0);
+    const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,source.permanentNotes?.length || 0);
     const counts = [['Habitudes',source.habits.length],['Tâches',tasks],['Séparateurs',separators],['Validations',completedHabits],['Notes',notes]];
     return counts.filter(([,n])=>n).map(([label,n])=>t(label)+' '+n).join(' · ');
 }
@@ -612,6 +624,7 @@ fileInput.addEventListener('change', async (e) => {
 
     const previousRevision = Number.isFinite(Number(data._rev)) ? Number(data._rev) : 0;
     const normalized = normalizeData(imported);
+    if(imported.permanentNotes === undefined && data.permanentNotes) normalized.permanentNotes = data.permanentNotes;
     if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
@@ -826,29 +839,24 @@ document.getElementById('closeOptions').onclick = closeNavPanel;
 let menuMorph;
 function morphMenu(open) {
     menuMorph?.cancel();
-    navPanel.classList.remove('is-morphing');
     if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const from = burgerBtn.getBoundingClientRect();
     const to = navPanel.getBoundingClientRect();
     if(!from.width || !to.width) return;
+    // Reveal the glass at its final scale so its blur and tint stay constant.
+    const left = Math.min(to.width-from.width,Math.max(0,from.left-to.left));
+    const top = Math.min(to.height-from.height,Math.max(0,from.top-to.top));
     const button = {
-        transform:'translate3d('+(from.x-to.x)+'px,'+(from.y-to.y)+'px,0) scale('+from.width/to.width+','+from.height/to.height+')',
-        opacity:.55
+        clipPath:`inset(${top}px ${to.width-left-from.width}px ${to.height-top-from.height}px ${left}px round 2rem)`,
+        transform:`translate(${from.left-to.left-left}px,${from.top-to.top-top}px)`
     };
-    const panel = {transform:'none',opacity:1};
-    // Composite the surface without re-blurring its changing backdrop each frame.
-    navPanel.classList.add('is-morphing');
+    const panel = {clipPath:'inset(0px 0px 0px 0px round var(--panel-radius))',transform:'none'};
     const duration = open ? 260 : 175;
     const pane = optionsPane.hidden ? menuPane : optionsPane;
     move(pane,open ? [{opacity:0},{opacity:0,offset:.55},{opacity:1}] :
         [{opacity:1},{opacity:0,offset:.28},{opacity:0}],duration);
-    const animation = menuMorph = move(navPanel,open ? [button,panel] : [panel,button],duration);
-    const settle = () => {
-        if(menuMorph === animation) navPanel.classList.remove('is-morphing');
-    };
-    if(animation) animation.finished.then(settle,settle);
-    else settle();
-    return animation;
+    menuMorph = move(navPanel,open ? [button,panel] : [panel,button],duration);
+    return menuMorph;
 }
 
 function openNavPanel() {
@@ -1073,6 +1081,7 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
 }
 
 function syncHomeModeControl(){
+    placeControls();
     monthNoteAdd.hidden = homePage.classList.contains('hidden') || expandedMonthMode !== 'notes' || !expandedMonthKey;
     actionDock.dataset.monthAdd = String(expandedMonthMode === 'habits' || !monthNoteAdd.hidden);
     const visible = !homePage.classList.contains('hidden') && preferences.modes.length > 1;
@@ -1181,7 +1190,7 @@ function makeHomeMonthCard(y, m){
     if(expanded){
         if(expandedMonthMode === 'notes'){
             const key = formatDateKey(new Date(y,m,1)).slice(0,7);
-            month.append(notesUI.panel(key));
+            month.append(notesUI.panel(notePeriod(key)));
             return month;
         }
         const meta=document.createElement('div');
@@ -1397,7 +1406,7 @@ function openDayColorPicker(anchor, dateKey, onApplied){
             else burgerBtn.dataset.covered = 'true';
         }
         const closed = above ? '100% 0 0' : '0 0 100%';
-        move(picker,[{clipPath:'inset('+closed+' round 2rem)',opacity:0},{clipPath:'inset(0 round 2rem)',opacity:1}],245);
+        move(picker,[{clipPath:'inset('+closed+' round 2rem)'},{clipPath:'inset(0 round 2rem)'}],245);
     }
     picker.onkeydown = event => {
         if(event.key === 'Tab'){ closeDayColorPicker(); return; }
@@ -1740,7 +1749,7 @@ function positionTaskDrag(x, y){
     let anchor = null;
     let before = true;
     for(const row of rows){
-        if(drag.ids.has(row.dataset.taskId)) continue;
+        if(row.hidden || drag.ids.has(row.dataset.taskId)) continue;
         const bounds = row.getBoundingClientRect();
         if(!anchor) anchor = row;
         if(y < bounds.top + bounds.height / 2) break;
@@ -1759,6 +1768,10 @@ function positionTaskDrag(x, y){
         day.classList.add('is-task-drop-day');
     }
     drag.line = crossDay ? rows.find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
+    if(drag.line?.hidden){
+        const parent = drag.line.dataset.parentId;
+        drag.line = crossDay ? rows.find(row=>row.dataset.taskId === parent) : drag.rows.get(parent);
+    }
     if(drag.line){
         drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
         drag.line.classList.toggle('task-drop-indent', plan.indent);
@@ -1807,6 +1820,7 @@ function commitTaskDrop(dateKey, plan, closeSelection){
     if(!crossDay && plan.moved.every(({ task, parentId }) => task.parentId === parentId)
         && plan.order.every((id, index) => id === tasks[index]?.id)) return;
     for(const { task, parentId } of plan.moved){
+        if(parentId && task.parentId !== parentId) revealParent('tasks',parentId);
         task.date = plan.date;
         setTaskParent(task, parentId);
         if(crossDay){
@@ -1961,6 +1975,8 @@ function syncRenderedTaskState(task,flagChanged=false){
         }
         button.classList.toggle('is-important', task.important);
         setTaskButtonContent(button, task);
+        const disclosure = row.querySelector('.tree-toggle');
+        if(disclosure) disclosure.setAttribute('aria-label',disclosure.title+' · '+task.name.slice(0,100));
         button.dataset.status = normalizeTaskStatus(task.status);
         if(flagChanged) feedback(button);
         applyTaskSelectionToRow(row, task);
@@ -2354,7 +2370,7 @@ function rerenderTaskViews(dateKey,animate=false){
     const list = currentDay?.querySelector('.compact-task-list');
     if(list){
         const tasks = tasksForDate(dateKey);
-        const update = () => list.replaceChildren(...tasks.map(makeCompactTaskRow));
+        const update = () => list.replaceChildren(...treeRows(tasks,makeCompactTaskRow,t,'tasks',clearTaskSelection));
         if(animate) animateOrder(list,update);
         else update();
         currentDay.querySelector('.compact-day-rate').textContent = Math.round(taskCompletionRate(dateKey,tasks)*100)+'%';
@@ -2418,7 +2434,7 @@ function makeCompactTaskDay(date, dayTasks = tasksForDate(formatDateKey(date))){
 
     const list = document.createElement('div');
     list.className = 'compact-task-list';
-    dayTasks.forEach(task => list.appendChild(makeCompactTaskRow(task)));
+    list.append(...treeRows(dayTasks,makeCompactTaskRow,t,'tasks',clearTaskSelection));
 
     const add = document.createElement('button');
     add.type = 'button';
@@ -2629,7 +2645,7 @@ function renderVisibleDataAfterFullChange(){
     refreshOpenSummaries();
     if(!dayPage.classList.contains('hidden') && focusedDateKey){
         markHomeRenderDirty();
-        if(mobileDayMode === 'notes') refreshNotes(focusedDateKey.slice(0,7));
+        if(mobileDayMode === 'notes') refreshNotes(notePeriod(focusedDateKey.slice(0,7)));
         else showDayPage(focusedDateKey);
         return;
     }
@@ -2736,6 +2752,14 @@ const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
 const bottomModes = document.querySelector('.mobile-day-mode');
+const dayMode = document.getElementById('mobileDayModeToggle');
+const noteScope = document.getElementById('noteScope');
+noteScope.children[0].prepend(icon('calendar'));
+noteScope.children[1].prepend(icon('pin'));
+noteScope.dataset.selectedMode = preferences.noteScope;
+function notePeriod(month){
+    return preferences.noteScope === 'permanent' ? 'permanent' : month;
+}
 const monthNoteAdd = document.getElementById('monthNoteAdd');
 monthNoteAdd.append(icon('add'));
 monthNoteAdd.onclick = () => {
@@ -2745,7 +2769,8 @@ monthNoteAdd.onclick = () => {
 function placeControls(){
     const day = !dayPage.classList.contains('hidden');
     const mobileMonth = !day && phoneViewport.matches;
-    const docked = day || mobileMonth;
+    const showNotes = day ? mobileDayMode === 'notes' : expandedMonthMode === 'notes' && !!expandedMonthKey;
+    const docked = day || mobileMonth || showNotes;
     document.documentElement.classList.toggle('mobile-calendar',mobileMonth);
     actionDock.hidden = !docked;
     const phone = phoneViewport.matches;
@@ -2753,14 +2778,19 @@ function placeControls(){
     headerActions.hidden = phone;
     const menuParent = phone ? actionDock : headerActions;
     if(burgerBtn.parentElement !== menuParent) menuParent.append(burgerBtn);
-    if(mobileMonth && homeModeControl.parentElement !== bottomModes){
-        bottomModes.prepend(homeModeControl);
-        dockCapsule.append(monthNoteAdd,addHabitBtn);
-    } else if(!mobileMonth && homeModeControl.parentElement === bottomModes){
-        headerActions.before(homeModeControl);
-        actionDock.after(monthNoteAdd);
-        headerActions.prepend(addHabitBtn);
+    const modeParent = !phone && day ? headerActions.parentElement : bottomModes;
+    if(dayMode.parentElement !== modeParent){
+        if(modeParent === bottomModes) bottomModes.prepend(dayMode);
+        else headerActions.before(dayMode);
     }
+    const scopeParent = phone ? actionDock : headerActions.parentElement;
+    if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
+    noteScope.hidden = !showNotes;
+    if(mobileMonth && homeModeControl.parentElement !== bottomModes) bottomModes.prepend(homeModeControl);
+    if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerActions.before(homeModeControl);
+    if(!day && docked && monthNoteAdd.parentElement !== dockCapsule) dockCapsule.append(monthNoteAdd);
+    if(mobileMonth && addHabitBtn.parentElement !== dockCapsule) dockCapsule.append(addHabitBtn);
+    if(!mobileMonth && addHabitBtn.parentElement !== headerActions) headerActions.prepend(addHabitBtn);
     const parent = docked ? dockCapsule : headerActions;
     if(docked && redoButton !== parent.lastElementChild) parent.append(undoButton,redoButton);
     else if(!docked && undoButton.parentElement !== parent) parent.prepend(undoButton,redoButton);
@@ -3560,7 +3590,7 @@ function populateMobileTasks(dateKey, container){
         container.appendChild(empty);
         return;
     }
-    tasks.forEach(task => container.appendChild(makeMobileTaskRow(task)));
+    container.append(...treeRows(tasks,makeMobileTaskRow,t,'tasks',clearTaskSelection));
     const hint = document.createElement('div');
     hint.className = 'mobile-task-gesture-hint';
     hint.textContent = gestureHint('task');
@@ -3570,7 +3600,7 @@ function populateMobileTasks(dateKey, container){
 dayAdd.onclick = () => {
     if(!focusedDateKey) return;
     if(mobileDayMode === 'habits') addHabitBtn.click();
-    else if(mobileDayMode === 'notes') notesUI.add(focusedDateKey.slice(0,7));
+    else if(mobileDayMode === 'notes') notesUI.add(notePeriod(focusedDateKey.slice(0,7)));
     else addCompactTask(focusedDateKey);
 };
 
@@ -3578,7 +3608,7 @@ function syncMobileDayMode(){
     dayAdd.title = t({notes:'Nouvelle note',habits:'Ajouter une habitude',tasks:'Ajouter une tâche'}[mobileDayMode]);
     dayAdd.setAttribute('aria-label',dayAdd.title);
     dayPage.dataset.contentMode = mobileDayMode;
-    syncModeToggleVisual(document.getElementById('mobileDayModeToggle'), mobileDayMode);
+    syncModeToggleVisual(dayMode, mobileDayMode);
 }
 
 function syncModeToggleVisual(toggle, mode){
@@ -3592,7 +3622,7 @@ function syncModeToggleVisual(toggle, mode){
     options.forEach((option, position) => option.setAttribute('aria-pressed', String(position === index)));
 }
 
-function bindModeToggleSwipe(toggle, onModeChange){
+function bindModeToggleSwipe(toggle, onModeChange, vertical = ()=>false){
     if(!toggle) return;
     const buttons = [...toggle.querySelectorAll('.mobile-mode-option')];
     const options = () => buttons.filter(option=>!option.hidden);
@@ -3609,7 +3639,7 @@ function bindModeToggleSwipe(toggle, onModeChange){
     syncModeToggleVisual(toggle, toggle.dataset.selectedMode || options()[0].dataset.mode);
     toggle.addEventListener('keydown', event => {
         if(toggle.closest('.is-presenting')) return;
-        const offsets = { ArrowLeft:-direction(), ArrowRight:direction() };
+        const offsets = vertical() ? { ArrowUp:-1, ArrowDown:1 } : { ArrowLeft:-direction(), ArrowRight:direction() };
         if(!Object.hasOwn(offsets,event.key) && !['Home','End'].includes(event.key)) return;
         event.preventDefault();
         const visible = options();
@@ -3636,13 +3666,14 @@ function bindModeToggleSwipe(toggle, onModeChange){
     toggle.addEventListener('pointermove', event => {
         if(pointer?.id !== event.pointerId) return;
         const dx = (event.clientX - pointer.x) * direction(), dy = event.clientY - pointer.y;
-        if(!pointer.dragging && (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy) * 1.15)) return;
+        const [distance,across,length] = vertical() ? [dy,dx,toggle.clientHeight] : [dx,dy,toggle.clientWidth];
+        if(!pointer.dragging && (Math.abs(distance) < 8 || Math.abs(distance) <= Math.abs(across) * 1.15)) return;
         if(!pointer.dragging){
             pointer.dragging = true;
             toggle.setPointerCapture(event.pointerId);
         }
-        const segment = Math.max(1,(toggle.clientWidth - 6.4) / pointer.count);
-        pointer.position = Math.max(0,Math.min(pointer.count - 1,pointer.start + dx / segment));
+        const segment = Math.max(1,(length - 6.4) / pointer.count);
+        pointer.position = Math.max(0,Math.min(pointer.count - 1,pointer.start + distance / segment));
         toggle.classList.add('is-swipe-tracking');
         toggle.style.setProperty('--mode-position',pointer.position);
     });
@@ -3807,7 +3838,7 @@ function updateOptions(translate = false){
     for(const id of ['menuGoals','menuAchievements','addHabitBtn']){
         document.getElementById(id).hidden = !modes.includes('habits');
     }
-    for(const toggle of [homeModeToggle,document.getElementById('mobileDayModeToggle')]){
+    for(const toggle of [homeModeToggle,dayMode]){
         for(const button of toggle.querySelectorAll('.mobile-mode-option')){
             button.hidden = !modes.includes(button.dataset.mode);
             if(button.hidden) button.setAttribute('aria-pressed','false');
@@ -3912,10 +3943,22 @@ function setMobileDayMode(mode){
     }
 }
 
-bindModeToggleSwipe(
-    document.getElementById('mobileDayModeToggle'),
-    mode => setMobileDayMode(mode)
-);
+bindModeToggleSwipe(noteScope,scope=>{
+    notesUI.clear();
+    savePreference('noteScope',scope);
+    const day = !dayPage.classList.contains('hidden');
+    const current = (day ? dayHabitsList : homePage).querySelector('.month-notes');
+    if(!current) return;
+    const [year,month] = (expandedMonthKey || '').split('-').map(Number);
+    const key = day ? focusedDateKey : formatDateKey(new Date(year,month,1));
+    const panel = notesUI.panel(notePeriod(key.slice(0,7)));
+    current.replaceWith(panel);
+    enter(panel,scope === 'permanent' ? 1 : -1);
+    if(day) window.scrollTo({top:0,behavior:'instant'});
+    else scrollExpandedMonthIntoView(year,month);
+},()=>phoneViewport.matches);
+
+bindModeToggleSwipe(dayMode,setMobileDayMode);
 
 bindModeToggleSwipe(
     homeModeToggle,
@@ -4097,7 +4140,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false){
     focusedDateKey=dateKey;
     applyMobileDayAppearance(dateKey);
     syncMobileDayMode();
-    if(notes) dayHabitsList.replaceChildren(notesUI.panel(dateKey.slice(0,7)));
+    if(notes) dayHabitsList.replaceChildren(notesUI.panel(notePeriod(dateKey.slice(0,7))));
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList, true);
     syncDayNavigationState();
@@ -4611,19 +4654,25 @@ function refreshNotes(month, focusId, action){
         panel.updateNotes(focusId,action);
     }
 }
+function readNotes(month,source=data){
+    return (month === 'permanent' ? source.permanentNotes : source.monthlyNotes?.[month]) || [];
+}
 const notesUI = createNotesUI({
-    t,label:monthLabel,notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:month => data.monthlyNotes?.[month] || [],
+    t,label:month=>month === 'permanent' ? t('Notes permanentes') : monthLabel(month),
+    notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:readNotes,
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
-        const next = {...data.monthlyNotes};
-        if(list.length) next[month] = list;
-        else delete next[month];
+        const change = month === 'permanent' ? {permanentNotes:list} : {monthlyNotes:{...data.monthlyNotes}};
+        if(change.monthlyNotes){
+            if(list.length) change.monthlyNotes[month] = list;
+            else delete change.monthlyNotes[month];
+        }
         // Keep a margin on the shared Firestore document and allow shortening/removal.
         const bytes = value => new Blob([JSON.stringify(value)]).size;
-        if(bytes(list) > bytes(data.monthlyNotes?.[month] || []) && bytes({...data,monthlyNotes:next}) > 1000000){
+        if(bytes(list) > bytes(readNotes(month)) && bytes({...data,...change}) > 1000000){
             throw new RangeError(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'));
         }
-        data.monthlyNotes = next;
+        Object.assign(data,change);
         if(!await persistDebounced(0)) return false;
         refreshNotes(month,focusId,action);
         return true;
@@ -4838,10 +4887,12 @@ function receiveSyncedView(value){
     const habitsChanged = !equal(data.habits, next.habits) || !equal(data.completions, next.completions);
     const colorsChanged = !equal(data.dayColors, next.dayColors);
     const goalsChanged = !equal(data.monthlyGoals, next.monthlyGoals);
-    const notesChanged = !equal(data.monthlyNotes, next.monthlyNotes);
+    const monthlyChanged = !equal(data.monthlyNotes,next.monthlyNotes);
+    const notesChanged = monthlyChanged || !equal(data.permanentNotes,next.permanentNotes);
     const changed = notesChanged || tasksChanged || habitsChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){
+        const previous = data;
         const dates = tasksChanged ? reconcileTaskDays(next) : [];
         next.habits = data.habits;
         if(!tasksChanged) next.tasks = data.tasks;
@@ -4852,9 +4903,14 @@ function receiveSyncedView(value){
             if(taskSelection) refreshTaskSelection();
             for(const date of dates) rerenderTaskViews(date);
         }
-        if(notesChanged) refreshNotes();
+        // Editing another notebook on a different device must not interrupt
+        // a selection or gesture in this one.
+        if(notesChanged) for(const panel of document.querySelectorAll('.month-notes')){
+            const key = panel.dataset.month;
+            if(!equal(readNotes(key,previous),readNotes(key))) panel.updateNotes();
+        }
         if(goalsChanged) repaintGoals();
-        else if(notesChanged || dates.length) refreshOpenSummaries();
+        else if(monthlyChanged || dates.length) refreshOpenSummaries();
         return;
     }
     data = next;

@@ -86,8 +86,8 @@ export function revealMonth(card,expanded){
 export function animateOrder(parent, update, selector){
     if(reduced.matches || !parent.getClientRects().length) return update();
     const key = el => el.dataset.motionKey || el.dataset.id || el.dataset.taskId || el.dataset.habitName || el;
-    const measure = () => Array.from(selector ? parent.querySelectorAll(selector) : parent.children,
-        el => [el,el.getBoundingClientRect()]);
+    const measure = () => Array.from(selector ? parent.querySelectorAll(selector) : parent.children)
+        .filter(el=>!el.hidden).map(el=>[el,el.getBoundingClientRect()]);
     const before = new Map(measure().map(([el,rect])=>[key(el),rect]));
     update();
     // Batch reads before playing a single frame, even when crossing day columns.

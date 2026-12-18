@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr" class="opening" data-release="20261218-2">
+<html lang="fr" class="opening" data-release="20261218-3">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261218-2">
+  <link rel="stylesheet" href="./dist/style.css?v=20261218-3">
 
   <style>
     html { background: var(--bg); }
@@ -748,8 +748,8 @@ button:active:not(:disabled) { transform: scale(.97); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261218-2">
-  <link rel="stylesheet" href="./src/recap.css?v=20261218-2">
+  <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
   </script>
@@ -786,6 +786,10 @@ button:active:not(:disabled) { transform: scale(.97); }
           <button type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
           <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
         </div>
+      </div>
+      <div id="noteScope" class="mobile-mode-toggle" role="group" aria-label="Portée des notes" data-selected-mode="monthly" hidden>
+        <button type="button" class="mobile-mode-option" data-mode="monthly" aria-pressed="true" title="Notes du mois"><span>Mensuel</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="permanent" aria-pressed="false" title="Notes permanentes"><span>Permanent</span></button>
       </div>
       <div class="app-header-actions glass-toolbar">
         <button id="undoButton" type="button" aria-label="Annuler la dernière modification" title="Annuler (Ctrl/Cmd + Z)" disabled>
@@ -1178,6 +1182,6 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <script type="module" src="./app.js?v=20261218-2"></script>
+  <script type="module" src="./app.js?v=20261218-3"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { treeRows, revealParent } from './disclosure.mjs';
 import { renderActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
@@ -154,13 +155,14 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     function panel(month){
         const section = el('section','month-notes');
         section.dataset.month = month;
-        section.setAttribute('aria-label',t('Notes du mois')+' · '+label(month));
+        const permanent = month === 'permanent';
+        section.setAttribute('aria-label',permanent ? label(month) : t('Notes du mois')+' · '+label(month));
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty');
         empty.append(
-            icon('notes'),
-            el('span','tutorial-hint',t('Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
-            el('span','tutorial-alt',t('Aucune note pour cette période.'))
+            icon(permanent ? 'pin' : 'notes'),
+            el('span','tutorial-hint',t(permanent ? 'Les notes ajoutées ici restent disponibles tous les mois.' : 'Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
+            el('span','tutorial-alt',t(permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
         );
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
@@ -285,7 +287,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const notes = entries();
             empty.hidden = !!notes.length;
             hint.hidden = !notes.length;
-            const render = () => list.replaceChildren(...notes.map(rowFor));
+            const parent = focusId && notes.find(item=>item.id === focusId)?.parentId;
+            if(parent) revealParent(month,parent);
+            const render = () => list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
             if(focusId !== undefined) animateOrder(list,render);
             else render();
             if(focusId !== undefined) requestAnimationFrame(()=>{
@@ -326,7 +330,8 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
         const plan = noteDrop(press.rows,ids,target.dataset.id,{before,indent});
         press.plan = plan;
         if(!plan) return;
-        const marker = remaining.find(entry => entry.dataset.id === plan.lineId);
+        // A drop after a folded group points to its last (hidden) child.
+        const marker = remaining.find(entry => entry.dataset.id === plan.lineId) || target;
         press.marker = marker;
         marker.classList.add(before ? 'note-before' : 'note-after');
         marker.classList.toggle('note-indent',indent);
@@ -377,7 +382,7 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
                 press.dragging = true;
                 press.rows = entries();
                 const remaining = new Set(press.rows.filter(item=>!ids.has(item.id) && !ids.has(item.parentId)).map(n=>n.id));
-                press.targets = Array.from(list.children).filter(el=>remaining.has(el.dataset.id));
+                press.targets = Array.from(list.children).filter(el=>!el.hidden && remaining.has(el.dataset.id));
                 row.classList.add('is-moving');
             }
             press.x = event.clientX;

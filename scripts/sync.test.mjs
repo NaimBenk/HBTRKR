@@ -702,3 +702,78 @@ test('redo only replays the local edit, keeps remote tasks and clears after a ne
     assert.equal(server.value.tasks[0].status,'pending');
     a.stop();b.stop();
 });
+test('permanent notes are independent of monthly IDs and round-trip in JSON backups',()=>{
+    const permanentNotes = [
+        {id:'a',text:'Générique',important:true},
+        {id:'b',text:'Crédits',parentId:'a'},
+        {id:'z',text:'Texte\n\nDeuxième partie',kind:'reflection'}
+    ];
+    const monthlyNotes = {'2027-01':[{id:'a',text:'Janvier'}]};
+    const doc = {...base(),permanentNotes,monthlyNotes};
+    const backup = clone(appModel.exportableData(doc));
+    assert.ok(appModel.validateBackupData(backup));
+    assert.deepEqual(normalize(backup).permanentNotes,permanentNotes);
+    assert.deepEqual(normalize(backup).monthlyNotes,monthlyNotes);
+    assert.equal('permanentNotes' in normalize(base()),false);
+    for(const invalid of [null,{},'test',[permanentNotes[1]],[permanentNotes[0],permanentNotes[0]]]){
+        assert.equal(appModel.validateBackupData({...backup,permanentNotes:invalid}),false);
+    }
+    const result = merge(base(),base(),doc);
+    assert.deepEqual(result.conflicts,[]);
+    assert.deepEqual(result.data.permanentNotes,permanentNotes);
+    assert.deepEqual(result.data.monthlyNotes,monthlyNotes);
+    const removed = edit(doc,d=>{ d.permanentNotes=[]; });
+    const changes = changesBetween(doc,removed);
+    assert.deepEqual(applyChanges(doc,changes).data.permanentNotes,[]);
+    assert.deepEqual(applyChanges(removed,inverseChanges(changes)).data.permanentNotes,permanentNotes);
+});
+
+test('permanent notes merge across offline sessions, preserve independent lists and support undo/redo',async()=>{
+    const server = new Server(), storage = new Storage();
+    const phone = client(server,{storage,online:()=>false}), pc = client(server);
+    phone.record(edit(phone.view,d=>{ d.permanentNotes=[{id:'one',text:'Mobile'}]; }));
+    phone.stop();
+    pc.record(edit(pc.view,d=>{
+        d.monthlyNotes={'2027-01':[{id:'one',text:'Mois'}]};
+        d.permanentNotes=[{id:'two',text:'Ordinateur'}];
+    }));
+    await pc.flush();
+    const reopened = client(server,{storage});
+    await reopened.flush();
+    assert.deepEqual(server.value.permanentNotes.map(n=>n.id).sort(),['one','two']);
+    assert.equal(reopened.conflicts.length,0);
+    reopened.undo(); await reopened.flush();
+    assert.deepEqual(server.value.permanentNotes,[{id:'two',text:'Ordinateur'}]);
+    reopened.redo(); await reopened.flush();
+    assert.deepEqual(server.value.permanentNotes.map(n=>n.id).sort(),['one','two']);
+    assert.deepEqual(server.value.monthlyNotes,{'2027-01':[{id:'one',text:'Mois'}]});
+    pc.stop();reopened.stop();
+});
+
+test('concurrent permanent edits cannot overwrite text or leave orphaned subnotes',()=>{
+    const before = {...base(),permanentNotes:[{id:'a',text:'Base'},{id:'b',text:'Suite'}]};
+    const remote = edit(before,d=>d.permanentNotes[0].text='Nouveau');
+    const local = edit(before,d=>d.permanentNotes[0].text='Autre');
+    const conflict = merge(remote,before,local);
+    assert.equal(conflict.conflicts.length,1);
+    assert.deepEqual(conflict.data,remote);
+    const reordered = edit(before,d=>d.permanentNotes.reverse());
+    assert.deepEqual(merge(remote,before,reordered).data.permanentNotes,[remote.permanentNotes[1],remote.permanentNotes[0]]);
+    const withChild = edit(before,d=>d.permanentNotes[1].parentId='a');
+    const deleted = edit(before,d=>d.permanentNotes.shift());
+    assert.equal(merge(withChild,before,deleted).conflicts[0].reason,'note-parent-invalid');
+});
+
+test('omitted permanent notes get a recovery copy, an explicit empty list stays empty',()=>{
+    for(const removed of [false,true]){
+        const tab = client(new Server());
+        const permanentNotes=[{id:'a',text:'À conserver'}];
+        tab.receive({...base(),permanentNotes,_rev:2});
+        tab.receive({...base(),...(removed ? {permanentNotes:[]} : {}),_rev:3});
+        const copies = tab.savedConflicts();
+        assert.equal(copies.length,removed ? 0 : 1);
+        if(!removed) assert.deepEqual(copies[0].conflicts[0].before,permanentNotes);
+        assert.equal(tab.batches().length,0);
+        tab.stop();
+    }
+});
