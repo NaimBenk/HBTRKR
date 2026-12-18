@@ -45,7 +45,7 @@ Fais glisser le bouton central de la date ou utilise la molette de la souris des
 
 Dans **Options → Gestes**, désactive **Tutoriel** pour masquer les conseils de navigation et de saisie. Ce choix est mémorisé sur ce navigateur. Les messages d’erreur et les pistes de réflexion des bilans restent visibles.
 
-Dans **Notes**, le sélecteur **Mensuel / Permanent** est à droite du choix de mode sur ordinateur et au-dessus du bouton **+** sur téléphone. On peut le faire glisser ou toucher une option. Le navigateur mémorise le dernier choix. **Mensuel** ouvre la liste du mois affiché. **Permanent** ouvre une liste commune à toutes les dates, synchronisée avec le compte et incluse dans la sauvegarde JSON. Les notes permanentes restent hors des bilans et des présentations. Changer de liste ne déplace aucune note.
+Dans **Notes**, le sélecteur **Mensuel / Permanent** est à droite du choix de mode sur ordinateur et au-dessus du bouton **+** sur téléphone. On peut le faire glisser ou toucher une option. Le navigateur mémorise le dernier choix. **Mensuel** ouvre la liste du mois affiché. **Permanent** ouvre une liste autonome sans date ni calendrier. La liste est synchronisée avec le compte et incluse dans la sauvegarde JSON. En revenant à **Mensuel**, tu retrouves le mois consulté. En mode compact sur téléphone, le calendrier et l’épingle remplacent les libellés. Les notes permanentes restent hors des bilans et des présentations. Changer de liste ne déplace aucune note.
 
 La flèche à gauche d’une tâche ou d’une note principale replie ses enfants. Un nouvel appui les réaffiche. Le repli est conservé pendant la navigation dans cet onglet. Il ne modifie ni les données ni les compteurs. Au clavier, utilise **Entrée** ou **Espace** sur la flèche.
 

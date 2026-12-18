@@ -196,6 +196,27 @@ test('compact date shows the focused day or notes month and keeps the reset acti
     assert.equal(caption.textContent,'Ce mois');
 });
 
+test('permanent notes stay undated through midnight and restore the return month on exit',()=>{
+    const f=calendarFixture();
+    const c=f.context;
+    c.preferences.compactDay=true;
+    c.dayPage.dataset.contentMode='notes';
+    c.focusedDateKey='2026-07-14';
+    c.syncDayNavigationState();
+    const caption=f.today.querySelector('span');
+    assert.equal(caption.textContent,'juillet 2026');
+    c.dayPage.dataset.permanent='';
+    c.syncDayNavigationState();
+    f.advance('2026-09-13T00:00:00');
+    c.refreshCalendarDate();
+    assert.equal(caption.textContent,'');
+    assert.equal(f.today.onclick,null);
+    assert.equal(f.today.attributes['aria-label'],undefined);
+    delete c.dayPage.dataset.permanent;
+    c.syncDayNavigationState();
+    assert.equal(caption.textContent,'juillet 2026');
+});
+
 test('midnight removes yesterday labels, without replacing days or selection',()=>{
     const f=calendarFixture();f.advance('2026-09-13T00:00:00.050');
     assert.equal(f.context.refreshCalendarDate(),true);

@@ -161,7 +161,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const empty = el('p','notes-empty');
         empty.append(
             icon(permanent ? 'pin' : 'notes'),
-            el('span','tutorial-hint',t(permanent ? 'Les notes ajoutées ici restent disponibles tous les mois.' : 'Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
+            el('span','tutorial-hint',t(permanent ? 'Garde ici tes idées et tes listes sans date.' : 'Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
             el('span','tutorial-alt',t(permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
         );
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));

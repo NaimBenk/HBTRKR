@@ -61,7 +61,7 @@ const translations = new Map([
     ['Portée des notes','Note scope','نطاق الملاحظات','Ámbito de las notas'],
     ['Mensuel','Monthly','شهري','Mensual'],['Permanent','Permanent','دائم','Permanente'],
     ['Notes permanentes','Permanent notes','ملاحظات دائمة','Notas permanentes'],
-    ['Les notes ajoutées ici restent disponibles tous les mois.','Notes added here are available every month.','تظل الملاحظات المضافة هنا متاحة كل شهر.','Las notas que añadas aquí estarán disponibles todos los meses.'],
+    ['Garde ici tes idées et tes listes sans date.','Keep your undated ideas and lists here.','احتفظ هنا بأفكارك وقوائمك دون تاريخ.','Guarda aquí tus ideas y listas sin fecha.'],
     ['Aucune note permanente.','No permanent notes.','لا توجد ملاحظات دائمة.','No hay notas permanentes.'],
     ['Replier les sous-tâches','Collapse subtasks','طي المهام الفرعية','Contraer subtareas'],
     ['Déployer les sous-tâches','Expand subtasks','عرض المهام الفرعية','Mostrar subtareas'],
