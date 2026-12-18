@@ -675,10 +675,14 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-drop-before::after { top:0; }
 .task-drop-after::after { bottom:0; }
 .task-drop-indent::after { background:var(--success-edge); }
-.compact-task-row.task-drop-indent:not(.is-subtask)::after { inset-inline-start:var(--subtask-indent); }
+.compact-task-row.task-drop-indent { --drop-offset:2.55rem; }
+.compact-task-row.task-drop-deep { --drop-offset:4.1rem; }
+.compact-task-row.task-drop-indent::after { inset-inline-start:var(--drop-offset); }
+.compact-task-row.is-subtask:is(.task-drop-before,.task-drop-after)::after { inset-inline-start:calc(var(--drop-offset,0rem) - var(--subtask-indent)); }
 .mobile-task-row.task-drop-before::after,
 .mobile-task-row.task-drop-after::after { inset-inline:10%; }
-.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + var(--subtask-indent)); }
+.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + 2.4rem); }
+.mobile-task-row.task-drop-deep::after { inset-inline-start:calc(10% + 4.8rem); }
 .task-drag-badge {
   position:fixed; z-index:80; top:0; left:0; pointer-events:none; max-width:min(70vw,18rem);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.45rem .7rem;
@@ -891,6 +895,10 @@ button:active:not(:disabled) { transform: scale(.97); }
       </div>
 
       <div class="habit-fields">
+        <details id="habitResume" class="archived-choices" hidden>
+          <summary>Reprendre une habitude</summary>
+          <div></div>
+        </details>
         <label class="habit-field">
           <span>Nom</span>
           <input id="habitNameInput" class="app-input" placeholder="Nom de l’habitude" enterkeyhint="done" required>
@@ -1136,11 +1144,11 @@ button:active:not(:disabled) { transform: scale(.97); }
       <textarea id="textInputMultiline" rows="5" autocomplete="off" class="app-input hidden w-full"
                 aria-label="Liste de tâches" aria-describedby="textInputMultilineHint" placeholder="Une tâche par ligne"></textarea>
       <div id="textInputMultilineHint" class="hidden tutorial-hint">
-        <span class="sr-only">Une tâche par ligne. « . » pour un titre, « - » pour une sous-tâche.</span>
+        <span class="sr-only">Une tâche par ligne. « . » pour un titre, « - » et « -- » pour deux niveaux de sous-tâches.</span>
         <span class="sr-only">Une ligne vide crée une séparation.</span>
         <div class="input-guide" aria-hidden="true">
           <span><kbd>.</kbd><span>Titre</span></span>
-          <span><kbd>-</kbd><span>Sous-tâche</span></span>
+          <span><kbd>-</kbd><kbd>--</kbd><span>Sous-tâche</span></span>
           <span title="Une ligne vide crée une séparation."><kbd>↵</kbd><span>Séparation</span></span>
         </div>
       </div>

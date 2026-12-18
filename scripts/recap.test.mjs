@@ -96,8 +96,9 @@ test('headings, separators, future tasks and unreviewed goals are excluded from 
     assert.equal(result.task.planned,3);
     assert.equal(result.task.done,1);
     assert.equal(result.task.priority.percent,100);
-    assert.equal(result.task.pending,1);
-    assert.equal(result.task.missed,1);
+    assert.equal(result.task.missed,2);
+    const unmarked = tasks.map(item=>item.status === 'skipped' ? {...item,status:'pending'} : item);
+    assert.deepEqual(recap({habits:[],tasks:unmarked,goals}).task,result.task);
     assert.equal(result.goal.planned,2);
     assert.equal(result.goal.percent,50);
     assert.equal(result.goal.pending,1);

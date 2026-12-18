@@ -496,8 +496,12 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .note-before .note-line::before, .note-after .note-line::after {
   content:""; position:absolute; left:0; right:0; top:-1px; height:3px; z-index:1; background:var(--accent); border-radius:1rem;
 }
-.note-after .note-line::after { top:auto; bottom:-1px; }
-.note-indent .note-line::after { inset-inline-start:2rem; }
+.note-indent { --drop-offset:clamp(3.35rem,9vw,3.8rem); }
+.note-deep { --drop-offset:clamp(5.5rem,15vw,6.4rem); }
+.note-after .note-line::after {
+  top:auto; bottom:-1px;
+  inset-inline-start:calc(var(--drop-offset,0rem) - var(--row-offset,0rem) - var(--toggle-offset,0rem));
+}
 .note-line { position:relative; display:flex; gap:.15rem; align-items:start; }
 .note-copy, .story-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:1rem; }
 .note-copy { flex:1; min-width:0; padding:.85rem .55rem; min-height:3.25rem; text-align:start; display:flex; align-items:baseline; gap:.5rem; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; scroll-margin-block:9rem 12rem; }
@@ -513,7 +517,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .selection-tools { max-width:calc(100vw - 1rem); --target:clamp(2.4rem,12vw,2.75rem); }
 .selection-tools button { width:var(--target); }
 .selection-tools [data-action=trash] { color:var(--missed-ink); }
-[dir=rtl] .selection-tools [data-action=indent] svg { transform:scaleX(-1); }
+[dir=rtl] .selection-tools :is([data-action=indent],[data-action=outdent]) svg { transform:scaleX(-1); }
 .note-danger, .app-button.note-danger:hover { color:var(--missed-ink); background:var(--missed-bg); }
 .note-reveal { position:absolute; inset-block:0; right:0; pointer-events:none; }
 .note-reveal[data-swipe-side=right] { left:0; right:auto; }
@@ -814,6 +818,9 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
     --target:clamp(2rem,calc((100vw - 5.2rem) / 7),2.75rem); gap:.08rem;
     max-width:calc(100vw - 4.2rem); position:relative; left:clamp(-1.6rem,calc((100vw - 27.5rem) / 2),0px);
   }
+  .day-bottom-stack:has(#actionDock:not([hidden])) .selection-tools:has(> :nth-child(8)) {
+    --target:clamp(1.75rem,calc((100vw - 5.6rem) / 8),2.75rem);
+  }
   .day-bottom-stack .selection-tools button { min-width:var(--target); }
 }
 @media(orientation:landscape) and (max-height:520px) and (min-width:540px){
@@ -1007,6 +1014,8 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 .goal-form .goal-actions button { min-height:2.7rem; }
 .habit-fields { display:flex; flex-direction:column; gap:.85rem; }
 .habit-fields > * { flex:none; }
+#habitResume .goal-choice { width:100%; text-align:start; }
+#habitResume summary { min-height:2.55rem; }
 .habit-field { display:grid; gap:.38rem; min-width:0; grid-template-columns:minmax(0,1fr); }
 .habit-field > span,.schedule-number { color:var(--frost-muted); font-weight:650; font-size:.8rem; }
 .habit-field .app-input {
@@ -1166,15 +1175,24 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 .tree-toggle[aria-expanded=false] .line-icon { rotate:-90deg; }
 [dir=rtl] .tree-toggle[aria-expanded=false] .line-icon { rotate:90deg; }
 .mobile-task-row .tree-toggle { inset-inline-start:calc(10% - 2.45rem); }
+.mobile-task-row[data-depth="2"] { --subtask-indent:4.8rem; }
+.mobile-task-row.is-subtask .tree-toggle { inset-inline-start:10%; width:var(--subtask-indent); }
+.is-subtask.tree-parent::before,.note-row.tree-parent::before { display:none; }
 .mobile-task-row.is-task-selected.tree-parent::after { display:none; }
 .compact-task-row.tree-parent { padding-inline-start:1.65rem; }
 .compact-task-row.is-subtask { --subtask-indent:2.55rem; }
+.compact-task-row[data-depth="2"] { --subtask-indent:4.1rem; }
+.compact-task-row.is-subtask.tree-parent { padding-inline-start:0; }
+.compact-task-row.is-subtask .tree-toggle { inset-inline-start:-1.6rem; }
 .compact-task-row.is-subtask::before { inset-inline-start:-1rem; }
 .compact-task-row .tree-toggle { width:1.6rem; height:1.9rem; }
 .compact-task-row .tree-toggle .line-icon { width:.95rem; height:.95rem; }
-.note-row.tree-parent { padding-inline-start:1.8rem; }
+.note-row.tree-parent:not(.is-child) { --toggle-offset:1.8rem; padding-inline-start:var(--toggle-offset); }
 .note-row .tree-toggle { top:1.65rem; width:2.25rem; }
-.note-row.is-child { margin-inline-start:clamp(3.35rem,9vw,3.8rem); }
+.note-row.is-child { --row-offset:clamp(3.35rem,9vw,3.8rem); margin-inline-start:var(--row-offset); }
+.note-row.is-child .tree-toggle { inset-inline-start:-1.8rem; }
+.note-row[data-depth="2"] { --row-offset:clamp(5.5rem,15vw,6.4rem); }
+.story-copy.is-grandchild { margin-inline-start:clamp(3.7rem,14vw,6rem); }
 @media(max-width:425px) {
   .mobile-task-row .tree-toggle { inset-inline-start:-.4rem; width:calc(10% + .35rem); }
 }

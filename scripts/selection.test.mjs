@@ -32,7 +32,8 @@ test('task toolbar carries children, including when a child is also selected',()
     assert.deepEqual(plan.order,['a','d','b','c','e']);
     assert.equal(plan.moved[1].parentId,'b');
     assert.deepEqual(planTreeStep(tasks,selected,'up').order,['b','c','a','d','e']);
-    assert.equal(planTreeStep(tasks,selected,'indent'),null);
+    const nested = planTreeStep(tasks,selected,'indent');
+    assert.deepEqual(nested.moved.map(item=>item.parentId),['a','b']);
 });
 
 test('task toolbar indents beneath the preceding root and outdents in place',()=>{
@@ -40,7 +41,7 @@ test('task toolbar indents beneath the preceding root and outdents in place',()=
     const indent = planTreeStep(rows,selected,'indent');
     assert.equal(indent.moved[0].parentId,'b');
     const tasks = rows.map(row=>row.id === 'c' ? {...row,parentId:'b'} : row);
-    const outdent = planTreeStep(tasks,selected,'indent');
+    const outdent = planTreeStep(tasks,selected,'outdent');
     assert.equal(outdent.moved[0].parentId,undefined);
     assert.deepEqual(outdent.order,ids(rows));
     const titled = rows.map(row=>row.id === 'b' ? {...row,kind:'separator'} : row);

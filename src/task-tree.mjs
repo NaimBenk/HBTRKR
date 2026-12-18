@@ -1,11 +1,56 @@
+// Both notebooks and task lists allow two levels below a root. A bounded
+// walk also rejects cycles, missing links and parents on a different day.
+const maxDepth = 2;
 export function taskParent(task, byId){
-    const parent = byId.get(task.parentId);
-    return parent && parent.id !== task.id && parent.date === task.date
-        && parent.kind === 'task' && task.kind === 'task' && !parent.parentId ? parent : null;
+    let current = task;
+    for(let depth = 0; current.parentId; depth++){
+        const parent = byId.get(current.parentId);
+        if(depth >= maxDepth || !parent || parent.date !== task.date ||
+            parent.kind === 'separator' || current.kind === 'separator') return null;
+        current = parent;
+    }
+    return byId.get(task.parentId) || null;
+}
+
+// v4 clients flatten a second level of tasks and reject it in notes.
+// Keep only these extra links separately on the wire, scoped by notebook.
+// Backups and local changes always use ordinary parentId links.
+export function encodeNestedParents(data){
+    const links = {};
+    function encode(rows,scope){
+        const children = new Set(rows.filter(row=>row.parentId).map(row=>row.id));
+        if(!children.size) return rows;
+        return rows.map(row=>{
+            if(!children.has(row.parentId)) return row;
+            const {parentId,...flat} = row;
+            links[scope+'/'+row.id] = parentId;
+            return flat;
+        });
+    }
+    data.tasks = encode(data.tasks,'tasks');
+    if(data.permanentNotes) data.permanentNotes = encode(data.permanentNotes,'permanent');
+    if(data.monthlyNotes){
+        data.monthlyNotes = Object.fromEntries(Object.entries(data.monthlyNotes).map(([month,rows])=>[month,encode(rows,month)]));
+    }
+    if(data.nestedParents || Object.keys(links).length) data.nestedParents = links;
+}
+
+export function restoreNestedParents(rows,scope,links){
+    if(!links) return;
+    const byId = new Map(rows.map(row=>[row.id,row]));
+    const parents = new Set(rows.map(row=>row.parentId));
+    for(const row of rows){
+        const parentId = links[scope+'/'+row.id];
+        // An older device may have moved or deleted a member of this branch.
+        if(!parentId || row.parentId || parents.has(row.id) || !byId.get(parentId)?.parentId) continue;
+        if(taskParent({...row,parentId},byId)) row.parentId = parentId;
+    }
 }
 
 export function repairTaskParents(tasks){
     const byId = new Map(tasks.map(task => [task.id, task]));
+    // Promote immediate orphans first, keeping their own children attached.
+    for(const task of tasks) if(task.parentId && !byId.has(task.parentId)) delete task.parentId;
     const invalid = tasks.filter(task => task.parentId && !taskParent(task, byId));
     for(const task of invalid) delete task.parentId;
 }
@@ -19,11 +64,22 @@ export function groupTaskRows(tasks){
         if(!children.has(parent.id)) children.set(parent.id, []);
         children.get(parent.id).push(task);
     }
-    return roots.flatMap(task => [task, ...(children.get(task.id) || [])]);
+    const rows = [];
+    function append(row){
+        rows.push(row);
+        children.get(row.id)?.forEach(append);
+    }
+    roots.forEach(append);
+    return rows;
 }
 
 export function selectedTaskGroup(tasks, ids){
-    return tasks.filter(task => ids.has(task.id) || ids.has(task.parentId));
+    const moving = new Set(ids);
+    // Keep source order even for a backup with a child before its parent.
+    for(let depth = 0; depth < maxDepth; depth++){
+        for(const row of tasks) if(moving.has(row.parentId)) moving.add(row.id);
+    }
+    return tasks.filter(task => moving.has(task.id));
 }
 
 export function duplicateTaskGroup(tasks, ids, date, makeId){
@@ -39,69 +95,87 @@ export function duplicateTaskGroup(tasks, ids, date, makeId){
 export function parseTaskLines(text){
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     if(lines.length > 1 && lines.at(-1) === '') lines.pop();
-    let parentIndex = null;
+    const parents = [];
     return lines.map((line, index) => {
         const name = line.trim().replace(/[ \t]+/g, ' ');
         if(!name || name.startsWith('.')){
-            parentIndex = null;
+            parents.length = 0;
             return { kind:'separator', name:name.slice(1).trim() };
         }
-        if(name.startsWith('-')){
-            const childName = name.slice(1).trim();
-            return { kind:'task', name:childName, parentIndex };
-        }
-        parentIndex = index;
-        return { kind:'task', name };
+        const depth = name.startsWith('--') ? 2 : Number(name.startsWith('-'));
+        const title = name.slice(depth).trim();
+        parents.length = depth;
+        const parentIndex = parents[depth-1] ?? null;
+        if(title && (!depth || parentIndex !== null)) parents[depth] = index;
+        return { kind:'task', name:title, ...(depth ? {parentIndex} : {}) };
     });
 }
 
-export function planTaskDrop(tasks, ids, anchorId, { before = false, indent = false, destination = null } = {}){
+export function planTaskDrop(tasks, ids, anchorId, options = {}){
+    const {before = false, indent = false, destination, depth = maxDepth} = options;
     const moving = selectedTaskGroup(tasks, ids);
     const movingIds = new Set(moving.map(task => task.id));
     const remaining = destination ?? tasks.filter(task => !movingIds.has(task.id));
-    const anchor = remaining.find(task => task.id === anchorId);
+    const byId = new Map(remaining.map(row => [row.id,row]));
+    const anchor = byId.get(anchorId);
     if(!moving.length || (!anchor && !(destination && !remaining.length))) return null;
 
-    let parentId;
+    if(anchor?.parentId && !taskParent(anchor,byId)) return null;
+    let parentId = options.parentId;
     let lineTask = anchor;
     if(indent){
-        if(before || !anchor || anchor.kind === 'separator'
-            || moving.some(task => task.kind === 'separator' || movingIds.has(task.parentId))) return null;
-        parentId = anchor.parentId || anchor.id;
-    } else if(anchor){
-        const rootId = anchor.parentId || anchor.id;
-        lineTask = before ? remaining.find(task => task.id === rootId)
-            : remaining.findLast(task => task.id === rootId || task.parentId === rootId);
+        if(before || !anchor || anchor.kind === 'separator') return null;
+        // A short drag nests at level one, a longer one at level two.
+        let parent = anchor;
+        while(parent.parentId && (depth === 1 || byId.get(parent.parentId)?.parentId)){
+            parent = byId.get(parent.parentId);
+        }
+        parentId = parent.id;
     }
-
-    const insertion = lineTask ? remaining.indexOf(lineTask) + (before ? 0 : 1) : 0;
+    if(anchor && anchor.id !== parentId){
+        // Insert beside the entire branch, never between a parent and its children.
+        while(lineTask.parentId && lineTask.parentId !== parentId) lineTask = byId.get(lineTask.parentId);
+        if(!before) lineTask = selectedTaskGroup(remaining,new Set([lineTask.id])).at(-1);
+    }
     const moved = moving.map(task => ({
         task, parentId:movingIds.has(task.parentId) ? task.parentId : parentId
     }));
+    if(parentId){
+        for(const {task,parentId} of moved) byId.set(task.id,{...task,parentId});
+        if(moved.some(({task}) => !taskParent(byId.get(task.id),byId))) return null;
+    }
+    const insertion = lineTask ? remaining.indexOf(lineTask) + (before ? 0 : 1) : 0;
     return {
         order:[...remaining.slice(0, insertion), ...moving, ...remaining.slice(insertion)].map(task => task.id),
-        moved, lineId:lineTask?.id, before, indent
+        moved, lineId:lineTask?.id, before, indent:!!parentId,
+        depth:parentId ? (byId.get(parentId)?.parentId ? 2 : 1) : 0
     };
 }
 
 export function planTreeStep(rows, ids, direction, drop = planTaskDrop){
-    const moving = rows.filter(row => ids.has(row.id) && !ids.has(row.parentId));
+    const group = selectedTaskGroup(rows,ids);
+    const movingIds = new Set(group.map(row => row.id));
+    const moving = group.filter(row => !movingIds.has(row.parentId));
     if(!moving.length) return null;
-    const first = moving[0], last = moving.at(-1);
-    const up = direction === 'up';
-    const reference = up ? first : last;
-    const skip = row => ids.has(row.id) || ids.has(row.parentId);
-    if(direction === 'indent'){
-        if(first.parentId) return drop(rows,ids,first.parentId);
-        const previous = rows.slice(0,rows.indexOf(first)).findLast(row => !skip(row));
-        return previous && drop(rows,ids,previous.id,{indent:true});
+    const first = moving[0];
+    if(direction === 'outdent'){
+        const parent = rows.find(row=>row.id === first.parentId);
+        return parent ? drop(rows,ids,parent.id,{parentId:parent.parentId}) : null;
     }
-    const candidates = up ? rows.slice(0,rows.indexOf(first)).reverse() : rows.slice(rows.indexOf(last)+1);
-    const target = candidates.find(row => !skip(row) && row.parentId === reference.parentId);
+    const up = direction === 'up' || direction === 'indent';
+    const reference = up ? first : moving.at(-1);
+    const candidates = up ? rows.slice(0,rows.indexOf(first)).reverse() : rows.slice(rows.indexOf(reference)+1);
+    const target = candidates.find(row => !movingIds.has(row.id) && row.parentId === reference.parentId);
     if(!target) return null;
-    if(reference.parentId && up){
-        const before = rows.slice(0,rows.indexOf(target)).findLast(row => !skip(row));
-        return before && drop(rows,ids,before.id,{indent:true});
+    if(direction === 'indent'){
+        if(target.parentId && rows.find(row=>row.id === target.parentId)?.parentId) return null;
+        return drop(rows,ids,target.id,{indent:true});
     }
-    return drop(rows,ids,target.id,{before:up,indent:!!reference.parentId});
+    return drop(rows,ids,target.id,{before:up,parentId:reference.parentId});
+}
+
+export function treeActions(step){
+    const actions = [['up','Monter'],['down','Descendre'],['indent','Indenter'],['outdent','Désindenter']];
+    return actions.map(([name,label])=>[name,label,step(name)])
+        .filter(([name,,plan])=>plan || (name !== 'indent' && name !== 'outdent'));
 }

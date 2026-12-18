@@ -5,7 +5,7 @@ import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents } from '../src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, repairTaskParents, restoreNestedParents, taskParent } from '../src/task-tree.mjs';
 import { goalsByMonth, normalizeMonthlyGoals } from '../src/monthly-goals.mjs';
 
 // Exercise the actual app's normalization/backup code, not a copy of its schema.
@@ -13,7 +13,7 @@ const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, normalizeMonthlyGoals });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
 test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {
@@ -116,7 +116,8 @@ test('dropping a selection under another task preserves its order and supports o
     assert.deepEqual(outdented.order, ['root','existing','first','second','tail']);
     assert.equal(outdented.lineId, 'existing');
     assert.ok(outdented.moved.every(item => !item.parentId));
-    assert.equal(planTaskDrop(state, new Set(['root']), 'tail', { indent:true }), null);
+    const branch = planTaskDrop(state, new Set(['root']), 'tail', { indent:true });
+    assert.deepEqual(branch.moved.map(item=>item.parentId),['tail','root','root','root']);
 });
 
 test('the exported two-child grouping shape replays atomically on the latest task state', () => {
@@ -776,4 +777,60 @@ test('omitted permanent notes get a recovery copy, an explicit empty list stays 
         assert.equal(tab.batches().length,0);
         tab.stop();
     }
+});
+test('second-level links survive a v4 rewrite, JSON backup, restore and undo across notebooks',async()=>{
+    const server = new Server();
+    const before = normalize(server.value);
+    const notes = [{id:'a',text:'Studio'},{id:'b',text:'Son',parentId:'a'},{id:'c',text:'Micro',parentId:'b'}];
+    const after = normalize({...before,permanentNotes:notes,monthlyNotes:{'2027-01':notes},
+        tasks:[...before.tasks,task('sub',{parentId:'one'}),task('leaf',{parentId:'sub'})]});
+    const changes = changesBetween(before,after);
+    const send = (sequence,changes)=>commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch:{sequence,changes},normalize});
+    const result = await send(1,changes);
+    assert.deepEqual(result.conflicts,[]);
+    const legacy = clone(server.value);
+    const {nestedParents,...flat} = legacy;
+    assert.equal(flat.tasks.at(-1).parentId,undefined);
+    assert.equal(flat.permanentNotes.at(-1).parentId,undefined);
+    assert.equal(flat.monthlyNotes['2027-01'].at(-1).parentId,undefined);
+    const rewritten = {...legacy,...normalize(flat)};
+    const backup = clone(appModel.exportableData(normalize(rewritten)));
+    assert.equal(appModel.validateBackupData(backup),true);
+    assert.equal(backup.nestedParents,undefined);
+    const restored = normalize(backup);
+    assert.deepEqual(restored.tasks,after.tasks);
+    assert.deepEqual(restored.monthlyNotes,after.monthlyNotes);
+    assert.deepEqual(restored.permanentNotes,after.permanentNotes);
+    assert.deepEqual((await send(2,inverseChanges(changes))).conflicts,[]);
+    assert.deepEqual(server.value.nestedParents,{});
+    assert.deepEqual(normalize(server.value).tasks,before.tasks);
+});
+
+test('moving an ancestor and concurrently adding a leaf cannot create a third level or detach the leaf',()=>{
+    for(const table of ['tasks','permanentNotes']){
+        const row = (id,parentId)=>table === 'tasks' ? task(id,parentId ? {parentId} : {}) :
+            {id,text:id,...(parentId ? {parentId} : {})};
+        const before = {...base(),[table]:[row('x'),row('a'),row('b','a')]};
+        const nested = edit(before,state=>state[table][1].parentId='x');
+        const added = edit(before,state=>state[table].push(row('c','b')));
+        for(const [remote,local] of [[nested,added],[added,nested]]){
+            const result = merge(remote,before,local);
+            assert.equal(result.conflicts.length,1);
+            assert.deepEqual(result.data,remote);
+        }
+    }
+});
+
+test('duplicating a folded branch remaps both levels and dragging the middle row carries its descendants',()=>{
+    const tasks=[task('a'),task('b',{parentId:'a'}),task('c',{parentId:'b'}),task('d')];
+    let id=0;
+    const copies=duplicateTaskGroup(tasks,new Set(['a','c']),'2026-09-08',()=>String(++id));
+    assert.deepEqual(copies.map(item=>item.parentId),[undefined,'1','2']);
+    const moved=planTaskDrop(tasks,new Set(['b']),'d',{indent:true});
+    assert.deepEqual(moved.order,['a','d','b','c']);
+    assert.deepEqual(moved.moved.map(item=>item.parentId),['d','b']);
+    assert.equal(planTaskDrop(tasks,new Set(['a']),'d',{indent:true}),null);
+    assert.equal(planTaskDrop(tasks,new Set(['b']),'c',{indent:true}),null);
+    assert.equal(planTaskDrop(tasks,new Set(['d']),'b',{indent:true,depth:1}).moved[0].parentId,'a');
+    assert.equal(planTaskDrop(tasks,new Set(['d']),'b',{indent:true,depth:2}).moved[0].parentId,'b');
 });

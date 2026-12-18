@@ -110,7 +110,7 @@ function details(stats,t){
         }))});
     }
     if(task.planned){
-        const counts = [['Fait',task.done],['Non fait',task.missed],['À faire',task.pending]];
+        const counts = [['Fait',task.done],['Non fait',task.missed]];
         const items = counts.map(([key,n])=>({
             title:t(key), caption:n+' / '+task.planned, value:pct(Math.round(100*n/task.planned)),
             rate:100*n/task.planned, missed:key==='Non fait'
@@ -146,6 +146,7 @@ function notebookSections(stats,notes,locale,t){
     for(const key of months){
         const period = fmt.format(new Date(key+'-01'));
         let current, gap = false, number = 0;
+        const children = new Set(notes[key].filter(note=>note.parentId).map(note=>note.id));
         for(const note of orderedNotes(notes[key])){
             if(!note.text.trim()){ gap = true; continue; }
             const reflection = note.kind === 'reflection';
@@ -157,7 +158,7 @@ function notebookSections(stats,notes,locale,t){
             }
             const child = !!note.parentId;
             const index = !heading && !child && !reflection ? two(++number) : '';
-            current.rows.push({text:note.text,index,heading,child,important:note.important,gap});
+            current.rows.push({text:note.text,index,heading,child,grandchild:children.has(note.parentId),important:note.important,gap});
             gap = false;
             if(reflection) current.title = t('Réflexion');
         }
@@ -170,7 +171,7 @@ function noteRow(row){
     const text = el('span','stage-text',row.text);
     text.dir = 'auto';
     if(row.index) node.append(el('bdi','stage-index',row.index));
-    for(const state of ['child','important','gap','heading','continued']){
+    for(const state of ['child','grandchild','important','gap','heading','continued']){
         if(row[state]) node.classList.add('is-'+state);
     }
     node.append(text);

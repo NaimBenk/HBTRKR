@@ -37,7 +37,7 @@ export function insights(stats, t){
     if(longest >= 2) add(rhythm,'Ta meilleure série compte {n} jours complets. Que s’est-il passé juste avant cette série ?',{n:longest});
     if(task.planned){
         if(task.priority.planned > task.priority.done) add(tasks,'Certaines priorités restent ouvertes. Choisis la première action à leur consacrer.');
-        if(task.pending) add(tasks,'Passe en revue les tâches en attente et écarte celles qui ne servent plus tes objectifs.');
+        if(task.missed) add(tasks,'Passe en revue les tâches en attente et écarte celles qui ne servent plus tes objectifs.');
         if(task.missed) add(tasks,'Parmi les tâches non faites, lesquelles étaient trop grandes pour une seule journée ?');
         if(task.done === task.planned) add(tasks,'Toutes tes tâches sont terminées. Laquelle a eu le plus d’impact ?');
         if(!planned || overview.length === 1) overview.push(tasks[0]);

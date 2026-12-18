@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { randomUUID } from 'node:crypto';
-import { repairTaskParents } from '../src/task-tree.mjs';
+import { repairTaskParents, restoreNestedParents, taskParent } from '../src/task-tree.mjs';
 import { normalizeMonthlyGoals } from '../src/monthly-goals.mjs';
 import { initializeDocument, commitBatch, changesBetween, clone, habitId, SYNC_DOCUMENT } from '../src/sync-model.mjs';
 
@@ -21,7 +21,7 @@ const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = source.slice(source.indexOf('const HABIT_STATUS'), source.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => source.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = source.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const normalizeData = runInNewContext(`${pureApp}\n${dates}\n${functions}\nnormalizeData`, { habitId, repairTaskParents, normalizeMonthlyGoals });
+const normalizeData = runInNewContext(`${pureApp}\n${dates}\n${functions}\nnormalizeData`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals });
 const normalize = data => clone(normalizeData(data));
 
 // Unsigned Firebase test tokens are accepted only by the emulator.

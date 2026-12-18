@@ -42,9 +42,39 @@ export function bindHabitForm(form,{t,locale,isValidDateKey,bindModeToggleSwipe,
         feedback(button);
     };
 
-    function reset(date){
+    function resumeChoices(archived){
+        const choices = find('habitResume');
+        choices.open = false;
+        const available = archived.filter(habit=>habit.deletedAt <= start.value);
+        choices.hidden = !available.length;
+        const buttons = available.map(habit=>{
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'goal-choice';
+            button.textContent = habit.name;
+            button.dir = 'auto';
+            button.onclick = ()=>{
+                name.value = habit.name;
+                for(const day of weekdays.children){
+                    day.setAttribute('aria-pressed',String(!habit.daysOfWeek || habit.daysOfWeek.includes(Number(day.dataset.dow))));
+                }
+                interval.value = habit.everyXDays ?? interval.defaultValue;
+                monthly.value = habit.dayOfMonth ?? monthly.defaultValue;
+                setFrequency(habit.mode);
+                choices.open = false;
+                choices.querySelector('summary').focus({preventScroll:true});
+                form.querySelector('.habit-fields').scrollTop = 0;
+            };
+            return button;
+        });
+        choices.querySelector('div').replaceChildren(...buttons);
+    }
+
+    function reset(date,archived=[]){
         form.reset();
         start.value = date;
+        start.onchange = ()=>resumeChoices(archived);
+        resumeChoices(archived);
         setFrequency('weekly',false);
         const lang = locale();
         const full = new Intl.DateTimeFormat(lang,{weekday:'long'});

@@ -94,14 +94,13 @@ export function buildRecap({period,today,habits,tasks,goals,isActive,isDone}){
     const comparable = now.rows.filter(row => row.planned >= 3 && row.previous.planned >= 3);
     const rise = comparable.filter(row => row.delta > 0).sort((a,b) => b.delta - a.delta)[0];
     const fall = comparable.filter(row => row.delta < 0).sort((a,b) => a.delta - b.delta)[0];
-    const task = {...count(),missed:0,pending:0,priority:count()};
+    const task = {...count(),missed:0,priority:count()};
     for(const item of tasks){
         if(future || item.kind !== 'task' || item.date < now.start || item.date > now.end) continue;
         const done = item.status === 'done';
         increment(task,done);
         if(item.important) increment(task.priority,done);
-        if(item.status === 'skipped') task.missed++;
-        else if(!done) task.pending++;
+        if(!done) task.missed++;
     }
     rate(task.priority);
     const goal = {...count(),pending:0,achievements:[],activity:count()};

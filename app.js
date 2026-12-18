@@ -8,7 +8,7 @@ import { stylePicker } from './src/picker.mjs';
 import { SyncClient } from './src/sync-client.mjs?v=20261218-3';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage } from './src/sync-errors.mjs';
-import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, selectedTaskGroup } from './src/task-tree.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, taskParent, treeActions } from './src/task-tree.mjs';
 import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
@@ -296,6 +296,7 @@ function normalizeData(raw){
     for(const task of uniqueTasks){
         if(mergedTaskIds.has(task.parentId)) task.parentId = mergedTaskIds.get(task.parentId);
     }
+    restoreNestedParents(uniqueTasks,'tasks',safe.nestedParents);
     repairTaskParents(uniqueTasks);
     const taskRolloverSkips = normalizeTaskRolloverSkips(safe.taskRolloverSkips);
     const tasksWithSeparators = [];
@@ -323,15 +324,15 @@ function normalizeData(raw){
         taskRolloverSkips,
         dayColors,
         completions,
-        ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes) } : {}),
-        ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes) } : {}),
+        ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes,'permanent',safe.nestedParents) } : {}),
+        ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes,safe.nestedParents) } : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
         _rev: Number.isFinite(Number(safe._rev)) ? Number(safe._rev) : 0,
         ...(typeof safe._lastWriteId === 'string' ? { _lastWriteId:safe._lastWriteId } : {})
     };
 }
 
-function normalizeNoteList(list){
+function normalizeNoteList(list,scope,links){
     if(!Array.isArray(list)) throw new Error('invalid-note-list');
     const ids = new Set();
     const entries = list.map(entry => {
@@ -344,21 +345,21 @@ function normalizeNoteList(list){
             ...(entry.important === true ? {important:true} : {}),
             ...(entry.parentId ? {parentId:entry.parentId} : {}) };
     });
+    restoreNestedParents(entries,scope,links);
     const byId = new Map(entries.map(note => [note.id,note]));
     entries.forEach(note => {
         if(!note.parentId) return;
-        const parent = byId.get(note.parentId);
-        if(!parent || parent.parentId || parent.kind === 'separator' || note.kind === 'separator') throw new Error('invalid-note-parent');
+        if(!taskParent(note,byId)) throw new Error('invalid-note-parent');
     });
     return entries;
 }
 
-function normalizeNotes(raw){
+function normalizeNotes(raw,links){
     const months = {};
     if(!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('invalid-notes');
     for(const [key, list] of Object.entries(raw)){
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) throw new Error('invalid-period');
-        const entries = normalizeNoteList(list);
+        const entries = normalizeNoteList(list,key,links);
         if(entries.length) months[key] = entries;
     }
     return months;
@@ -1068,6 +1069,13 @@ function scrollExpandedMonthIntoView(year, month, dateKey = null){
         const card = expandedMonthCard(year, month);
         if(!card?.classList.contains('is-expanded') || homePage.classList.contains('hidden')) return;
         const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
+        if(focusedDay && !focusedDay.classList.contains('is-focused-day')){
+            const previous = card.querySelector('.is-focused-day');
+            previous?.classList.remove('is-focused-day');
+            previous?.removeAttribute('tabindex');
+            focusedDay.classList.add('is-focused-day');
+            focusedDay.tabIndex = -1;
+        }
         const target = focusedDay || card;
         // Don't animate through years of lazy calendar placeholders on entry.
         const farAway = Math.abs(target.getBoundingClientRect().top) > window.innerHeight * 1.5;
@@ -1669,8 +1677,7 @@ function refreshTaskSelection(){
         const actions = [['edit','Renommer',async ()=>{
             if(await renameTask(single)) clearTaskSelection();
         },!single?.name]];
-        for(const [name,label] of [['up','Monter'],['down','Descendre'],['indent',first.parentId ? 'Désindenter' : 'Indenter']]){
-            const plan = planTreeStep(tasks,ids,name);
+        for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
             actions.push([name,label,()=>{
                 commitTaskDrop(date,{...plan,date},true);
                 for(const row of renderedTaskRows(first.id)) feedback(row.querySelector('button'));
@@ -1739,7 +1746,7 @@ function positionTaskDrag(x, y){
     drag.x = x;
     drag.y = y;
     drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badgeWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
-    drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent', 'task-drop-deep');
     drag.day?.classList.remove('is-task-drop-day');
     drag.line = null;
     drag.day = null;
@@ -1768,10 +1775,12 @@ function positionTaskDrag(x, y){
         anchor = row;
         before = false;
     }
-    const indent = !crossDay && !before && (x - drag.startX) * (document.documentElement.dir === 'rtl' ? -1 : 1) >= (day ? 16 : 24);
+    const distance = (x - drag.startX) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    const step = day ? 16 : 24;
+    const indent = !crossDay && !before && distance >= step;
     if(crossDay && !drag.destinations.has(date)) drag.destinations.set(date, tasksForDate(date));
     const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor?.dataset.taskId, {
-        before, indent, destination:crossDay ? drag.destinations.get(date) : null
+        before, indent, depth:distance >= 2*step ? 2 : 1, destination:crossDay ? drag.destinations.get(date) : null
     });
     if(!plan) return;
     drag.plan = { ...plan, date };
@@ -1780,13 +1789,14 @@ function positionTaskDrag(x, y){
         day.classList.add('is-task-drop-day');
     }
     drag.line = crossDay ? rows.find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
-    if(drag.line?.hidden){
+    while(drag.line?.hidden){
         const parent = drag.line.dataset.parentId;
         drag.line = crossDay ? rows.find(row=>row.dataset.taskId === parent) : drag.rows.get(parent);
     }
     if(drag.line){
         drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
-        drag.line.classList.toggle('task-drop-indent', plan.indent);
+        drag.line.classList.toggle('task-drop-indent',plan.indent);
+        drag.line.classList.toggle('task-drop-deep',plan.depth === 2);
     }
 }
 
@@ -1814,7 +1824,7 @@ function endTaskDrag(){
     if(!taskDrag) return;
     cancelAnimationFrame(taskDrag.frame);
     cancelAnimationFrame(taskDrag.pointerFrame);
-    taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent');
+    taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent', 'task-drop-deep');
     taskDrag.day?.classList.remove('is-task-drop-day');
     taskDrag.rows.forEach(row => row.classList.remove('is-task-drag-source'));
     taskDrag.badge.remove();
@@ -2030,7 +2040,7 @@ async function deleteTaskDirect(task){
     data.tasks = data.tasks.filter(candidate => candidate.id !== task.id);
     for(const child of data.tasks){
         if(child.parentId !== task.id) continue;
-        delete child.parentId;
+        setTaskParent(child,task.parentId);
     }
     rerenderTaskViews(taskDate,true);
     if(taskSelection) refreshTaskSelection();
@@ -2329,26 +2339,32 @@ async function addCompactTask(dateKey){
     });
     if(rawTasks === null) return;
     const added = { task:0, child:0, title:0, separator:0 };
-    const parentIds = new Map();
+    const parents = new Map();
     let skippedDuplicates = 0;
     let skippedChildren = 0;
     for(const [index, { kind, name, parentIndex }] of parseTaskLines(rawTasks).entries()){
         const isChild = parentIndex !== undefined;
-        const parentId = parentIds.get(parentIndex);
+        const parent = parents.get(parentIndex);
+        const parentId = parent?.id;
         if(isChild && (!parentId || !name)){
             skippedChildren++;
             continue;
         }
         const existing = kind === 'task' && findTaskNameConflict(name, dateKey, parentId);
         if(existing){
-            if(!isChild) parentIds.set(index, existing.id);
+            parents.set(index,existing);
             skippedDuplicates++;
             continue;
         }
         const id = makeTaskId();
-        data.tasks.push({ id, name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false,
-            rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) });
-        if(!isChild && kind === 'task') parentIds.set(index, id);
+        const item = { id, name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false,
+            rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) };
+        data.tasks.push(item);
+        if(kind === 'task') parents.set(index,item);
+        if(parentId){
+            revealParent('tasks',parentId);
+            if(parent.parentId) revealParent('tasks',parent.parentId);
+        }
         added[isChild ? 'child' : kind === 'separator' && name ? 'title' : kind]++;
     }
     const count = Object.values(added).reduce((sum,n)=>sum+n,0);
@@ -3684,7 +3700,16 @@ function bindModeToggleSwipe(toggle, onModeChange, vertical = ()=>false){
     });
     toggle.addEventListener('click', event => {
         if(suppressClick && event.detail){ event.preventDefault(); return; }
-        commit(options().indexOf(event.target.closest('.mobile-mode-option')));
+        const index = options().indexOf(event.target.closest('.mobile-mode-option'));
+        if(toggle === homeModeToggle && index >= 0 && index === selected()){
+            const today = new Date();
+            const year = today.getFullYear(), month = today.getMonth();
+            if(expandedMonthKey !== `${year}-${month}`) return goHome();
+            expandedMonthFocusDateKey = formatDateKey(today);
+            scrollExpandedMonthIntoView(year,month,expandedMonthFocusDateKey);
+            return;
+        }
+        commit(index);
     });
     toggle.addEventListener('pointerdown', event => {
         if(!event.isPrimary || event.button !== 0) return;
@@ -4365,7 +4390,7 @@ addHabitBtn.onclick = ()=>{
     clearHabitSelection();
     const monthStart = expandedMonthKey && formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1));
     const date = !dayPage.classList.contains('hidden') ? focusedDateKey : expandedMonthFocusDateKey || monthStart;
-    habitEditor.reset(date || formatDateKey(new Date()));
+    habitEditor.reset(date || formatDateKey(new Date()),data.habits.filter(habit=>habit.deletedAt));
     dialogOpeners.set(modalAddHabit,document.activeElement);
     modalAddHabit.classList.remove('hidden');
     modalAddHabit.classList.add('flex');
@@ -4649,7 +4674,7 @@ const dialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal
 const dialogOpeners = new WeakMap();
 let activeDialog = null;
 function dialogControls(dialog){
-    return Array.from(dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+    return Array.from(dialog.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]'))
         .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length
             && getComputedStyle(control).visibility === 'visible');
 }

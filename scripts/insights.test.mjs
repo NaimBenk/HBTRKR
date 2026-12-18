@@ -7,7 +7,7 @@ const base = {
     done:8, planned:13, previous:{planned:11}, delta:8,
     workweek:{planned:9,percent:84},weekend:{planned:4,percent:25},longest:3,
     goal:{planned:2,done:1,pending:1},recovery:{planned:4,percent:50},
-    task:{priority:{planned:2,done:1},planned:4,done:2,pending:1,missed:1},
+    task:{priority:{planned:2,done:1},planned:4,done:2,missed:2},
     rise:{habit:{name:'Lecture <3'},delta:12},fall:{habit:{name:'Sport'},delta:-17}
 };
 test('recap prompts use observed counts, actual names and comparable periods',()=>{

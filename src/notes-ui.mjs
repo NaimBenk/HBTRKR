@@ -1,4 +1,5 @@
 import { treeRows, revealParent } from './disclosure.mjs';
+import { selectedTaskGroup, treeActions } from './task-tree.mjs';
 import { renderActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
@@ -26,6 +27,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         return button;
     }
 
+    // Legacy permanent reflections keep their original paragraphs and IDs.
+    function notebook(month){
+        const list = read(month);
+        if(month !== 'permanent') return list;
+        return list.map(entry=>{
+            if(entry.kind !== 'reflection') return entry;
+            const {kind,...note} = entry;
+            return note;
+        });
+    }
+
     function edit(month, original){
         const form = el('form');
         const head = el('div','menu-head input-heading');
@@ -39,7 +51,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const input = el('textarea','app-input');
         input.dir = 'auto';
         input.value = original?.text || '';
-        input.placeholder = t('Une anecdote, une idée ou une réflexion…');
+        const monthly = month !== 'permanent';
+        input.placeholder = t(monthly ? 'Une anecdote, une idée ou une réflexion…' : 'Une idée, une liste…');
         input.setAttribute('aria-label',t('Texte de la note'));
         const format = el('div','mobile-mode-toggle note-format');
         format.setAttribute('role','group');
@@ -55,9 +68,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         function describe(){
             hint.textContent = t(!format.hidden && format.dataset.selectedMode === 'reflection'
                 ? 'Un seul bloc, avec les sauts de ligne.'
-                : 'Une note par ligne. « . » pour un titre, « - » pour une sous-note.');
+                : 'Une note par ligne. « . » pour un titre, « - » et « -- » pour deux niveaux de sous-notes. Une ligne vide crée une séparation.');
         }
-        bindModeToggleSwipe(format,describe);
+        if(monthly && !original) bindModeToggleSwipe(format,describe);
         describe();
         const actions = el('div','note-actions');
         const message = el('p','note-error');
@@ -68,16 +81,18 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const dismiss = control(null,t('Annuler'),cancel,true);
         actions.append(dismiss,save);
         form.append(head,input);
-        if(!original) form.append(format,hint);
+        if(!original && monthly) form.append(format);
+        if(!original) form.append(hint);
         form.append(message,actions);
         function cancel(){ dialog.close(); }
+        const valid = () => !!input.value.trim() || (!original && input.value.includes('\n'));
         input.oninput = () => {
             if(!original){
-                format.hidden = !input.value.includes('\n');
+                format.hidden = !monthly || !input.value.trim() || !input.value.includes('\n');
                 describe();
             }
             message.textContent = '';
-            save.disabled = !input.value.trim();
+            save.disabled = !valid();
         };
         input.onkeydown = event => {
             if(event.key === 'Enter' && !event.isComposing && (event.ctrlKey || event.metaKey)){
@@ -87,8 +102,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         };
         form.onsubmit = async event => {
             event.preventDefault();
-            if(save.disabled || !input.value.trim()) return;
-            const list = read(month).slice();
+            if(save.disabled || !valid()) return;
+            const list = notebook(month).slice();
             const idx = list.findIndex(entry => entry.id === original?.id);
             if(original && list[idx]?.text !== original.text){
                 message.textContent = t('Cette note a changé ailleurs. Copie ton texte avant de rouvrir la note.');
@@ -125,10 +140,10 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         dialog.onclick = event => {
             if(!startedOutside || !outside(event)) return;
             startedOutside = false;
-            if(!input.value.trim() || input.value === original?.text) cancel();
+            if(!valid() || input.value === original?.text) cancel();
             else if(!save.disabled) form.requestSubmit();
         };
-        save.disabled = !input.value;
+        save.disabled = !valid();
         dialog.showModal();
         input.focus();
         enter(form);
@@ -168,7 +183,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         section.append(list,empty,hint);
         const ids = new Set();
         const state = {list,reset:()=>{ ids.clear(); paint(); }};
-        const entries = () => orderedNotes(read(month));
+        const entries = () => orderedNotes(notebook(month));
 
         async function save(next,id){
             try {
@@ -187,7 +202,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(await save(next,next[index]?.id ?? next.at(-1)?.id ?? null)) notify(t('Note supprimée'));
         }
         function flag(note){
-            const next = read(month).map(item => {
+            const next = notebook(month).map(item => {
                 if(item.id !== note.id) return item;
                 const changed = {...item};
                 if(changed.important) delete changed.important;
@@ -209,8 +224,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
             const actions = [['edit','Modifier la note',()=>edit(month,note),!single]];
-            for(const [name,key] of [['up','Monter'],['down','Descendre'],['indent',note.parentId ? 'Désindenter' : 'Indenter']]){
-                const plan = noteStep(rows,ids,name);
+            for(const [name,key,plan] of treeActions(direction=>noteStep(rows,ids,direction))){
                 actions.push([name,key,()=>save(plan.list,note.id),!plan]);
             }
             actions.push(['flag',note.important ? 'Retirer le drapeau' : 'Marquer la note',()=>flag(note),
@@ -288,7 +302,11 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             empty.hidden = !!notes.length;
             hint.hidden = !notes.length;
             const parent = focusId && notes.find(item=>item.id === focusId)?.parentId;
-            if(parent) revealParent(month,parent);
+            if(parent){
+                revealParent(month,parent);
+                const root = notes.find(item=>item.id === parent)?.parentId;
+                if(root) revealParent(month,root);
+            }
             const render = () => list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
             if(focusId !== undefined) animateOrder(list,render);
             else render();
@@ -315,26 +333,28 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
     },{passive:false});
     function locate(){
         const {x,y} = press;
-        press.marker?.classList.remove('note-before','note-after','note-indent');
+        press.marker?.classList.remove('note-before','note-after','note-indent','note-deep');
         const remaining = press.targets;
         let target = remaining.find(item=>item.getBoundingClientRect().bottom > y) || remaining.at(-1);
         if(!target) return;
         const rect = target.getBoundingClientRect();
         const rtl = document.documentElement.dir === 'rtl';
         let before = y < rect.top + rect.height/2;
-        const indent = (x-press.x0)*(rtl ? -1 : 1) >= 24;
+        const distance = (x-press.x0)*(rtl ? -1 : 1);
+        const indent = distance >= 24;
         if(indent && before && remaining.indexOf(target) > 0){
             target = remaining[remaining.indexOf(target)-1];
             before = false;
         }
-        const plan = noteDrop(press.rows,ids,target.dataset.id,{before,indent});
+        const plan = noteDrop(press.rows,ids,target.dataset.id,{before,indent,depth:distance >= 48 ? 2 : 1});
         press.plan = plan;
         if(!plan) return;
         // A drop after a folded group points to its last (hidden) child.
         const marker = remaining.find(entry => entry.dataset.id === plan.lineId) || target;
         press.marker = marker;
         marker.classList.add(before ? 'note-before' : 'note-after');
-        marker.classList.toggle('note-indent',indent);
+        marker.classList.toggle('note-indent',plan.indent);
+        marker.classList.toggle('note-deep',plan.depth === 2);
     }
     function paint(){
         if(!row.isConnected || !ids.size) return finish(false);
@@ -350,7 +370,7 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
         cancelAnimationFrame(frame);
         press = null;
         if(copy.hasPointerCapture(id)) copy.releasePointerCapture(id);
-        marker?.classList.remove('note-before','note-after','note-indent');
+        marker?.classList.remove('note-before','note-after','note-indent','note-deep');
         row.classList.remove('is-moving','is-swiping','is-swipe-ready');
         const reveal = row.querySelector('.note-reveal');
         for(const key of ['swipeDirection','swipeSide','swipeVariant','swipeReady']) delete reveal.dataset[key];
@@ -381,8 +401,8 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
             if(!press.dragging){
                 press.dragging = true;
                 press.rows = entries();
-                const remaining = new Set(press.rows.filter(item=>!ids.has(item.id) && !ids.has(item.parentId)).map(n=>n.id));
-                press.targets = Array.from(list.children).filter(el=>!el.hidden && remaining.has(el.dataset.id));
+                const moving = new Set(selectedTaskGroup(press.rows,ids).map(item=>item.id));
+                press.targets = Array.from(list.children).filter(el=>!el.hidden && !moving.has(el.dataset.id));
                 row.classList.add('is-moving');
             }
             press.x = event.clientX;

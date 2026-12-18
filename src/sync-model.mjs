@@ -1,4 +1,4 @@
-import { repairTaskParents, taskParent } from './task-tree.mjs';
+import { encodeNestedParents, repairTaskParents, taskParent } from './task-tree.mjs';
 
 // Pure, replayable changes. A missing item in a stale device is never a deletion.
 export const SYNC_DOCUMENT = 'fourpill-v3';
@@ -140,7 +140,8 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     };
     const taskMoves = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'date')
         .map(change => [change.id, change]));
-    const parentChanges = new Map(changes.filter(change => change.table === 'tasks' && change.kind === 'field' && change.field === 'parentId')
+    const parentChanges = new Map(changes.filter(change => change.table === 'tasks' &&
+        ((change.kind === 'field' && change.field === 'parentId') || (change.kind === 'add' && change.after.parentId)))
         .map(change => [change.id, change]));
     const hasUnseenCompletions = (hid, cutoff = '') => Object.entries(next.completions).some(([key, status]) => {
         const [date, habit] = JSON.parse(key);
@@ -281,8 +282,9 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         for(const child of tasks){
             if(!child.parentId) continue;
             if(taskParent(child, byId)) continue;
-            const placement = taskMoves.get(child.id) || taskMoves.get(child.parentId)
-                || parentChanges.get(child.id) || parentChanges.get(child.parentId);
+            const grandparent = byId.get(child.parentId)?.parentId;
+            const placement = taskMoves.get(child.id) || taskMoves.get(child.parentId) || taskMoves.get(grandparent)
+                || parentChanges.get(child.id) || parentChanges.get(child.parentId) || parentChanges.get(grandparent);
             if(placement) conflict(placement, byId.has(child.parentId) ? 'task-parent-invalid' : 'task-parent-missing');
         }
         if(!optimistic && taskMoves.size){
@@ -322,10 +324,10 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             const byId = new Map(list.map(entry => [entry.id, entry]));
             for(const note of list){
                 if(!note.parentId) continue;
-                const parent = byId.get(note.parentId);
-                if(!parent || parent.parentId || parent.kind === 'separator' || parent === note || note.kind === 'separator'){
-                    const placement = changes.find(c => c.table === 'notes' &&
-                        (c.id === month + '/' + note.id || c.id === month + '/' + note.parentId));
+                if(!taskParent(note,byId)){
+                    const branch = [note.id,note.parentId,byId.get(note.parentId)?.parentId]
+                        .filter(Boolean).map(id=>month+'/'+id);
+                    const placement = changes.find(c => c.table === 'notes' && branch.includes(c.id));
                     if(placement) conflict(placement,'note-parent-invalid');
                     return {data:clone(source),conflicts};
                 }
@@ -377,7 +379,10 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
             data.habitPeriods = Object.fromEntries(data.habits.filter(h=>h.periods?.length).map(h=>[habitId(h),h.periods]));
             data.habits = data.habits.map(({periods,...habit})=>habit);
         }
-        if(changed) transaction.set(target, data);
+        if(changed){
+            encodeNestedParents(data);
+            transaction.set(target, data);
+        }
         transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
         return { data, conflicts:result.conflicts };
     });

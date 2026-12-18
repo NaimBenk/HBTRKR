@@ -1,7 +1,7 @@
 import { parseTaskLines, groupTaskRows, planTaskDrop, planTreeStep } from './task-tree.mjs';
 
 export function parseNotes(input, reflection = false, makeId = () => crypto.randomUUID()){
-    if(!input.trim()) return [];
+    if(!input.trim() && (reflection || !/[\r\n]/.test(input))) return [];
     if(reflection) return [{id:makeId(),text:input.trim(),kind:'reflection'}];
     const notes = [];
     for(const {kind,name,parentIndex} of parseTaskLines(input)){
@@ -51,8 +51,10 @@ export function noteStep(list, ids, direction){
 
 export function withoutNote(list, id){
     // Deleting a parent keeps the text of its children.
+    const parent = list.find(note=>note.id === id)?.parentId;
     return list.filter(note => note.id !== id).map(note => {
         if(note.parentId !== id) return note;
+        if(parent) return {...note,parentId:parent};
         const {parentId,...root} = note;
         return root;
     });

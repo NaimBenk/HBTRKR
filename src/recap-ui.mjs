@@ -84,10 +84,12 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         const group = node('article','recap-detail');
         const heading = node('h3','',format({month:'long',year:'numeric'}).format(asDate(month)));
         const entries = node('ol','story-list');
+        const children = new Set(list.filter(note=>note.parentId).map(note=>note.id));
         for(const note of orderedNotes(list)){
             const item = node('li','story-copy',note.text);
             item.dataset.kind = note.kind || 'note';
             item.classList.toggle('is-child',!!note.parentId);
+            item.classList.toggle('is-grandchild',children.has(note.parentId));
             if(note.important){
                 item.classList.add('is-flagged');
                 item.prepend(node('span','sr-only',t('Prioritaire')+' · '));
@@ -261,7 +263,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
             note('Le plus de validations manquées',least.habit.name,String(least.planned - least.done),-1);
         note('Meilleure série',t('Jours complets de suite'),String(stats.longest));
     } else if(task.planned){
-        note('Tâches',t('À faire'),String(task.pending));
+        note('Tâches',t('Fait'),String(task.done));
         note('Tâches',t('Non fait'),String(task.missed),-1);
     }
     if(notes.children.length) slide.append(notes);
@@ -346,7 +348,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         const card = section('Tâches');
         const track = node('div','recap-meter');
         const facts = node('div','recap-facts');
-        for(const [key,label] of [['done','Fait'],['missed','Non fait'],['pending','À faire']]){
+        for(const [key,label] of [['done','Fait'],['missed','Non fait']]){
             const segment = node('i',key);
             segment.style.width = 100 * task[key] / task.planned + '%';
             track.append(segment);

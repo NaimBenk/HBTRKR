@@ -132,7 +132,6 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .recap-meter { margin:.7rem 0; height:.5rem; }
 .recap-meter i, .recap-track i { background:var(--success-edge); }
 .recap-meter .missed { background:var(--missed-edge); }
-.recap-meter .pending { background:var(--frost-edge); }
 .recap-facts { display:flex; gap:.4rem 1.25rem; flex-wrap:wrap; }
 .recap-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:.55rem; margin:.8rem 0; }
 .recap-month { text-align:center; font-size:.74rem; color:var(--frost-muted); }
@@ -402,6 +401,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .stage-line.is-gap:not(:first-child) { margin-top:.5em; }
 .stage-line.is-heading { font-size:1.26em; font-weight:800; line-height:1.26; letter-spacing:-.025em; margin-bottom:.2em; }
 .stage-line.is-child { font-size:.85em; margin-inline-start:2.1em; color:var(--frost-muted); }
+.stage-line.is-grandchild { margin-inline-start:4.2em; }
 .stage-line.is-child::before { content:""; width:.85em; height:2px; background:var(--accent); flex:none; align-self:center; opacity:.72; }
 .stage-line.is-important { color:var(--priority); font-weight:760; }
 .stage-copy.is-reflection {
