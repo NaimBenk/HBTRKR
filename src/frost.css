@@ -1137,6 +1137,9 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 #actionDock #noteScope:lang(es) button { font-size:.7rem; gap:.3rem; }
 #actionDock #noteScope span { writing-mode:vertical-rl; white-space:nowrap; }
 #actionDock #noteScope .line-icon { width:1.12rem; height:1.12rem; }
+.compact-date #actionDock #noteScope { height:6rem; }
+.compact-date #actionDock #noteScope .line-icon { width:1.25rem; height:1.25rem; }
+.compact-date #actionDock #noteScope span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #actionDock:has(#noteScope:not([hidden])) #burgerBtn { translate:0; }
 @media(max-width:639px),(pointer:coarse) and (orientation:landscape) and (max-height:639px) {
   #dayHabitsList .notes-list:not(:empty) { margin-right:calc(var(--dock-size) + .25rem); }
