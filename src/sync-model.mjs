@@ -45,6 +45,7 @@ function model(data){
     // separate field on the wire so existing monthly clients preserve them.
     const notes = Object.create(null), noteOrder = {};
     const notebooks = Object.entries(data.monthlyNotes || {});
+    if(data.temporaryNotes) notebooks.push(['temporary',data.temporaryNotes]);
     if(data.permanentNotes) notebooks.push(['permanent',data.permanentNotes]);
     for(const [month, list] of notebooks){
         noteOrder[month] = list.map(({id,...entry}) => {
@@ -313,8 +314,9 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         taskRolloverSkips[date].push(root);
     }
     const data = { ...source, habits, tasks, completions, taskRolloverSkips, dayColors:next.dayColors };
-    if(source.monthlyNotes || source.permanentNotes || Object.keys(next.notes).length){
+    if(source.monthlyNotes || source.temporaryNotes || source.permanentNotes || Object.keys(next.notes).length){
         if(source.monthlyNotes) data.monthlyNotes = {};
+        if(source.temporaryNotes) data.temporaryNotes = [];
         if(source.permanentNotes) data.permanentNotes = [];
         for(const [month,ids] of Object.entries(next.noteOrder)){
             const list = ids.filter(key => next.notes[key]).map(key => {
@@ -332,7 +334,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                     return {data:clone(source),conflicts};
                 }
             }
-            if(month === 'permanent') data.permanentNotes = list;
+            if(month === 'permanent' || month === 'temporary') data[month+'Notes'] = list;
             else if(list.length) (data.monthlyNotes ??= {})[month] = list;
         }
     }

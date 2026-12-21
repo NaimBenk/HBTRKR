@@ -1,3 +1,4 @@
+import { holidayName } from '../src/holidays.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SyncClient } from '../src/sync-client.mjs';
@@ -833,4 +834,27 @@ test('duplicating a folded branch remaps both levels and dragging the middle row
     assert.equal(planTaskDrop(tasks,new Set(['b']),'c',{indent:true}),null);
     assert.equal(planTaskDrop(tasks,new Set(['d']),'b',{indent:true,depth:1}).moved[0].parentId,'a');
     assert.equal(planTaskDrop(tasks,new Set(['d']),'b',{indent:true,depth:2}).moved[0].parentId,'b');
+});
+
+test('temporary notes can be cleared and restored independently of other scopes',()=>{
+    const entry = {id:'same',text:'Note'};
+    const source = {...base(),temporaryNotes:[entry],permanentNotes:[entry],monthlyNotes:{'2026-03':[entry]}};
+    const backup = clone(appModel.exportableData(source));
+    assert.equal(appModel.validateBackupData(backup),true);
+    assert.deepEqual(normalize(backup).temporaryNotes,[entry]);
+    const changes = changesBetween(source,{...source,temporaryNotes:[]});
+    const {data} = applyChanges(source,changes);
+    assert.deepEqual(data.temporaryNotes,[]);
+    assert.deepEqual(data.permanentNotes,[entry]);
+    assert.deepEqual(data.monthlyNotes,source.monthlyNotes);
+    assert.deepEqual(applyChanges(data,inverseChanges(changes)).data.temporaryNotes,[entry]);
+});
+
+test('French national holidays include the moving dates across DST',()=>{
+    assert.equal(holidayName('2026-04-06'),'Lundi de Pâques');
+    assert.equal(holidayName('2026-05-14'),'Ascension');
+    assert.equal(holidayName('2026-05-25'),'Lundi de Pentecôte');
+    assert.equal(holidayName('2027-03-29'),'Lundi de Pâques');
+    assert.equal(holidayName('2027-07-14'),'Fête nationale');
+    assert.equal(holidayName('2027-07-15'),undefined);
 });

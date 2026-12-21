@@ -28,6 +28,7 @@ export function encodeNestedParents(data){
         });
     }
     data.tasks = encode(data.tasks,'tasks');
+    if(data.temporaryNotes) data.temporaryNotes = encode(data.temporaryNotes,'temporary');
     if(data.permanentNotes) data.permanentNotes = encode(data.permanentNotes,'permanent');
     if(data.monthlyNotes){
         data.monthlyNotes = Object.fromEntries(Object.entries(data.monthlyNotes).map(([month,rows])=>[month,encode(rows,month)]));

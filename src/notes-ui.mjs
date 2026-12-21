@@ -51,7 +51,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const input = el('textarea','app-input');
         input.dir = 'auto';
         input.value = original?.text || '';
-        const monthly = month !== 'permanent';
+        const monthly = month !== 'permanent' && month !== 'temporary';
         input.placeholder = t(monthly ? 'Une anecdote, une idée ou une réflexion…' : 'Une idée, une liste…');
         input.setAttribute('aria-label',t('Texte de la note'));
         const format = el('div','mobile-mode-toggle note-format');
@@ -85,7 +85,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         if(!original) form.append(hint);
         form.append(message,actions);
         function cancel(){ dialog.close(); }
-        const valid = () => !!input.value.trim() || (!original && input.value.includes('\n'));
+        const valid = () => !!original || !!input.value.trim() || (!original && input.value.includes('\n'));
         input.oninput = () => {
             if(!original){
                 format.hidden = !monthly || !input.value.trim() || !input.value.includes('\n');
@@ -103,14 +103,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         form.onsubmit = async event => {
             event.preventDefault();
             if(save.disabled || !valid()) return;
-            const list = notebook(month).slice();
+            let list = notebook(month).slice();
             const idx = list.findIndex(entry => entry.id === original?.id);
             if(original && list[idx]?.text !== original.text){
                 message.textContent = t('Cette note a changé ailleurs. Copie ton texte avant de rouvrir la note.');
                 return;
             }
             let id = original?.id;
-            if(original) list[idx] = {...list[idx],text:input.value.trim()};
+            if(original && original.kind !== 'separator' && !input.value.trim()){
+                list = withoutNote(list,original.id);
+                id = null;
+            } else if(original) list[idx] = {...list[idx],text:input.value.trim()};
             else {
                 const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection');
                 id = entries[0].id;
@@ -140,7 +143,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         dialog.onclick = event => {
             if(!startedOutside || !outside(event)) return;
             startedOutside = false;
-            if(!valid() || input.value === original?.text) cancel();
+            if(!valid() || (original && !input.value.trim()) || input.value === original?.text) cancel();
             else if(!save.disabled) form.requestSubmit();
         };
         save.disabled = !valid();
@@ -170,17 +173,25 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     function panel(month){
         const section = el('section','month-notes');
         section.dataset.month = month;
-        const permanent = month === 'permanent';
+        const temporary = month === 'temporary';
+        const permanent = month === 'permanent' || temporary;
         section.setAttribute('aria-label',permanent ? label(month) : t('Notes du mois')+' · '+label(month));
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty');
         empty.append(
-            icon(permanent ? 'pin' : 'notes'),
+            icon(temporary ? 'clock' : permanent ? 'pin' : 'notes'),
             el('span','tutorial-hint',t(permanent ? 'Garde ici tes idées et tes listes sans date.' : 'Garde ici les anecdotes et les réflexions à raconter pendant l’émission.')),
-            el('span','tutorial-alt',t(permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
+            el('span','tutorial-alt',t(temporary ? 'Aucune note temporaire.' : permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
         );
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
+        const erase = temporary && control('trash',t('Tout effacer'),async ()=>{
+            if(window.confirm(t('Effacer toutes les notes temporaires ?'))) await save([],null);
+        },true);
+        if(erase){
+            erase.classList.add('erase-notes');
+            section.append(erase);
+        }
         const ids = new Set();
         const state = {list,reset:()=>{ ids.clear(); paint(); }};
         const entries = () => orderedNotes(notebook(month));
@@ -300,6 +311,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(active === state) clear();
             const notes = entries();
             empty.hidden = !!notes.length;
+            if(erase) erase.hidden = !notes.length;
             hint.hidden = !notes.length;
             const parent = focusId && notes.find(item=>item.id === focusId)?.parentId;
             if(parent){

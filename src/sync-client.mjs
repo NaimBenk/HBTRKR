@@ -101,7 +101,7 @@ export class SyncClient {
         // recovery copy if a full-document writer drops either field instead.
         if(!downgraded && confirmed && this.remote && incoming._rev > this.remote._rev){
             const conflicts = [];
-            for(const field of ['monthlyNotes','permanentNotes']){
+            for(const field of ['monthlyNotes','permanentNotes','temporaryNotes']){
                 if(incoming[field] === undefined && this.remote[field] && Object.keys(this.remote[field]).length){
                     conflicts.push({table:'notes',reason:'notes-omitted',field,before:this.remote[field]});
                 }

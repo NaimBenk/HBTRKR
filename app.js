@@ -1,3 +1,4 @@
+import { holidayName } from './src/holidays.mjs';
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
@@ -324,6 +325,7 @@ function normalizeData(raw){
         taskRolloverSkips,
         dayColors,
         completions,
+        ...(safe.temporaryNotes !== undefined ? { temporaryNotes:normalizeNoteList(safe.temporaryNotes,'temporary',safe.nestedParents) } : {}),
         ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes,'permanent',safe.nestedParents) } : {}),
         ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes,safe.nestedParents) } : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
@@ -395,6 +397,7 @@ function exportableData(source = data){
         taskRolloverSkips: normalized.taskRolloverSkips,
         dayColors: normalized.dayColors,
         completions: normalized.completions,
+        ...(normalized.temporaryNotes ? { temporaryNotes:normalized.temporaryNotes } : {}),
         ...(normalized.permanentNotes ? { permanentNotes:normalized.permanentNotes } : {}),
         ...(normalized.monthlyNotes ? { monthlyNotes:normalized.monthlyNotes } : {}),
         ...(normalized.monthlyGoals ? { monthlyGoals:normalized.monthlyGoals } : {})
@@ -426,6 +429,9 @@ function validateBackupData(payload){
     if(!payload.completions || typeof payload.completions !== 'object' || Array.isArray(payload.completions)) return false;
     if(payload.taskRolloverSkips !== undefined && (!payload.taskRolloverSkips || typeof payload.taskRolloverSkips !== 'object' || Array.isArray(payload.taskRolloverSkips))) return false;
     if(payload.dayColors !== undefined && (!payload.dayColors || typeof payload.dayColors !== 'object' || Array.isArray(payload.dayColors))) return false;
+    if(payload.temporaryNotes !== undefined){
+        try { normalizeNoteList(payload.temporaryNotes); } catch { return false; }
+    }
     if(payload.permanentNotes !== undefined){
         try { normalizeNoteList(payload.permanentNotes); } catch { return false; }
     }
@@ -461,7 +467,7 @@ function backupSummary(source){
     const tasks = source.tasks.filter(task => task.kind !== 'separator').length;
     const separators = source.tasks.length - tasks;
     const completedHabits = Object.values(source.completions).reduce((total, day) => total + Object.keys(day).length, 0);
-    const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,source.permanentNotes?.length || 0);
+    const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,(source.permanentNotes?.length || 0)+(source.temporaryNotes?.length || 0));
     const counts = [['Habitudes',source.habits.length],['Tâches',tasks],['Séparateurs',separators],['Validations',completedHabits],['Notes',notes]];
     return counts.filter(([,n])=>n).map(([label,n])=>t(label)+' '+n).join(' · ');
 }
@@ -625,6 +631,7 @@ fileInput.addEventListener('change', async (e) => {
 
     const previousRevision = Number.isFinite(Number(data._rev)) ? Number(data._rev) : 0;
     const normalized = normalizeData(imported);
+    if(imported.temporaryNotes === undefined && data.temporaryNotes) normalized.temporaryNotes = data.temporaryNotes;
     if(imported.permanentNotes === undefined && data.permanentNotes) normalized.permanentNotes = data.permanentNotes;
     if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
@@ -712,7 +719,8 @@ const isValidDateKey = (value)=>{
     const parsed = parseDateKey(value);
     return !Number.isNaN(parsed.getTime()) && formatDateKey(parsed) === value;
 };
-const permanentRoute = '#/notes/permanent';
+const undatedScope = scope => scope === 'permanent' || scope === 'temporary';
+const notebookLabel = scope => t(scope === 'temporary' ? 'Notes temporaires' : 'Notes permanentes');
 const updateRouteHash = (hash, replace = false, state = null)=>{
     if(window.location.hash === hash) return;
     history[replace ? 'replaceState' : 'pushState'](state, '', hash);
@@ -1107,7 +1115,7 @@ function syncHomeModeControl(){
 }
 
 function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
-    if(visibleMode(mode) === 'notes' && preferences.noteScope === 'permanent'){
+    if(visibleMode(mode) === 'notes' && undatedScope(preferences.noteScope)){
         return openPermanentFromCalendar(year,month,dateKey);
     }
     notesUI.clear();
@@ -1131,7 +1139,7 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
 }
 
 function setExpandedMonthMode(mode, year, month){
-    if(mode === 'notes' && preferences.noteScope === 'permanent'){
+    if(mode === 'notes' && undatedScope(preferences.noteScope)){
         return openPermanentFromCalendar(year,month,expandedMonthFocusDateKey);
     }
     notesUI.clear();
@@ -1242,6 +1250,7 @@ function makeHomeMonthCard(y, m){
             btn.textContent=d;
             btn.dataset.dateKey=dk;
             btn.setAttribute('aria-label', calendarDateLabel.format(date));
+            markHoliday(btn,dk);
             applyDayCellStyle(btn, dk, date);
             syncCurrentDayMarker(btn, dk);
             days.appendChild(btn);
@@ -1577,7 +1586,7 @@ function findTaskNameConflict(name, dateKey, parentId, excludedTask = null){
 }
 
 async function renameTask(task){
-    if(!task?.name) return false;
+    if(!task) return false;
     const isTitle = task.kind === 'separator';
     const originalName = task.name;
     const proposed = await requestTextInput({
@@ -1592,13 +1601,18 @@ async function renameTask(task){
     if(!task){ showToast(t('Cette tâche a été supprimée sur un autre appareil.'), 'error'); return false; }
     if(task.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const nextName = proposed.trim().replace(/\s+/g, ' ');
-    if(!nextName || nextName === task.name) return false;
+    if(nextName === task.name) return false;
+    if(!nextName && !isTitle){
+        await deleteTaskDirect(task);
+        return true;
+    }
     if(!isTitle && findTaskNameConflict(nextName, task.date, task.parentId, task)){
         showToast(t('Cette tâche existe déjà dans cette liste.'), 'error');
         return false;
     }
     task.name = nextName;
-    syncRenderedTaskState(task);
+    if(isTitle) rerenderTaskViews(task.date);
+    else syncRenderedTaskState(task);
     persistDebounced(0);
     showToast(t(isTitle ? 'Titre renommé.' : 'Tâche renommée.'));
     return true;
@@ -1676,7 +1690,7 @@ function refreshTaskSelection(){
         const single = ids.size === 1 ? first : null;
         const actions = [['edit','Renommer',async ()=>{
             if(await renameTask(single)) clearTaskSelection();
-        },!single?.name]];
+        },!single]];
         for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
             actions.push([name,label,()=>{
                 commitTaskDrop(date,{...plan,date},true);
@@ -1927,7 +1941,7 @@ function toggleHabitSelection(habit,date){
         clearHabitSelection();
         if(current) fn(current);
     };
-    const actions = [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh)),!single]];
+    const actions = [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date)),!single]];
     const starred = !!single && featured.has(single.id);
     actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',withSingle(item=>{
         data.monthlyGoals = {...data.monthlyGoals,[month]:goalUI.toggle(month,item)};
@@ -2298,7 +2312,7 @@ function bindTaskRow(row, task, shell, button){
     button.onclick = event => {
         if(row.dataset.suppressClick === 'true'){ event.preventDefault(); return; }
         if(taskSelection){ toggleTaskSelection(task); return; }
-        if(task.kind === 'separator') return;
+        if(task.kind === 'separator') return renameTask(task);
         const currentIndex = TASK_STATUS_CYCLE.indexOf(task.status);
         task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
         syncRenderedTaskState(task);
@@ -2416,6 +2430,16 @@ function decorateExpandedMonthDay(day, dateKey, mode){
     }
 }
 
+function markHoliday(element,key){
+    const holiday = holidayName(key);
+    if(!holiday) return;
+    const mark = icon('flag');
+    mark.classList.add('holiday-mark');
+    element.append(mark);
+    element.title = [element.title,holiday].filter(Boolean).join(' · ');
+    element.setAttribute('aria-label',element.getAttribute('aria-label')+' · '+holiday);
+}
+
 function makeCompactDayHead(date, dateKey, completionRate){
     const head = document.createElement('div');
     head.className = 'compact-day-head';
@@ -2427,6 +2451,7 @@ function makeCompactDayHead(date, dateKey, completionRate){
     number.dataset.today = t('Auj.');
     number.title = t('Ouvrir la vue Jour')+' · '+calendarDateLabel.format(date);
     number.setAttribute('aria-label',number.title);
+    markHoliday(number,dateKey);
     number.onclick = event=>{
         expandedMonthFocusDateKey = dateKey;
         mobileDayMode = expandedMonthMode;
@@ -2784,6 +2809,7 @@ const dayMode = document.getElementById('mobileDayModeToggle');
 const noteScope = document.getElementById('noteScope');
 noteScope.children[0].prepend(icon('calendar'));
 noteScope.children[1].prepend(icon('pin'));
+noteScope.children[2].prepend(icon('clock'));
 noteScope.dataset.selectedMode = preferences.noteScope;
 function setNoteScope(scope){
     if(scope !== preferences.noteScope) savePreference('noteScope',scope);
@@ -3227,7 +3253,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
     return btn;
 }
 
-async function renameHabit(habit, onChanged){
+async function renameHabit(habit, onChanged, dateKey){
     const originalName = habit.name;
     const proposed = await requestTextInput({
         title:t('Renommer l’habitude'),
@@ -3241,7 +3267,11 @@ async function renameHabit(habit, onChanged){
     if(!habit){ showToast(t('Cette habitude a été supprimée sur un autre appareil.'), 'error'); return false; }
     if(habit.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
     const newName = proposed.trim().replace(/\s+/g, ' ');
-    if(!newName || newName === habit.name) return false;
+    if(newName === habit.name) return false;
+    if(!newName){
+        await deleteHabitFromDate(habit,dateKey,onChanged);
+        return true;
+    }
     if(findHabitNameConflict(newName, habit)){
         showToast(t('Ce nom est déjà utilisé.'), 'error');
         return false;
@@ -3423,7 +3453,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
                 resetSwipe();
                 releaseClick();
                 clearGesture();
-                await renameHabit(habit,()=>renderVisibleDataAfterFullChange());
+                await renameHabit(habit,()=>renderVisibleDataAfterFullChange(),dateKey);
                 return;
             }
             if(action === 'delete'){
@@ -3595,7 +3625,7 @@ function populateHabits(dateKey, container, minimal=false){
         edit.className='text-xs px-2 py-1 rounded subtle-hover';
         edit.textContent='✏️';
         edit.setAttribute('aria-label', `Renommer ${h.name}`);
-        edit.onclick=()=>renameHabit(h, ()=>{ rerenderSelf(); refreshHomeAfterHabitDefinitionChange(h.startDate); });
+        edit.onclick=()=>renameHabit(h, ()=>{ rerenderSelf(); refreshHomeAfterHabitDefinitionChange(h.startDate); },dateKey);
         const del = document.createElement('button');
         del.className = 'text-xs px-2 py-1 rounded subtle-hover';
         del.textContent = '🗑️';
@@ -4187,10 +4217,11 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     if(fromCalendar || focusedDateKey !== dateKey || replaceRoute) window.scrollTo({ top:0, behavior:'instant' });
     syncViewButton();
     const notes = mobileDayMode === 'notes';
-    const permanent = notes && preferences.noteScope === 'permanent';
+    const permanent = notes && undatedScope(preferences.noteScope);
     dayPage.toggleAttribute('data-permanent',permanent);
+    dayTitle.removeAttribute('title');
     if(permanent){
-        dayTitle.textContent = t('Notes permanentes');
+        dayTitle.textContent = notebookLabel(preferences.noteScope);
         dayTitle.removeAttribute('aria-label');
         dayTitleSub.textContent = '';
         dayPage.classList.remove('is-current-day','is-past-day');
@@ -4205,12 +4236,13 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         dayTitle.replaceChildren(firstLine,document.createElement('br'),' '+secondLine);
         dayTitle.setAttribute('aria-label',notes ? month+' '+year : parts.map(part=>part.value).join(''));
         dayTitleSub.textContent = notes ? '' : year;
+        if(!notes) markHoliday(dayTitle,dateKey);
         applyMobileDayAppearance(dateKey);
     }
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
     syncMobileDayMode();
-    if(notes) dayHabitsList.replaceChildren(notesUI.panel(permanent ? 'permanent' : dateKey.slice(0,7)));
+    if(notes) dayHabitsList.replaceChildren(notesUI.panel(permanent ? preferences.noteScope : dateKey.slice(0,7)));
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList, true);
     syncDayNavigationState();
@@ -4231,7 +4263,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         enter(dayHabitsList);
         feedback(dayAdd);
     }
-    if(permanent) updateRouteHash(permanentRoute,replaceRoute,{returnToCalendar,dateKey});
+    if(permanent) updateRouteHash('#/notes/'+preferences.noteScope,replaceRoute,{returnToCalendar,dateKey});
     else updateRouteHash(`#/${notes ? 'notes' : 'day'}/${dateKey}`,replaceRoute);
 }
 
@@ -4461,9 +4493,9 @@ function router(){
         if(route === 'notes'){
             if(mobileDayMode !== 'notes') preferredNoteDay = null;
             mobileDayMode = 'notes';
-            setNoteScope(a === 'permanent' ? 'permanent' : 'monthly');
+            setNoteScope(undatedScope(a) ? a : 'monthly');
         } else if(mobileDayMode === 'notes') mobileDayMode = 'tasks';
-        const dateKey = hash === permanentRoute ? history.state?.dateKey : a;
+        const dateKey = route === 'notes' && undatedScope(a) ? history.state?.dateKey : a;
         showDayPage(isValidDateKey(dateKey) ? dateKey : today,true);
         return;
     }
@@ -4725,14 +4757,14 @@ function refreshNotes(month, focusId, action){
     }
 }
 function readNotes(month,source=data){
-    return (month === 'permanent' ? source.permanentNotes : source.monthlyNotes?.[month]) || [];
+    return (undatedScope(month) ? source[month+'Notes'] : source.monthlyNotes?.[month]) || [];
 }
 const notesUI = createNotesUI({
-    t,label:month=>month === 'permanent' ? t('Notes permanentes') : monthLabel(month),
+    t,label:month=>undatedScope(month) ? notebookLabel(month) : monthLabel(month),
     notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:readNotes,
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
-        const change = month === 'permanent' ? {permanentNotes:list} : {monthlyNotes:{...data.monthlyNotes}};
+        const change = undatedScope(month) ? {[month+'Notes']:list} : {monthlyNotes:{...data.monthlyNotes}};
         if(change.monthlyNotes){
             if(list.length) change.monthlyNotes[month] = list;
             else delete change.monthlyNotes[month];
@@ -4958,7 +4990,7 @@ function receiveSyncedView(value){
     const colorsChanged = !equal(data.dayColors, next.dayColors);
     const goalsChanged = !equal(data.monthlyGoals, next.monthlyGoals);
     const monthlyChanged = !equal(data.monthlyNotes,next.monthlyNotes);
-    const notesChanged = monthlyChanged || !equal(data.permanentNotes,next.permanentNotes);
+    const notesChanged = monthlyChanged || !equal(data.temporaryNotes,next.temporaryNotes) || !equal(data.permanentNotes,next.permanentNotes);
     const changed = notesChanged || tasksChanged || habitsChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){

@@ -1,6 +1,11 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Temporaire','Temporary','مؤقت','Temporal'],
+    ['Notes temporaires','Temporary notes','ملاحظات مؤقتة','Notas temporales'],
+    ['Aucune note temporaire.','No temporary notes.','لا توجد ملاحظات مؤقتة.','No hay notas temporales.'],
+    ['Tout effacer','Erase all','مسح الكل','Borrar todo'],
+    ['Effacer toutes les notes temporaires ?','Erase all temporary notes?','مسح كل الملاحظات المؤقتة؟','¿Borrar todas las notas temporales?'],
     ['Police','Font','الخط','Tipografía'],
     ['Système','System','النظام','Sistema'],
     ['Actions du jour','Day actions','إجراءات اليوم','Acciones del día'],
@@ -308,7 +313,7 @@ export const colorPalettes = {
 export const contentModes = ['habits','tasks','notes'];
 export const darkPalettes = ['graphite','navy','dracula','black','pine','merlot'];
 export const lightPalettes = ['snow','mist','sand','lilac','sage','rose'];
-export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo'};
+export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo',dm:'DM Sans',mono:'JetBrains Mono'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
@@ -325,7 +330,7 @@ export function readPreferences(storage){
         font:typeof value?.font === 'string' && Object.hasOwn(fontNames,value.font) ? value.font : 'system',
         lightPalette:lightPalettes.includes(value?.lightPalette) ? value.lightPalette : 'snow',
         transparency:Number.isFinite(value?.transparency) ? Math.min(100,Math.max(0,Math.round(value.transparency))) : 52,
-        noteScope:value?.noteScope === 'permanent' ? 'permanent' : 'monthly',
+        noteScope:['temporary','permanent'].includes(value?.noteScope) ? value.noteScope : 'monthly',
         compactDay:value?.compactDay === true,
         reverseScroll:value?.reverseScroll === true,
         tutorial:value?.tutorial !== false,
