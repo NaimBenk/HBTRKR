@@ -2820,15 +2820,17 @@ const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
 const bottomModes = document.querySelector('.mobile-day-mode');
 const dayMode = document.getElementById('mobileDayModeToggle');
-const payFilter = document.createElement('div');
-payFilter.id = 'payFilter';
-function placePayFilter(){
-    const host = dayHabitsList.querySelector('.badging');
-    payFilter.hidden = dayPage.classList.contains('hidden') || !host || !payFilter.childElementCount;
+const workFilter = document.createElement('div');
+workFilter.id = 'workFilter';
+function placeWorkFilter(){
+    const host = dayHabitsList.querySelector('.work-panel');
+    workFilter.hidden = dayPage.classList.contains('hidden') || !host || !workFilter.childElementCount;
     if(phoneViewport.matches){
-        if(payFilter.nextElementSibling!==burgerBtn) burgerBtn.before(payFilter);
-    } else if(host) host.querySelector('.pay-card')?.after(payFilter);
-    else payFilter.remove();
+        if(workFilter.nextElementSibling!==burgerBtn) burgerBtn.before(workFilter);
+    } else if(host){
+        if(host.classList.contains('schedule')) host.prepend(workFilter);
+        else host.querySelector('.pay-card')?.after(workFilter);
+    } else workFilter.remove();
 }
 const workScope = document.createElement('div');
 workScope.id = 'workScope';
@@ -2882,7 +2884,7 @@ function placeControls(){
     if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
     noteScope.hidden = !showNotes;
     if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
-    placePayFilter();
+    placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
     if(mobileMonth && homeModeControl.parentElement !== bottomModes) bottomModes.prepend(homeModeControl);
     if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerActions.before(homeModeControl);
@@ -2893,7 +2895,10 @@ function placeControls(){
     if(docked && redoButton !== parent.lastElementChild) parent.append(undoButton,redoButton);
     else if(!docked && undoButton.parentElement !== parent) parent.prepend(undoButton,redoButton);
 }
-phoneViewport.addEventListener('change',placeControls);
+phoneViewport.addEventListener('change',()=>{
+    placeControls();
+    for(const wheel of [homeModeToggle,dayMode]) wheel.renderMode(wheel.dataset.selectedMode);
+});
 
 function updateUndoButton(){
     try {
@@ -4061,8 +4066,10 @@ function setMobileDayMode(mode){
     closeDayColorPicker();
     if(focusedDateKey){
         showDayPage(focusedDateKey,true);
-        enter(dayHabitsList,direction);
-        feedback(dayAdd);
+        if(!dayMode.classList.contains('is-scrubbing')){
+            enter(dayHabitsList,direction);
+            feedback(dayAdd);
+        }
     }
 }
 
@@ -4118,7 +4125,7 @@ function navigateDay(step,replace=false,dial=null){
     }
 }
 
-function bindDial(button,modeStep=null){
+function bindDial(button,modeStep=null,preview=null){
     let press, blockClick = false, wheel = 0, reset, lastTick = -Infinity;
     function turn(step,replace,vertical=false){
         if(modeStep) return modeStep(step);
@@ -4169,7 +4176,8 @@ function bindDial(button,modeStep=null){
             press.preview = focusedDateKey;
             button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
         }
-        pill.style.setProperty('--scrub-offset',(dx % stepWidth)*direction()+'px');
+        preview?.(dx/stepWidth-press.count);
+        pill.style.setProperty('--scrub-offset',(modeStep ? dx : dx % stepWidth)*direction()+'px');
     });
     function finish(event){
         if(press?.id !== event.pointerId) return;
@@ -4177,7 +4185,8 @@ function bindDial(button,modeStep=null){
         press = null;
         pill.classList.remove('is-scrubbing');
         delete button.dataset.preview;
-        if(active) feedback(button);
+        if(active && modeStep) preview(0,true);
+        else if(active) feedback(button);
     }
     for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,finish);
     button.addEventListener('click',event=>{
@@ -4245,7 +4254,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     const monthly = notes || mobileDayMode==='badging';
     const permanent = schedule || (notes && undatedScope(preferences.noteScope));
     workScope.replaceChildren();
-    payFilter.replaceChildren();
+    workFilter.replaceChildren();
     document.getElementById('menuReport').hidden = true;
     dayPage.toggleAttribute('data-permanent',permanent);
     dayTitle.removeAttribute('title');
@@ -4829,7 +4838,7 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
-    workScope,payFilter,placePayFilter,vertical:()=>phoneViewport.matches,
+    workScope,workFilter,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
         const bytes = value=>new Blob([JSON.stringify(value)]).size;

@@ -54,6 +54,23 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         select(mode);
         current.focus({preventScroll:true});
     };
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const strip = document.createElement('span');
+    const drum = document.createElement('b');
+    drum.className = 'mode-drum';
+    drum.setAttribute('aria-hidden','true');
+    strip.append(drum);
+    for(let i=0;i<3;i++) drum.append(document.createElement('b'));
+    let snap;
+    function preview(offset,finish=false){
+        snap?.cancel();
+        if(reduced.matches) offset=0;
+        const previous = drum.style.transform;
+        drum.style.transform='translateY('+(-100*offset)+'%)';
+        if(finish && previous && previous!=='translateY(0%)' && !reduced.matches){
+            snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
+        }
+    }
     root.renderMode = mode => {
         const direction = mode===at(1) ? 1 : -1;
         const changed = root.dataset.selectedMode !== mode;
@@ -64,11 +81,24 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         }
         previous.hidden = modes().length<3;
         for(const [item,key] of [[previous,at(-1)],[current,mode],[next,at(1)]]){
+            item.setAttribute('aria-pressed',String(item===current));
+            if(phone() && item===current){
+                if(strip.parentElement!==current) current.replaceChildren(strip);
+                for(const [i,node] of [...drum.children].entries()){
+                    const value=label(at(i-1));
+                    if(node.textContent!==value) node.textContent=value;
+                }
+                if(changed && !root.classList.contains('is-scrubbing') && !reduced.matches){
+                    preview(direction);
+                    preview(0,true);
+                }
+                continue;
+            }
+            if(item.firstChild!==strip && item.textContent===label(key)) continue;
             const text = document.createElement('span');
             text.textContent = label(key);
             item.replaceChildren(text);
-            item.setAttribute('aria-pressed',String(item===current));
-            if(changed && !root.classList.contains("rolling") && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+            if(changed && !phone() && !root.classList.contains('rolling') && !reduced.matches){
                 text.animate([{transform:'translateX('+direction*rtl()*75+'%) rotateY(45deg)',opacity:.15},{transform:'none',opacity:1}],{duration:225});
             }
         }
@@ -108,7 +138,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
     bindDial(root,step=>{
         const mode = at(step);
         if(mode!==root.dataset.selectedMode) choose(mode);
-    });
+    },preview);
     root.onwheel = event=>{
         if(phone()) return;
         event.preventDefault();

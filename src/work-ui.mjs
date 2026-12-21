@@ -38,7 +38,7 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payFilter,placePayFilter,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,workScope,workFilter,placeWorkFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -50,6 +50,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
     const dialog = el('dialog','glass work-dialog');
     dialog.setAttribute('aria-labelledby','workTitle');
     document.body.append(dialog);
+    const outside = event=>{
+        if(event.target!==dialog) return false;
+        const box = dialog.getBoundingClientRect();
+        return event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom;
+    };
+    let startedOutside = false;
+    dialog.onpointerdown = event=>{ startedOutside=outside(event); };
+    dialog.onclick = event=>{
+        if(startedOutside && outside(event)) dialog.close();
+        startedOutside=false;
+    };
 
     function refresh(){
         for(const section of document.querySelectorAll('#dayPage:not(.hidden) .work-panel')) section.refresh();
@@ -209,18 +220,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         });
     }
 
-    function payCard(shifts,caption){
-        const total = paySummary(shifts);
-        const card = el('div','pay-card');
-        card.append(el('small','',caption),el('strong','',money(total.pay)),el('bdi','',duration(total.total)));
-        for(const [label,minutes,amount] of [['Heures normales',total.regular,total.basePay],['Heures majorées',total.night,total.nightPay]]){
-            const row = el('div','work-row');
-            row.append(el('span','',t(label)),el('bdi','',duration(minutes)),el('bdi','',money(amount)));
-            card.append(row);
-        }
-        return card;
-    }
-
     function tabs(label,items,selected,change,docked=false){
         const group = el('div','mobile-mode-toggle work-tabs');
         group.setAttribute('role','group');
@@ -308,11 +307,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         dialog.showModal();
     }
 
-    function report(name,period,days,salary=false){
+    function report(period,days,salary=false){
         const sheet = el('article','time-report');
-        const title = el('h2','',t(salary?'Paye estimée':'Relevé d’heures'));
+        const title = el('h2','',dateLabel(period+'-01',{month:'long',year:'numeric'}));
         title.id = 'workTitle';
-        sheet.append(title,el('h3','',name+' · '+dateLabel(period+'-01',{month:'long',year:'numeric'})));
+        sheet.append(title);
         const table = el('table');
         const line = (values,tag='td')=>{
             const row = table.insertRow();
@@ -331,17 +330,12 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         const total = paySummary(shifts);
         sheet.append(el('strong','',t('Total')+' · '+duration(total.total)));
         if(salary){
-            const paid = shifts.filter(s=>!s.terms.hoursOnly);
-            const summary = paySummary(paid);
-            sheet.append(el('p','',t('Heures normales')+' · '+duration(summary.regular)+' · '+money(summary.basePay)),
-                el('p','',t('Heures majorées')+' · '+duration(summary.night)+' · '+money(summary.nightPay)),
-                el('strong','',t('Paye estimée')+' · '+money(summary.pay)));
-            if(paid.length!==shifts.length) sheet.append(el('p','',t('Les heures sans tarif sont exclues de la paye.')));
+            sheet.append(el('strong','',t('Salaire')+' · '+money(total.pay)));
+            if(shifts.some(s=>s.terms.hoursOnly)) sheet.append(el('p','',t('Les heures sans tarif sont exclues de la paye.')));
         }
         sheet.append(table);
         const tools = el('div','work-row report-tools');
-        tools.append(namedButton(t('Fermer'),()=>dialog.close(),'cross'),
-            action(t('Imprimer / PDF'),()=>{
+        tools.append(action(t('Imprimer / PDF'),()=>{
                 const copy = sheet.cloneNode(true);
                 copy.removeAttribute('id');
                 copy.querySelector('h2').removeAttribute('id');
@@ -355,17 +349,19 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
             try { await navigator.share({title:title.textContent,text:sheet.innerText}); }
             catch(err){ if(err.name!=='AbortError') notify(err.message,'error'); }
         }));
-        else tools.append(action(t('Copier'),async ()=>{
-            try { await navigator.clipboard.writeText(sheet.innerText); tools.lastElementChild.textContent=t('Copié'); }
+        else tools.append(action(t('Copier'),async event=>{
+            const copyButton = event.currentTarget;
+            try { await navigator.clipboard.writeText(sheet.innerText); copyButton.textContent=t('Copié'); }
             catch { window.getSelection().selectAllChildren(sheet); }
         }));
+        tools.append(namedButton(t('Fermer'),()=>dialog.close(),'cross'));
         dialog.replaceChildren(tools,sheet);
         dialog.showModal();
     }
 
     function renderPay(section,key){
-        payFilter.replaceChildren();
-        payFilter.hidden=true;
+        workFilter.replaceChildren();
+        workFilter.hidden=true;
         const jobs = records('job');
         const active = read().running;
         const period = key.slice(0,7);
@@ -391,8 +387,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         const shifts = filtered.map(([,shift])=>shift);
         const paid = shifts.filter(s=>!s.terms.hoursOnly);
         const salary = shifts.length ? paid.length>0 : !job?.hoursOnly;
-        const card = salary ? payCard(paid,t('Paye estimée')+' · '+names.get(selectedJob)) : el('div','pay-card');
-        if(!salary) card.append(el('small','',names.get(selectedJob)),el('strong','',duration(paySummary(shifts).total)));
+        const card = el('div','pay-card');
+        const total = paySummary(shifts);
+        if(salary) card.append(el('small','',t('Salaire')),el('strong','',money(total.pay)),el('bdi','',duration(total.total)));
+        else card.append(el('small','',t('Horaires seuls')),el('strong','',duration(total.total)));
         if(salary && paid.length!==shifts.length) card.append(el('small','',t('Les heures sans tarif sont exclues de la paye.')));
         section.append(card);
         const days = new Map();
@@ -402,13 +400,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
             const entries = filtered.filter(([,s])=>s.date===date);
             if(entries.length || showAll) days.set(date,entries);
         }
-        payFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
-        placePayFilter();
-        const direct = action(t(salary?'Partager le salaire':'Partager les horaires'),()=>report(names.get(selectedJob),period,days,salary),'share','app-button share-pay');
+        workFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
+        placeWorkFilter();
+        const direct = action(t(salary?'Partager le salaire':'Partager les horaires'),()=>report(period,days,salary),'share','app-button share-pay');
         direct.disabled = !shifts.length;
         card.append(direct);
         share.hidden = !shifts.length;
-        share.onclick = ()=>report(names.get(selectedJob),period,days);
+        share.onclick = ()=>report(period,days);
         if(!days.size) section.append(el('p','work-empty frost-muted',t('Aucun pointage.')));
         for(const [date,entries] of days){
             if(!entries.length){
@@ -478,7 +476,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
 
     // Touch scrolling is handled on the whole grid so a diagonal swipe can
     // change both offsets even when it begins over a filled slot.
-    function bindGridPan(wrap){
+    function bindGridPan(wrap,changeDay){
         let pan, suppress = false;
         wrap.addEventListener('pointerdown',event=>{
             suppress = false;
@@ -500,7 +498,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         },true);
         for(const type of ['pointerup','pointercancel']) wrap.addEventListener(type,event=>{
             if(event.pointerId!==pan?.id) return;
-            if(suppress) event.stopPropagation();
+            if(suppress){
+                event.stopPropagation();
+                const dx = pan.x-event.clientX, dy = pan.y-event.clientY;
+                if(changeDay && type==='pointerup' && Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4){
+                    changeDay(Math.sign(dx));
+                }
+            }
             pan=null;
         },true);
         wrap.addEventListener('click',event=>{
@@ -558,19 +562,25 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
         const layout = tabs('Planning',[['day',t('Jour')],['week',t('Semaine')]],week?'week':'day',mode=>{
             state.week=mode==='week';
             section.refresh();
-        });
-        layout.classList.add('schedule-layout');
-        section.append(layout);
+        },true);
+        workFilter.replaceChildren(layout);
+        placeWorkFilter();
         const columns = dates.map(key=>slots.filter(([,slot])=>occurs(slot,key)));
         const shown = columns.flat();
         const from = Math.min(4,...shown.map(([,slot])=>Math.floor(slot.start/60)));
         const to = Math.max(23,...shown.map(([,slot])=>Math.ceil(slot.end/60)));
         const wrap = el('div','schedule-scroll');
-        bindGridPan(wrap);
+        bindGridPan(wrap,week ? null : step=>{
+            state.date=offsetDate(date,step);
+            section.refresh();
+        });
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
-        grid.style.setProperty('--hours',to-from);
+        const frame = el('div','schedule-frame');
+        frame.style.setProperty('--hours',to-from);
         const scale = el('div','schedule-scale');
-        grid.append(el('div','schedule-corner'),scale);
+        const rail = el('div','schedule-rail');
+        rail.append(scale);
+        wrap.onscroll = ()=>{ scale.style.transform='translateY('+-wrap.scrollTop+'px)'; };
         for(let h=from;h<to;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
         dates.forEach((key,i)=>{
@@ -580,9 +590,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
                 section.refresh();
             },null,'schedule-date');
             if(weekday(key)===weekday(now)) header.setAttribute('aria-current','date');
-            header.style.gridColumn = i+2;
+            header.style.gridColumn = i+1;
             const column = el('div','schedule-column');
-            column.style.gridColumn = i+2;
+            column.style.gridColumn = i+1;
             bindRange(column,key,from,to);
             for(const [entry,slot] of columns[i]){
                 const range = timeText(slot.start)+' – '+timeText(slot.end);
@@ -599,7 +609,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payF
             grid.append(header,column);
         });
         wrap.append(grid);
-        section.append(wrap);
+        frame.append(rail,wrap);
+        section.append(frame);
         // Measure after insertion. Start near the first activity, including on a phone.
         requestAnimationFrame(()=>{
             if(!wrap.isConnected) return;

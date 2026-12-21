@@ -54,7 +54,7 @@ const translations = new Map([
     ["Sortie le lendemain","Ends the next day","الخروج في اليوم التالي","Salida al día siguiente"],
     ["Heures normales","Regular hours","الساعات العادية","Horas normales"],
     ["Heures majorées","Premium hours","ساعات بأجر إضافي","Horas especiales"],
-    ["Paye estimée","Estimated pay","الأجر التقديري","Sueldo estimado"],
+    ["Salaire","Salary","الراتب","Salario"],
     ["Ajoute un emploi et ses tarifs pour calculer ta paye.","Add a job and its hourly rates to calculate your pay.","أضف عملاً وأجره بالساعة لحساب راتبك.","Añade un empleo y sus tarifas para calcular tu sueldo."],
     ["Vérifie les horaires et les valeurs.","Check the times and values.","تحقق من الأوقات والقيم.","Comprueba las horas y los valores."],
     ["Modification sur un autre appareil. Rouvre le formulaire.","Changed on another device. Reopen the form.","تغير على جهاز آخر. أعد فتح النموذج.","Cambio en otro dispositivo. Vuelve a abrir el formulario."],
