@@ -171,7 +171,7 @@ function calendarFixture(){
         renderedTodayKey:'2026-09-12',currentYear:2026,currentMonth:8,maxYear:2031,homeRenderDirty:false,
         initialSynced:true,localPreviewMode:false,focusedDateKey:'2026-09-12',calendarDateTimer:null,
         dayPage:node(['is-current-day']),mobileDayColor:node(),yearsContainer:node(),preferences:{compactDay:false},
-        dayColorFor:()=> 'default', locale:()=> 'fr-FR', t:value=>value, queueMicrotask:callback=>callback(), goalUI:{maybePrompt(){}},
+        dayColorFor:()=> 'default', locale:()=> 'fr-FR', t:value=>value, queueMicrotask:callback=>callback(), goalUI:{maybePrompt(){}}, workUI:{count:0,refresh(){this.count++;}},
         showDayPage:date=>{navigated=date;},ensureYearRendered:(year,parent)=>parent.appendChild(year),
         document:{getElementById:()=>today,createDocumentFragment:()=>node(),
             querySelectorAll:selector=>selector === '.month-task-card' ? cards : [old,current,habit,small]}
@@ -229,6 +229,7 @@ test('midnight removes yesterday labels, without replacing days or selection',()
     assert.equal(f.today.classList.contains('is-selected-day'),false);
     assert.equal(f.context.focusedDateKey,'2026-09-12');
     assert.equal(f.context.refreshCalendarDate(),false);
+    assert.equal(f.context.workUI.count,1);
     f.advance('2026-09-14T12:00:00');f.today.onclick();
     assert.equal(f.navigated,'2026-09-14'); // No date captured on the 12th.
 });

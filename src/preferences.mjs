@@ -1,6 +1,50 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ["Pointage","Badging","تسجيل الدوام","Fichaje"],
+    ["Planning","Schedule","الجدول","Horario"],
+    ["Pointage et planning","Time and schedule","الدوام والجدول","Fichajes y horario"],
+    ["Glisse horizontalement pour tourner la molette ou vers le haut pour choisir un mode.","Swipe sideways to turn the wheel or up to pick a mode.","اسحب أفقياً للتنقل أو لأعلى لاختيار وضع.","Desliza en horizontal para girar o hacia arriba para elegir un modo."],
+    ["Ajouter un pointage","Add shift","إضافة دوام","Añadir fichaje"],
+    ["Modifier le pointage","Edit shift","تعديل الدوام","Editar fichaje"],
+    ["Pointer l’arrivée","Clock in","تسجيل الدخول","Fichar entrada"],
+    ["Pointer la sortie","Clock out","تسجيل الخروج","Fichar salida"],
+    ["Pointages","Shifts","الدوام","Fichajes"],
+    ["Aucun pointage.","No shifts.","لا توجد سجلات.","Sin fichajes."],
+    ["Nouvel emploi","New job","عمل جديد","Nuevo empleo"],
+    ["Modifier l’emploi","Edit job","تعديل العمل","Editar empleo"],
+    ["Emploi","Job","العمل","Empleo"],
+    ["Tarif normal (€/h)","Base rate (€/h)","الأجر العادي (€/س)","Tarifa normal (€/h)"],
+    ["Tarif majoré (€/h)","Premium rate (€/h)","الأجر الإضافي (€/س)","Tarifa especial (€/h)"],
+    ["Majoration dès","Premium from","بداية الزيادة","Tarifa especial desde"],
+    ["Jusqu’à","Until","حتى","Hasta"],
+    ["Les anciens pointages gardent leurs tarifs. La pause est déduite des heures normales en premier.","Existing shifts keep their rates. Breaks come out of regular hours first.","تحتفظ السجلات السابقة بأجورها. تخصم الاستراحة من الساعات العادية أولاً.","Los fichajes anteriores conservan sus tarifas. La pausa se descuenta primero de las horas normales."],
+    ["La plage majorée doit passer par minuit.","The premium period must include midnight.","يجب أن تشمل فترة الزيادة منتصف الليل.","El periodo especial debe incluir la medianoche."],
+    ["Date","Date","التاريخ","Fecha"],
+    ["Arrivée","Start","الدخول","Entrada"],
+    ["Sortie","End","الخروج","Salida"],
+    ["Pause (min)","Break (min)","استراحة (د)","Pausa (min)"],
+    ["Sortie le lendemain","Ends the next day","الخروج في اليوم التالي","Salida al día siguiente"],
+    ["Heures normales","Regular hours","الساعات العادية","Horas normales"],
+    ["Heures majorées","Premium hours","ساعات بأجر إضافي","Horas especiales"],
+    ["Paye estimée","Estimated pay","الأجر التقديري","Sueldo estimado"],
+    ["Ajoute un emploi et ses tarifs pour calculer ta paye.","Add a job and its hourly rates to calculate your pay.","أضف عملاً وأجره بالساعة لحساب راتبك.","Añade un empleo y sus tarifas para calcular tu sueldo."],
+    ["Vérifie les horaires et les valeurs.","Check the times and values.","تحقق من الأوقات والقيم.","Comprueba las horas y los valores."],
+    ["Modification sur un autre appareil. Rouvre le formulaire.","Changed on another device. Reopen the form.","تغير على جهاز آخر. أعد فتح النموذج.","Cambio en otro dispositivo. Vuelve a abrir el formulario."],
+    ["Nom requis","Name required","الاسم مطلوب","Nombre obligatorio"],
+    ["Supprimer cet élément ?","Delete this item?","حذف هذا العنصر؟","¿Eliminar este elemento?"],
+    ["Ajouter un créneau","Add time slot","إضافة فترة","Añadir franja"],
+    ["Modifier le créneau","Edit time slot","تعديل الفترة","Editar franja"],
+    ["Activité","Activity","النشاط","Actividad"],
+    ["Début","Start","البداية","Inicio"],
+    ["Fin","End","النهاية","Fin"],
+    ["Fin de répétition (facultatif)","Repeat until (optional)","نهاية التكرار (اختياري)","Repetir hasta (opcional)"],
+    ["La série commence à la date choisie. Les modifications concernent toute la série.","Repeats from the selected date. Changes apply to the whole series.","تبدأ السلسلة من التاريخ المختار. تنطبق التغييرات على كل السلسلة.","Se repite desde la fecha seleccionada. Los cambios afectan a toda la serie."],
+    ["Choisis au moins un jour.","Pick at least one day.","اختر يوماً واحداً على الأقل.","Elige al menos un día."],
+    ["Chevauchement","Overlaps with","تداخل مع","Se solapa con"],
+    ["Jour","Day","يوم","Día"],
+    ["Semaine précédente","Previous week","الأسبوع السابق","Semana anterior"],
+    ["Semaine suivante","Next week","الأسبوع التالي","Semana siguiente"],
     ['Temporaire','Temporary','مؤقت','Temporal'],
     ['Notes temporaires','Temporary notes','ملاحظات مؤقتة','Notas temporales'],
     ['Aucune note temporaire.','No temporary notes.','لا توجد ملاحظات مؤقتة.','No hay notas temporales.'],
@@ -310,7 +354,7 @@ export const colorPalettes = {
     gray:{dark:['#384150','#f1f5fb','#a5b0c1'],light:['#e6ebf2','#283344','#68778c']}
 };
 
-export const contentModes = ['habits','tasks','notes'];
+export const contentModes = ['badging','schedule','habits','tasks','notes'];
 export const darkPalettes = ['graphite','navy','dracula','black','pine','merlot'];
 export const lightPalettes = ['snow','mist','sand','lilac','sage','rose'];
 export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo',dm:'DM Sans',mono:'JetBrains Mono'};
@@ -324,7 +368,11 @@ export function gestureAction(preferences,side,kind){
 export function readPreferences(storage){
     let value;
     try { value = JSON.parse(storage.getItem(preferenceKey)); } catch {}
-    const modes = contentModes.filter(mode => Array.isArray(value?.modes) && value.modes.includes(mode));
+    const savedOrder = Array.isArray(value?.modeOrder) ? value.modeOrder : [];
+    const modeOrder = [...new Set([...savedOrder.filter(mode=>contentModes.includes(mode)),...contentModes])];
+    const modes = modeOrder.filter(mode => Array.isArray(value?.modes) && value.modes.includes(mode));
+    // Older builds stored all three default modes even without customization.
+    const legacy = !value?.modeOrder && ['habits','tasks','notes'].every(mode=>modes.includes(mode));
     const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
         font:typeof value?.font === 'string' && Object.hasOwn(fontNames,value.font) ? value.font : 'system',
@@ -334,7 +382,7 @@ export function readPreferences(storage){
         compactDay:value?.compactDay === true,
         reverseScroll:value?.reverseScroll === true,
         tutorial:value?.tutorial !== false,
-        modes:modes.length ? modes : [...contentModes],
+        modeOrder, modes:modes.length && !legacy ? modes : modeOrder.slice(),
         palette:darkPalettes.includes(value?.palette) ? value.palette : 'graphite',
         swipeLeft:action(value?.swipeLeft,'flag'),
         swipeRight:action(value?.swipeRight,'delete'),

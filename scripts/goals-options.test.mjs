@@ -87,7 +87,9 @@ test('adding a habit and a star is atomic across devices and undo',()=>{
 test('display preferences always leave a visible mode and unsupported gestures are inert',()=>{
     const prefs = raw => readPreferences({getItem:()=>JSON.stringify(raw)});
     const defaults = prefs({modes:[],swipeLeft:'bad',palette:'bad'});
-    assert.deepEqual(defaults.modes,['habits','tasks','notes']);
+    assert.deepEqual(defaults.modes,['badging','schedule','habits','tasks','notes']);
+    assert.deepEqual(prefs({modes:['habits','tasks','notes']}).modes,defaults.modes);
+    assert.deepEqual(prefs({modeOrder:['notes','schedule','notes','unknown'],modes:['tasks','notes']}).modes,['notes','tasks']);
     assert.equal(defaults.palette,'graphite');
     assert.equal(defaults.font,'system');
     for(const font of ['sans','serif']) assert.equal(prefs({font}).font,font);

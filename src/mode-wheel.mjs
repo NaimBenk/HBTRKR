@@ -1,0 +1,173 @@
+import { icon } from './icons.mjs';
+
+const labels = {badging:'Pointage',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
+const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes'};
+
+function button(symbol,label){
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.title = label;
+    node.setAttribute('aria-label',label);
+    node.append(icon(symbol));
+    return node;
+}
+
+export function bindWheel(root,preferences,t,select){
+    const previous = button('next',''), next = button('next',''), current = button('list','');
+    current.setAttribute('aria-haspopup','true');
+    current.setAttribute('aria-expanded','false');
+    current.setAttribute('aria-live','polite');
+    root.replaceChildren(previous,current,next);
+    const menu = document.createElement('div');
+    menu.className = 'wheel-menu glass-toolbar';
+    menu.popover = 'manual';
+    const close = ()=>menu.hidePopover();
+    document.addEventListener('pointerdown',event=>{
+        if(!root.contains(event.target) && !menu.contains(event.target)) close();
+    });
+    document.addEventListener('focusin',event=>{
+        if(!root.contains(event.target) && !menu.contains(event.target)) close();
+    });
+    window.addEventListener('resize',close);
+    document.addEventListener('keydown',event=>{
+        if(event.key==='Escape' && menu.matches(':popover-open')){
+            close();
+            current.focus({preventScroll:true});
+        }
+    });
+    document.body.append(menu);
+    menu.ontoggle = () => current.setAttribute('aria-expanded',String(menu.matches(':popover-open')));
+    let pointer, ignoreClick = false, lastWheel = 0;
+    const modes = () => preferences.modes;
+    const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
+    const at = delta => {
+        const list = modes();
+        return list[(list.indexOf(root.dataset.selectedMode)+delta+list.length)%list.length];
+    };
+    const label = mode => t(labels[mode]);
+    const choose = mode => {
+        menu.hidePopover();
+        select(mode);
+        current.focus({preventScroll:true});
+    };
+    root.renderMode = mode => {
+        const changed = root.dataset.selectedMode !== mode;
+        root.dataset.selectedMode = mode;
+        for(const [item,key] of [[previous,at(-1)],[next,at(1)],[current,mode]]){
+            item.setAttribute('aria-label',label(key));
+            item.title = label(key);
+        }
+        const text = document.createElement('span');
+        text.textContent = label(mode);
+        current.replaceChildren(icon(symbols[mode]),text,icon('chevron'));
+        if(changed && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+            text.animate([{transform:'rotateX(-80deg) translateY(.5rem)',opacity:0},{transform:'none',opacity:1}],{duration:210});
+        }
+    };
+    function open(focus=false){
+        const bounds = root.getBoundingClientRect();
+        menu.replaceChildren(...modes().map(mode=>{
+            const item = button(symbols[mode],label(mode));
+            item.dataset.mode = mode;
+            item.setAttribute('aria-pressed',String(mode===root.dataset.selectedMode));
+            item.append(label(mode));
+            item.onclick = ()=>choose(mode);
+            return item;
+        }));
+        menu.showPopover();
+        const top = bounds.top > menu.offsetHeight+12 ? bounds.top-menu.offsetHeight-8 : bounds.bottom+8;
+        menu.style.top = Math.max(4,Math.min(innerHeight-menu.offsetHeight-4,top))+'px';
+        menu.style.left = Math.max(4,Math.min(innerWidth-menu.offsetWidth-4,bounds.left+(bounds.width-menu.offsetWidth)/2))+'px';
+        if(focus) menu.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    }
+    function keyboard(event){
+        const delta = {ArrowLeft:-rtl(),ArrowRight:rtl(),ArrowUp:-1,ArrowDown:1}[event.key];
+        if(!delta && !['Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const list = modes(), index = list.indexOf(event.target.dataset.mode || root.dataset.selectedMode);
+        const mode = delta ? list[(index+delta+list.length)%list.length] : list.at(event.key==='Home'?0:-1);
+        if(menu.contains(event.target)) menu.querySelector('[data-mode='+mode+']').focus();
+        else choose(mode);
+    }
+    root.onkeydown = menu.onkeydown = keyboard;
+    root.onclick = event=>{
+        if(ignoreClick && event.detail) return;
+        const target = event.target.closest('button');
+        if(target===current) menu.matches(':popover-open') ? close() : open(true);
+        else if(target) choose(at(target===next?1:-1));
+    };
+    root.onwheel = event=>{
+        event.preventDefault();
+        const delta = Math.abs(event.deltaX)>Math.abs(event.deltaY) ? event.deltaX*rtl() : event.deltaY;
+        if(!delta || performance.now()-lastWheel<230) return;
+        lastWheel = performance.now();
+        choose(at(Math.sign(delta)));
+    };
+    root.onpointerdown = event=>{
+        if(!event.isPrimary || event.button!==0) return;
+        ignoreClick = false;
+        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY};
+    };
+    root.onpointermove = event=>{
+        if(pointer?.id!==event.pointerId) return;
+        const dx = event.clientX-pointer.x, dy = event.clientY-pointer.y;
+        if(!pointer.axis && Math.max(Math.abs(dx),Math.abs(dy))>12){
+            pointer.axis = Math.abs(dy)>Math.abs(dx) ? 'y' : 'x';
+            root.setPointerCapture(event.pointerId);
+            ignoreClick = true;
+        }
+        if(pointer.axis!=='y' || dy>-18) return;
+        if(!menu.matches(':popover-open')) open();
+        if(event.clientY>root.getBoundingClientRect().top-50) return;
+        for(const item of menu.children){
+            const rect = item.getBoundingClientRect();
+            item.classList.toggle('aimed',event.clientX>=rect.left && event.clientX<=rect.right &&
+                event.clientY>=rect.top && event.clientY<=rect.bottom);
+        }
+    };
+    root.onpointerup = event=>{
+        if(pointer?.id!==event.pointerId) return;
+        const dx = event.clientX-pointer.x;
+        const axis = pointer.axis;
+        pointer = null;
+        if(axis==='x' && Math.abs(dx)>25) choose(at(-Math.sign(dx)*rtl()));
+        if(axis==='y' && menu.matches(':popover-open')){
+            const item = menu.querySelector('.aimed');
+            if(item && event.clientY<root.getBoundingClientRect().top-50) choose(item.dataset.mode);
+        }
+    };
+    root.onpointercancel = ()=>{ pointer=null; menu.hidePopover(); };
+}
+
+export function modeOrderControls(checks,preferences,t,save){
+    const group = checks[0].parentElement.parentElement;
+    for(const input of checks){
+        const row = document.createElement('div');
+        row.append(input.parentElement);
+        for(const [symbol,delta] of [['up',-1],['down',1]]){
+            const move = button(symbol,'');
+            move.onclick = ()=>{
+                const order = preferences.modeOrder.slice();
+                const index = order.indexOf(input.value);
+                order.splice(index,1);
+                order.splice(index+delta,0,input.value);
+                save('modeOrder',order);
+                move.focus({preventScroll:true});
+            };
+            row.append(move);
+        }
+        group.append(row);
+    }
+    return ()=>{
+        const order = preferences.modeOrder;
+        for(const [index,mode] of order.entries()){
+            const row = checks.find(input=>input.value===mode).parentElement.parentElement;
+            group.append(row);
+            row.querySelectorAll('button').forEach((item,i)=>{
+                item.disabled = i ? index===order.length-1 : index===0;
+                item.title = t(i?'Descendre':'Monter')+' · '+t(labels[mode]);
+                item.setAttribute('aria-label',item.title);
+            });
+        }
+    };
+}

@@ -31,11 +31,21 @@ Elle teste aussi les rafraîchissements de l'interface : passage à minuit, repr
 
 ## Données
 
-Les habitudes, tâches, couleurs et complétions sont synchronisées avec Firebase pour l’utilisateur connecté. Le menu permet aussi d’exporter ou d’importer une sauvegarde JSON HBTRK.
+Les habitudes, tâches, couleurs, validations, notes, emplois, pointages et créneaux sont synchronisées avec Firebase pour l’utilisateur connecté. Le menu permet aussi d’exporter ou d’importer une sauvegarde JSON HBTRK.
+
+## Pointage et planning
+
+La molette passe en boucle par **Pointage**, **Planning**, **Habitudes**, **Tâches** et **Notes**. Glisse horizontalement, clique sur les flèches ou utilise la molette de la souris. Un appui au centre ou un glissement vers le haut ouvre la liste. Dans **Options → Modes visibles**, les cases et les flèches règlent la visibilité et l’ordre sur cet appareil.
+
+Dans **Pointage**, ajoute tes emplois et saisis les deux tarifs en euros par heure. Le tarif majoré est le montant horaire complet. Il s’applique par défaut de 21 h à minuit. Pour un tarif unique, saisis deux fois la même valeur. Les changements de tarif concernent les nouveaux pointages. Supprimer un emploi conserve les pointages passés.
+
+Utilise **Pointer l’arrivée** puis **Pointer la sortie** ou saisis un pointage manuellement. Indique la pause non payée en minutes. Une sortie avant l’arrivée correspond au lendemain. Chaque service dure moins de 24 h et compte dans le mois de son arrivée. Le calcul utilise les heures locales saisies, déduit la pause des heures normales en premier et arrondit les deux sous-totaux au centime. La paye estimée ne calcule ni cotisations ni impôts. La vue Jour affiche les pointages du jour et le cumul mensuel. Le calendrier déplié affiche tout le mois.
+
+Dans **Planning**, touche la grille ou le bouton d’ajout pour créer une activité par pas de 15 minutes. Une répétition hebdomadaire peut couvrir plusieurs jours et avoir une date de fin incluse. Modifier ou supprimer un créneau récurrent affecte la série entière. Dans le calendrier, les flèches parcourent les semaines du mois. Touche une date pour ouvrir le jour. Le drapeau indique un jour férié national en France, hors particularités régionales.
 
 ## Notes et navigation
 
-Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ajoute une habitude, une tâche ou une note selon le volet actif. La pastille au-dessus du bouton d’ajout règle la couleur du jour. Sur ordinateur, les commandes suivent le bord de la colonne centrale et le menu s’ouvre depuis l’en-tête.
+Un appui sur le logo HBTRK passe du jour au calendrier et inversement, même en portrait verrouillé. Dans la vue Jour, le bouton **+** ouvre le formulaire du mode actif. La pastille au-dessus du bouton d’ajout règle la couleur du jour. Sur ordinateur, les commandes suivent le bord de la colonne centrale et le menu s’ouvre depuis l’en-tête.
 
 Dans le calendrier déplié, sélectionne le numéro d’un jour pour ouvrir son détail. Les flèches du clavier parcourent les jours et les semaines du mois. Les touches **Début** et **Fin** rejoignent le premier et le dernier jour. Dans la vue Jour, le compteur à côté de l’année suit les tâches ou les habitudes terminées. Les sous-tâches comptent, les titres et les espaces sont exclus.
 
@@ -45,7 +55,9 @@ Fais glisser le bouton central de la date ou utilise la molette de la souris des
 
 Dans **Options → Gestes**, désactive **Tutoriel** pour masquer les conseils de navigation et de saisie. Ce choix est mémorisé sur ce navigateur. Les messages d’erreur et les pistes de réflexion des bilans restent visibles.
 
-Dans **Notes**, le sélecteur **Mensuel / Permanent** est à droite du choix de mode sur ordinateur et au-dessus du bouton **+** sur téléphone. On peut le faire glisser ou toucher une option. Le navigateur mémorise le dernier choix. **Mensuel** ouvre la liste du mois affiché. **Permanent** ouvre une liste autonome sans date ni calendrier. La liste est synchronisée avec le compte et incluse dans la sauvegarde JSON. En revenant à **Mensuel**, tu retrouves le mois consulté. En mode compact sur téléphone, le calendrier et l’épingle remplacent les libellés. Les notes permanentes restent hors des bilans et des présentations. Changer de liste ne déplace aucune note.
+Dans **Notes**, le sélecteur propose **Mensuel**, **Permanent** et **Temporaire**. Les deux derniers carnets sont indépendants du mois et restent hors des bilans et présentations. **Tout effacer** demande confirmation et vide uniquement le carnet temporaire. Ses notes restent enregistrées et synchronisées jusqu’à leur suppression.
+
+Touche un séparateur dans les notes ou les tâches pour lui donner un titre. Enregistre le titre vide pour retrouver le séparateur. Enregistrer une tâche ou une note sans texte la supprime. Pour une habitude, vider le nom la supprime à partir du jour choisi et préserve le passé.
 
 La flèche à gauche d’une tâche ou d’une note principale replie ses enfants. Un nouvel appui les réaffiche. Le repli est conservé pendant la navigation dans cet onglet. Il ne modifie ni les données ni les compteurs. Au clavier, utilise **Entrée** ou **Espace** sur la flèche.
 
@@ -145,3 +157,7 @@ Ces tests utilisent exclusivement `127.0.0.1` et le projet fictif `demo-hbtrk`, 
 Après validation des règles et déploiement, vérifier avec un compte de test sur deux appareils : laisser le téléphone ouvert, ajouter/cocher sur PC, modifier un autre élément sur téléphone ; les deux résultats doivent rester présents. Refaire avec le téléphone hors ligne puis reconnecté, et avec un onglet fermé juste après une modification. Attendre « Sauvegardé » et recharger les deux côtés pour confirmer la persistance serveur.
 
 Références : [transactions Firestore](https://firebase.google.com/docs/firestore/manage-data/transactions), [cache hors ligne et dernière écriture gagnante](https://firebase.google.com/docs/firestore/manage-data/enable-offline).
+
+## Fichiers volumineux
+
+L’APK Android et la source PSD sont conservés dans le commit `9821868`. Le lien d’installation utilise cette version archivée. Pour limiter le poids d’un nouveau clone sans récupérer les anciennes versions, utilise `git clone --depth 1 https://github.com/NaimBenk/HBTRKR.git`.

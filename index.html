@@ -753,6 +753,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 }
   </style>
   <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/work.css?v=20261218-3">
   <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
   <script>
     try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
@@ -785,10 +786,7 @@ button:active:not(:disabled) { transform: scale(.97); }
         </div>
       </div>
       <div id="homeModeControl" class="home-mode-control hidden">
-        <div id="homeModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du mois" data-selected-mode="tasks">
-          <button type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
-          <button type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
-          <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
+        <div id="homeModeToggle" class="mode-wheel glass-toolbar" role="group" aria-label="Contenu du mois" data-selected-mode="tasks">
         </div>
       </div>
       <div id="noteScope" class="mobile-mode-toggle" role="group" aria-label="Portée des notes" data-selected-mode="monthly" hidden>
@@ -854,10 +852,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   <!-- Les contrôles du jour restent groupés et accessibles sans créer un second scroll. -->
   <div class="day-bottom-stack">
     <div class="mobile-day-mode">
-      <div id="mobileDayModeToggle" class="mobile-mode-toggle" role="group" aria-label="Contenu du jour" data-selected-mode="tasks">
-        <button id="mobileHabitsMode" type="button" class="mobile-mode-option" data-mode="habits" aria-pressed="false">Habitudes</button>
-        <button id="mobileTasksMode" type="button" class="mobile-mode-option" data-mode="tasks" aria-pressed="true">Tâches</button>
-        <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false">Notes</button>
+      <div id="mobileDayModeToggle" class="mode-wheel glass-toolbar" role="group" aria-label="Contenu du jour" data-selected-mode="tasks">
       </div>
       <div id="taskSelectionBar" class="selection-tools glass-toolbar" role="group" hidden></div>
       <div id="habitSelectionBar" class="selection-tools glass-toolbar" role="group" hidden></div>
@@ -1091,7 +1086,10 @@ button:active:not(:disabled) { transform: scale(.97); }
     </section>
     <section class="nav-section preferences">
       <h3 id="modesTitle">Modes visibles</h3>
+      <p class="tutorial-hint">Glisse horizontalement pour tourner la molette ou vers le haut pour choisir un mode.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
+        <label><input type="checkbox" value="badging"><span>Pointage</span></label>
+        <label><input type="checkbox" value="schedule"><span>Planning</span></label>
         <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
         <label><input type="checkbox" value="tasks"><span>Tâches</span></label>
         <label><input type="checkbox" value="notes"><span>Notes</span></label>

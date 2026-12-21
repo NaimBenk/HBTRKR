@@ -1,3 +1,4 @@
+import { validWork } from '../src/work.mjs';
 import { holidayName } from '../src/holidays.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
 test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {
@@ -857,4 +858,16 @@ test('French national holidays include the moving dates across DST',()=>{
     assert.equal(holidayName('2027-03-29'),'Lundi de Pâques');
     assert.equal(holidayName('2027-07-14'),'Fête nationale');
     assert.equal(holidayName('2027-07-15'),undefined);
+});
+
+test('jobs and schedule survive a JSON backup and invalid shifts fail validation',()=>{
+    const work = {
+        job:{type:'job',name:'B',rate:1500,premium:1800,from:1200,until:0},
+        slot:{type:'slot',date:'2026-05-01',start:480,end:540,name:'Test',days:[1,3],until:'',color:2}
+    };
+    const backup = clone(appModel.exportableData({...base(),work}));
+    assert.equal(appModel.validateBackupData(backup),true);
+    assert.deepEqual(normalize(backup).work,work);
+    backup.work.slot.end = 460;
+    assert.equal(appModel.validateBackupData(backup),false);
 });
