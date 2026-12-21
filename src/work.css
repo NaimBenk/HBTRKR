@@ -144,7 +144,7 @@
 .job-manager h2,.time-report h2 { font-weight:800; font-size:1.25rem; }
 .job-manager .work-entry svg { grid-column:2; grid-row:1/3; align-self:center; }
 .empty-shift { color:var(--frost-muted); padding-block:.55rem; }
-.schedule-column { touch-action:pan-x; user-select:none; -webkit-user-select:none; }
+.schedule-column { user-select:none; -webkit-user-select:none; }
 .range-preview { position:absolute; inset-inline:1px; border-radius:.4rem; border:1px solid var(--success-edge); background:var(--success-bg); color:var(--success-ink); font-size:.72rem; text-align:center; pointer-events:none; z-index:1; }
 .work-dialog:has(.time-report) { width:min(38rem,96vw); }
 .report-tools { position:sticky; top:0; background:var(--panel); padding:.3rem; border-radius:1.5rem; }
@@ -174,16 +174,16 @@
 #workScope .work-tabs { user-select:none; -webkit-user-select:none; }
 .app-header-inner #workScope .work-tabs { min-width:calc(var(--mode-count)*4.2rem); height:2.8rem; }
 #actionDock #workScope { max-height:min(48dvh,21rem); overflow-y:auto; scrollbar-width:none; border-radius:2rem; }
-#actionDock #workScope .work-tabs {
+#actionDock :is(#workScope,#payFilter) .work-tabs {
   width:var(--dock-size); height:min(45dvh,calc(var(--mode-count)*6.8rem));
   min-height:calc(var(--mode-count)*3rem); grid-template-columns:1fr;
   grid-template-rows:repeat(var(--mode-count),minmax(0,1fr)); touch-action:pan-x;
 }
-#actionDock #workScope .work-tabs::before {
+#actionDock :is(#workScope,#payFilter) .work-tabs::before {
   width:auto; inset-inline:.2rem; bottom:auto; height:calc((100% - .4rem)/var(--mode-count));
   transform:translate3d(0,calc(var(--mode-position,0)*100%),0);
 }
-#actionDock #workScope button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
+#actionDock :is(#workScope,#payFilter) button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
 #actionDock:has(#workScope:not([hidden])) #burgerBtn { translate:0; }
 .schedule-layout { width:min(15rem,100%); justify-self:center; }
 .schedule-date { text-transform:capitalize; }
@@ -210,3 +210,34 @@
 .work-fields label[hidden] { display:none; }
 
 .mode-wheel.rolling > button:not([aria-pressed=true]) { background:transparent; }
+
+.schedule-scroll { touch-action:pinch-zoom; }
+#payFilter { pointer-events:auto; min-width:0; }
+#actionDock #payFilter .work-tabs { height:clamp(13rem,28dvh,15rem); user-select:none; -webkit-user-select:none; }
+#actionDock:has(#payFilter:not([hidden])) #workScope { max-height:32dvh; }
+#actionDock:has(#payFilter:not([hidden])) #workScope .work-tabs { height:min(32dvh,calc(var(--mode-count)*5rem)); }
+#actionDock:has(#payFilter:not([hidden])) #burgerBtn { translate:0; }
+#actionDock #payFilter button { font-size:clamp(.65rem,1.42dvh,.75rem); }
+@media(max-width:360px){
+  .pay-card .work-row:has(bdi) { display:grid; grid-template-columns:1fr auto; gap:.12rem .35rem; }
+  .pay-card .work-row > :first-child { grid-row:1/3; }
+  .pay-card .work-row bdi { grid-column:2; text-align:end; }
+}
+:root:not(.desktop-layout) .work-panel { --gutter:var(--dock-size); padding-inline:var(--gutter); }
+:root:not(.desktop-layout) .schedule-scroll { margin-left:calc(-1 * var(--gutter)); direction:ltr; }
+:root:not(.desktop-layout) .schedule-grid { grid-template-columns:var(--gutter) minmax(0,1fr); }
+:root:not(.desktop-layout) .schedule-grid.week { grid-template-columns:var(--gutter) repeat(7,minmax(7.5rem,1fr)); }
+:root:not(.desktop-layout) .schedule-scale span { font-size:.65rem; }
+:root:not(.desktop-layout) .mode-wheel { padding:0; height:2.25rem; }
+:root:not(.desktop-layout) .mode-wheel > button:not([aria-pressed=true]) { display:none; }
+:root:not(.desktop-layout) .mode-wheel > button[aria-pressed=true] {
+  width:100%; height:100%; min-width:0; padding:0 .9rem; border:0; background:transparent;
+  color:var(--frost-ink); cursor:ew-resize; font-size:.78rem;
+}
+:root:not(.desktop-layout) .mode-wheel button span { width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem; }
+:root:not(.desktop-layout) .mode-wheel.is-scrubbing > button[aria-pressed=true] { background:var(--success-bg); color:var(--success-ink); }
+:root:not(.desktop-layout) .mode-wheel.is-scrubbing span::before,:root:not(.desktop-layout) .mode-wheel.is-scrubbing span::after { opacity:.85; }
+@media(max-height:600px){
+  #actionDock:has(#payFilter:not([hidden])) { max-height:calc(100dvh - 2rem); overflow-y:auto; scrollbar-width:none; pointer-events:auto; }
+  #actionDock:has(#payFilter:not([hidden])) > * { flex-shrink:0; }
+}

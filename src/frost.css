@@ -940,7 +940,8 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 .compact-date #todayBtn span {
   position:static; clip-path:none; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem;
 }
-.compact-date #todayBtn span::before,.compact-date #todayBtn span::after {
+.compact-date #todayBtn span::before,.compact-date #todayBtn span::after,
+:root:not(.desktop-layout) .mode-wheel button span::before,:root:not(.desktop-layout) .mode-wheel button span::after {
   content:""; flex:1; height:.5rem; opacity:.42;
   background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 6px);
   background-position:var(--scrub-offset,0px) center;

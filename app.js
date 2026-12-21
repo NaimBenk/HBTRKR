@@ -2820,6 +2820,16 @@ const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
 const bottomModes = document.querySelector('.mobile-day-mode');
 const dayMode = document.getElementById('mobileDayModeToggle');
+const payFilter = document.createElement('div');
+payFilter.id = 'payFilter';
+function placePayFilter(){
+    const host = dayHabitsList.querySelector('.badging');
+    payFilter.hidden = dayPage.classList.contains('hidden') || !host || !payFilter.childElementCount;
+    if(phoneViewport.matches){
+        if(payFilter.nextElementSibling!==burgerBtn) burgerBtn.before(payFilter);
+    } else if(host) host.querySelector('.pay-card')?.after(payFilter);
+    else payFilter.remove();
+}
 const workScope = document.createElement('div');
 workScope.id = 'workScope';
 const noteScope = document.getElementById('noteScope');
@@ -2872,6 +2882,7 @@ function placeControls(){
     if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
     noteScope.hidden = !showNotes;
     if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
+    placePayFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
     if(mobileMonth && homeModeControl.parentElement !== bottomModes) bottomModes.prepend(homeModeControl);
     if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerActions.before(homeModeControl);
@@ -3919,12 +3930,12 @@ function applyStatusColors(root){
 
 const modeChecks = [...document.querySelectorAll('.mode-choices input')];
 const orderControls = modeOrderControls(modeChecks,preferences,t,savePreference);
-bindWheel(dayMode,preferences,t,setMobileDayMode);
+bindWheel(dayMode,preferences,t,setMobileDayMode,isSmall,bindDial);
 bindWheel(homeModeToggle,preferences,t,mode=>{
     const [year,month] = (expandedMonthKey || lastMonthKey || currentYear+'-'+currentMonth).split('-').map(Number);
     if(mode===expandedMonthMode && expandedMonthKey) return goHome();
     setExpandedMonthMode(mode,year,month);
-});
+},isSmall,bindDial);
 const paletteButtons = [...document.querySelectorAll('.palette-grid button')];
 const swipeSettings = ['swipeLeft','swipeRight'].map(id=>document.getElementById(id));
 
@@ -4107,9 +4118,10 @@ function navigateDay(step,replace=false,dial=null){
     }
 }
 
-function bindDateWheel(button){
+function bindDial(button,modeStep=null){
     let press, blockClick = false, wheel = 0, reset, lastTick = -Infinity;
     function turn(step,replace,vertical=false){
+        if(modeStep) return modeStep(step);
         const now = performance.now();
         navigateDay(step,replace,{vertical,elapsed:now-lastTick});
         lastTick = now;
@@ -4117,16 +4129,17 @@ function bindDateWheel(button){
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const scrollDirection = () => preferences.reverseScroll ? -1 : 1;
     const stepWidth = 32;
-    const pill = button.parentElement;
+    const pill = modeStep ? button : button.parentElement;
     button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
     button.addEventListener('keydown',event=>{
-        if(!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+        if(modeStep || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
         event.preventDefault();
         turn((event.key === 'ArrowRight' ? 1 : -1)*direction(),event.repeat);
     });
     button.addEventListener('pointerdown',event=>{
         if(!event.isPrimary || event.button !== 0) return;
         blockClick = false;
+        if(modeStep && !isSmall()) return;
         const compact = button.clientWidth < 66;
         const format = ['notes','badging'].includes(mobileDayMode)
             ? (compact ? {month:'numeric'} : {month:'short',year:'numeric'})
@@ -4141,7 +4154,7 @@ function bindDateWheel(button){
         if(!press.active){
             if(Math.max(Math.abs(horizontal),Math.abs(vertical)) < 9) return;
             press.vertical = Math.abs(vertical) > Math.abs(horizontal);
-            if(press.vertical && !preferences.compactDay) return;
+            if(press.vertical && !modeStep && !preferences.compactDay) return;
             press.active = blockClick = true;
             pill.classList.add('is-scrubbing');
         }
@@ -4152,7 +4165,7 @@ function bindDateWheel(button){
             press.moved = true;
             press.count = count;
         }
-        if(!preferences.compactDay && press.preview !== focusedDateKey){
+        if(!modeStep && !preferences.compactDay && press.preview !== focusedDateKey){
             press.preview = focusedDateKey;
             button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
         }
@@ -4175,7 +4188,7 @@ function bindDateWheel(button){
         blockClick = false;
     },true);
     button.addEventListener('wheel',event=>{
-        if(event.ctrlKey || event.metaKey) return;
+        if((modeStep && !isSmall()) || event.ctrlKey || event.metaKey) return;
         const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
         const delta = horizontal ? event.deltaX*direction() : event.deltaY;
         if(!delta) return;
@@ -4188,7 +4201,7 @@ function bindDateWheel(button){
         wheel = 0;
     },{passive:false});
 }
-bindDateWheel(document.getElementById('todayBtn'));
+bindDial(document.getElementById('todayBtn'));
 
 // Observe only the current list so history, remote patches and local edits all
 // update the same count without scanning the calendar or rebuilding the view.
@@ -4232,6 +4245,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     const monthly = notes || mobileDayMode==='badging';
     const permanent = schedule || (notes && undatedScope(preferences.noteScope));
     workScope.replaceChildren();
+    payFilter.replaceChildren();
     document.getElementById('menuReport').hidden = true;
     dayPage.toggleAttribute('data-permanent',permanent);
     dayTitle.removeAttribute('title');
@@ -4815,7 +4829,7 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
-    workScope,vertical:()=>phoneViewport.matches,
+    workScope,payFilter,placePayFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
         const bytes = value=>new Blob([JSON.stringify(value)]).size;

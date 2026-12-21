@@ -12,7 +12,7 @@ function button(symbol,label){
     return node;
 }
 
-export function bindWheel(root,preferences,t,select){
+export function bindWheel(root,preferences,t,select,phone,bindDial){
     const reel = document.createElement('div');
     reel.className = 'mode-reel';
     reel.setAttribute('aria-hidden','true');
@@ -102,10 +102,15 @@ export function bindWheel(root,preferences,t,select){
     root.onclick = event=>{
         if(ignoreClick && event.detail) return;
         const target = event.target.closest('button');
-        if(target===current) menu.matches(':popover-open') ? close() : open(true);
+        if(phone() || target===current) menu.matches(':popover-open') ? close() : open(true);
         else if(target) choose(at(target===next?1:-1));
     };
+    bindDial(root,step=>{
+        const mode = at(step);
+        if(mode!==root.dataset.selectedMode) choose(mode);
+    });
     root.onwheel = event=>{
+        if(phone()) return;
         event.preventDefault();
         const delta = Math.abs(event.deltaX)>Math.abs(event.deltaY) ? event.deltaX*rtl() : event.deltaY;
         if(!delta || performance.now()-lastWheel<230) return;
@@ -135,6 +140,7 @@ export function bindWheel(root,preferences,t,select){
     root.onpointerdown = event=>{
         if(!event.isPrimary || event.button!==0) return;
         ignoreClick = false;
+        if(phone()) return;
         pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:root.clientWidth/3};
     };
     root.onpointermove = event=>{

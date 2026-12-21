@@ -38,7 +38,7 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,workScope,payFilter,placePayFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -322,7 +322,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         const shifts = [];
         for(const [date,entries] of days){
             const label = dateLabel(date,{weekday:'short',day:'numeric'});
-            if(!entries.length) line([label,'—','—','—','—']);
+            if(!entries.length && !salary) line([label,'—','—','—','—']);
             for(const [,s] of entries){
                 shifts.push(s);
                 line([label+(payFactor(s)===2?' ×2':''),timeText(s.start),timeText(s.end)+(s.end<s.start?' +1':''),timeText(s.pause),timeText(paySummary([s]).total)]);
@@ -364,6 +364,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
     }
 
     function renderPay(section,key){
+        payFilter.replaceChildren();
+        payFilter.hidden=true;
         const jobs = records('job');
         const active = read().running;
         const period = key.slice(0,7);
@@ -400,7 +402,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             const entries = filtered.filter(([,s])=>s.date===date);
             if(entries.length || showAll) days.set(date,entries);
         }
-        section.append(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();}));
+        payFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
+        placePayFilter();
         const direct = action(t(salary?'Partager le salaire':'Partager les horaires'),()=>report(names.get(selectedJob),period,days,salary),'share','app-button share-pay');
         direct.disabled = !shifts.length;
         card.append(direct);
@@ -473,6 +476,38 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         });
     }
 
+    // Touch scrolling is handled on the whole grid so a diagonal swipe can
+    // change both offsets even when it begins over a filled slot.
+    function bindGridPan(wrap){
+        let pan, suppress = false;
+        wrap.addEventListener('pointerdown',event=>{
+            suppress = false;
+            if(event.pointerType!=='touch' || !event.isPrimary) return;
+            pan = {id:event.pointerId,x:event.clientX,y:event.clientY,time:event.timeStamp,
+                left:wrap.scrollLeft,top:wrap.scrollTop,canDraw:event.target.classList.contains('schedule-column')};
+        },true);
+        wrap.addEventListener('pointermove',event=>{
+            if(event.pointerId!==pan?.id) return;
+            const dx=pan.x-event.clientX, dy=pan.y-event.clientY;
+            if(!suppress){
+                if(pan.canDraw && event.timeStamp-pan.time>=220){ pan=null; return; }
+                if(Math.hypot(dx,dy)<5) return;
+                wrap.setPointerCapture(event.pointerId);
+                suppress=true;
+            }
+            event.stopPropagation();
+            wrap.scrollTo({left:pan.left+dx,top:pan.top+dy,behavior:'instant'});
+        },true);
+        for(const type of ['pointerup','pointercancel']) wrap.addEventListener(type,event=>{
+            if(event.pointerId!==pan?.id) return;
+            if(suppress) event.stopPropagation();
+            pan=null;
+        },true);
+        wrap.addEventListener('click',event=>{
+            if(suppress && event.detail){ event.preventDefault(); event.stopPropagation(); }
+        },true);
+    }
+
     function bindRange(column,date,from,to){
         let drag;
         const minute = y=>{
@@ -488,18 +523,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             if(event.target!==column || !event.isPrimary || event.button!==0) return;
             column.setPointerCapture(event.pointerId);
             const start = Math.min(to*60-15,minute(event.clientY));
-            drag = {start,time:event.timeStamp,y:event.clientY,preview:el('div','range-preview'),id:event.pointerId};
+            drag = {start,y:event.clientY,preview:el('div','range-preview'),id:event.pointerId};
         };
         column.onpointermove = event=>{
             if(drag?.id!==event.pointerId || Math.abs(event.clientY-drag.y)<5) return;
-            if(event.pointerType==='touch' && !drag.preview.isConnected && event.timeStamp-drag.time<220){
-                drag.scroll = column.closest('.schedule-scroll');
-                drag.initial ??= drag.scroll.scrollTop;
-            }
-            if(drag.scroll){
-                drag.scroll.scrollTop = drag.initial+drag.y-event.clientY;
-                return;
-            }
             const end = minute(event.clientY);
             if(end===drag.start) return;
             drag.low = Math.min(end,drag.start);
@@ -512,7 +539,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         column.onpointercancel = column.onlostpointercapture = reset;
         column.onpointerup = event=>{
             if(drag?.id!==event.pointerId) return;
-            if(drag.scroll){ reset(); return; }
+
             const {start,low,high} = drag;
             reset();
             editSlot(date,id(),low ?? start,high);
@@ -539,6 +566,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         const from = Math.min(4,...shown.map(([,slot])=>Math.floor(slot.start/60)));
         const to = Math.max(23,...shown.map(([,slot])=>Math.ceil(slot.end/60)));
         const wrap = el('div','schedule-scroll');
+        bindGridPan(wrap);
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         grid.style.setProperty('--hours',to-from);
         const scale = el('div','schedule-scale');
