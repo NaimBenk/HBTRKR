@@ -71,33 +71,45 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
         }
     }
-    // Slide the whole strip across the fixed selection, including both edge labels.
-    let travel;
+    // Offset is measured in labels relative to the selected mode. A new click
+    // starts from the visible position, even while the previous move is settling.
+    let frame, offset=0;
+    const columns = ()=>Math.min(3,modes().length);
     function stopTravel(){
-        travel?.cancel();
-        travel=null;
+        cancelAnimationFrame(frame);
+        offset=0;
         root.classList.remove('travelling');
     }
-    function slideTo(step){
-        stopTravel();
-        const count = modes().length;
-        const left = count===2 ? 0 : -1;
-        const width = 100/(2-left);
-        const start = Math.min(0,-step)+left;
-        const axis = rtl();
-        for(const [i,item] of [...reel.children].entries()){
-            const index = start+i;
-            item.textContent=label(at(index));
-            const position = axis===1 ? index-left : 1-index;
-            item.style.transform='translateX('+position*100+'%)';
-            item.style.opacity='';
-            item.classList.toggle('centered',index===0);
-        }
-        root.style.setProperty('--label-width',width+'%');
+    function paint(position){
+        offset=position;
+        const axis=rtl(), count=columns();
+        const center=count===3 ? 1 : axis===1 ? 0 : 1;
+        root.style.setProperty('--label-width',100/count+'%');
         root.classList.add('travelling');
-        travel=reel.animate([{transform:'translateX('+step*axis*width+'%)'},{transform:'none'}],
-            {duration:280+Math.abs(step)*40,easing:'cubic-bezier(.2,.75,.22,1)'});
-        travel.onfinish=stopTravel;
+        for(let i=0;i<reel.children.length;i++){
+            const item=reel.children[i];
+            const index=i-2-Math.round(position);
+            const distance=(index+position)*axis;
+            const focus=Math.max(0,1-Math.abs(distance));
+            const text=label(at(index));
+            if(item.textContent!==text) item.textContent=text;
+            item.style.transform='translate3d('+(center+distance)*100+'%,0,0) scale('+(.94+.06*focus)+')';
+            item.style.opacity=.84+.16*focus;
+            item.style.setProperty('--focus',focus*100+'%');
+        }
+    }
+    function settle(from){
+        cancelAnimationFrame(frame);
+        if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
+        const duration=150+Math.min(2,Math.abs(from))*150;
+        const start=performance.now();
+        function tick(now){
+            const progress=Math.max(0,(now-start)/duration);
+            if(progress>=1 || reduced.matches) return stopTravel();
+            paint(from*(1-progress)**3);
+            frame=requestAnimationFrame(tick);
+        }
+        tick(start);
     }
     root.renderMode = mode => {
         const list=modes();
@@ -130,7 +142,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             item.replaceChildren(text);
         }
         if(phone() || reduced.matches) stopTravel();
-        else if(changed && !root.classList.contains('rolling') && root.offsetWidth) slideTo(direction);
+        else if(changed && pointer?.axis!=='x' && root.offsetWidth) settle(offset+direction);
     };
     function open(focus=false){
         const bounds = root.getBoundingClientRect();
@@ -176,31 +188,15 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         lastWheel = performance.now();
         choose(at(Math.sign(delta)));
     };
-    // Recycle five labels around the centre so the wheel can wrap in either direction.
-    function slide(dx){
-        const position = -dx*rtl()/pointer.step;
-        const nearest = Math.round(position);
-        for(let i=0;i<reel.children.length;i++){
-            const item = reel.children[i];
-            const index = nearest+i-2;
-            const distance = (index-position)*rtl();
-            const text = label(at(index));
-            if(item.textContent!==text) item.textContent=text;
-            item.style.transform='translateX('+distance*100+'%) rotateY('+distance*22+'deg)';
-            item.style.opacity=Math.max(0,1-Math.abs(distance)*.35);
-            item.classList.toggle('centered',index===nearest);
-        }
-        return nearest;
-    }
-    function stopRolling(){
-        root.classList.remove('rolling');
-        pointer = null;
+    function cancelDrag(){
+        if(pointer?.axis==='x') settle(offset);
+        pointer=null;
     }
     root.onpointerdown = event=>{
         if(!event.isPrimary || event.button!==0) return;
         ignoreClick = false;
         if(phone()) return;
-        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:root.clientWidth/3};
+        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:current.offsetWidth};
     };
     root.onpointermove = event=>{
         if(pointer?.id!==event.pointerId) return;
@@ -211,9 +207,11 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             ignoreClick = true;
         }
         if(pointer.axis==='x'){
-            stopTravel();
-            root.classList.add('rolling');
-            slide(dx);
+            if(pointer.origin===undefined){
+                cancelAnimationFrame(frame);
+                pointer.origin=offset;
+            }
+            paint(pointer.origin+dx*rtl()/pointer.step);
             return;
         }
         if(pointer.axis!=='y' || dy>-18) return;
@@ -230,18 +228,20 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         const dx = event.clientX-pointer.x;
         const axis = pointer.axis;
         if(axis==='x'){
-            const step = slide(dx);
-            const mode = at(step);
-            if(step && mode!==root.dataset.selectedMode) choose(mode);
+            const position=pointer.origin+dx*rtl()/pointer.step;
+            const step=Math.round(-position);
+            const mode=at(step);
+            if(mode!==root.dataset.selectedMode) choose(mode);
+            settle(position+step);
         }
-        stopRolling();
+        pointer=null;
         if(axis==='y' && menu.matches(':popover-open')){
             const item = menu.querySelector('.aimed');
             if(item && event.clientY<root.getBoundingClientRect().top-50) choose(item.dataset.mode);
         }
     };
-    root.onlostpointercapture = stopRolling;
-    root.onpointercancel = ()=>{ stopRolling(); close(); };
+    root.onlostpointercapture = cancelDrag;
+    root.onpointercancel = ()=>{ cancelDrag(); close(); };
 }
 
 export function modeOrderControls(checks,preferences,t,save){

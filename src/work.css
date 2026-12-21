@@ -103,10 +103,6 @@
 }
 
 #modesTitle + .tutorial-hint { color:var(--frost-muted); font-size:.8rem; line-height:1.45; }
-#dayPage:is([data-content-mode=schedule],[data-content-mode=badging]) .day-heading { margin-bottom:.85rem; }
-#dayPage:is([data-content-mode=schedule],[data-content-mode=badging]) #dayTitle {
-  padding-block:1.15rem .3rem;
-}
 #dayPage .schedule-scroll { max-height:clamp(15rem,calc(100dvh - 24rem),45rem); }
 .desktop-layout #dayHabitsList.work-host { max-width:min(70rem,calc(var(--workspace) - 9rem)); }
 @media(max-width:350px){
@@ -199,16 +195,20 @@
 .share-pay .line-icon { width:1rem; height:1rem; }
 .time-report strong { display:block; margin-top:.55rem; }
 .mode-wheel { position:relative; }
-.mode-reel { display:none; position:absolute; inset:.2rem; pointer-events:none; perspective:18rem; }
-.mode-wheel:is(.rolling,.travelling) .mode-reel { display:block; }
-.mode-wheel:is(.rolling,.travelling) button span { visibility:hidden; }
-.mode-wheel.travelling .mode-reel span { left:0; width:var(--label-width); color:var(--frost-muted); }
-.mode-wheel.travelling .mode-reel .centered { color:var(--success-ink); }
-.mode-reel span { position:absolute; left:33.333%; width:33.333%; top:50%; translate:0 -50%; text-align:center; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; }
-.mode-reel .centered { color:var(--success-ink); }
-.work-fields label[hidden] { display:none; }
-
-.mode-wheel.rolling > button:not([aria-pressed=true]) { background:transparent; }
+.mode-reel {
+  display:none; position:absolute; inset:.2rem; pointer-events:none; overflow:hidden;
+  mask-image:linear-gradient(90deg,transparent,#000 5% 95%,transparent);
+}
+.mode-wheel.travelling .mode-reel { display:block; }
+.mode-wheel.travelling button span { visibility:hidden; }
+.mode-reel span {
+  position:absolute; inset-block:0; left:0; width:var(--label-width);
+  display:grid; place-items:center; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800;
+  color:color-mix(in srgb,var(--success-ink) var(--focus),var(--frost-muted));
+}
+.desktop-layout .mode-wheel > button[aria-pressed=true]:is(:hover,:active) { background:var(--success-bg); }
+.desktop-layout .mode-wheel > button:active:not(:disabled) { transform:none; }
+.mode-wheel.travelling > button[aria-pressed=false]:hover { background:transparent; }
 
 .schedule-scroll { touch-action:pinch-zoom; }
 #workFilter { pointer-events:auto; min-width:0; }
