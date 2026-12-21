@@ -316,6 +316,23 @@ test('new actions while a transaction is in flight are drained and acknowledged'
     a.record(edit(a.view,d=>d.tasks[1].status='done'));release();await saving;
     assert.equal(a.batches().length,0);assert.ok(server.value.tasks.every(t=>t.status==='done'));a.stop();
 });
+test('another tab never sees the previous habit state between journal removal and acknowledgement',async()=>{
+    const server=new Server(),storage=new Storage(),a=client(server,{storage}),b=client(server,{storage});
+    const date='2026-09-07';
+    a.record(edit(a.view,d=>d.completions[date]={Lecture:'done'}));
+    b.rebase();
+    assert.equal(b.view.completions[date].Lecture,'done');
+    b.views.length=0;
+    const remove=storage.removeItem.bind(storage);
+    storage.removeItem=key=>{
+        remove(key);
+        if(key.includes(':op4:')) b.receive(b.read('cache-v4'),false);
+    };
+    await a.flush();
+    b.receive(b.read('cache-v4'),false);
+    assert.deepEqual(b.views.map(v=>v.completions[date]?.Lecture),[]);
+    a.stop();b.stop();
+});
 test('two tabs share durable immutable batches without overwriting each other',async()=>{
     const server=new Server(),storage=new Storage(),a=client(server,{storage}),b=client(server,{storage});
     a.record(edit(a.view,d=>d.tasks[0].status='done'));b.record(edit(b.view,d=>d.tasks[1].important=true));

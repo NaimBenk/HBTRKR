@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange } from '../src/work.mjs';
+import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
 const shift = {type:'shift',date:'2026-01-31',start:1080,end:1380,pause:30,terms,job:'job1'};
 const slot = {type:'slot',name:'A',date:'2026-03-23',start:540,end:600,days:[0,2],until:'2026-04-06',color:1};
+
+test('shifts appear only on worked dates, share lanes and cross midnight without duplicate records',()=>{
+    const next='2026-02-01',night={...shift,end:120};
+    const entries=[['night',night],['part',{...shift,end:0}],['day',shift]];
+    const days=scheduleShifts(entries,[shift.date,next]);
+    assert.deepEqual(days.get(shift.date).map(([,s])=>s.end),[1440,1440,1380]);
+    assert.ok(layoutSlots(days.get(shift.date)).every(item=>item.lanes===3));
+    const following=[['night',{type:'shift',name:'A',date:shift.date,start:0,end:120}]];
+    assert.deepEqual(days.get(next),following);
+    assert.deepEqual(scheduleShifts(entries,[next]).get(next),following);
+    assert.deepEqual(scheduleShifts(entries,['2026-02-07']).get('2026-02-07'),[]);
+    assert.equal(night.end,120);
+});
 
 test('planning lanes handle chains, simultaneous starts and adjacent events independently',()=>{
     const entries = [[120,180],[0,60],[15,45],[45,90],[0,30],[60,120]].map(([start,end],i)=>[i,{start,end}]);

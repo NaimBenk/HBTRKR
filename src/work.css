@@ -98,7 +98,7 @@
 .slot-colors button[aria-pressed=false] svg { visibility:hidden; }
 .slot-colors button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--tone); }
 .schedule-scroll { overflow:auto; overscroll-behavior:contain; max-height:clamp(18rem,58dvh,46rem); border:1px solid var(--frost-edge); border-radius:1rem; background:var(--control); }
-.schedule-frame { --hour:4.5rem; position:relative; margin-inline-start:3rem; min-width:0; }
+.schedule-frame { --hour:4.5rem; position:relative; min-width:0; }
 .schedule-rail { position:absolute; inset-block:calc(2.65rem + 1px) 1px; inset-inline-end:100%; width:3rem; overflow:hidden; }
 .schedule-grid { --day-width:0px; position:relative; display:grid; grid-template-rows:2.65rem calc(var(--hour)*24); isolation:isolate; }
 .schedule-date { position:sticky; top:0; grid-row:1; z-index:4; background:var(--panel); font-size:.8rem; font-weight:750; }
@@ -119,6 +119,8 @@
 }
 .schedule-slot > :is(strong,small) { position:relative; z-index:1; max-width:100%; overflow:hidden; text-shadow:0 1px 2px var(--panel); }
 .schedule-slot strong { white-space:pre-line; }
+.schedule-shift { --tone:var(--accent); cursor:pointer; }
+.schedule-shift .line-icon { display:inline; width:1em; height:1em; vertical-align:-.12em; margin-inline-end:.28em; }
 .schedule-slot small { font-size:.7rem; flex-shrink:8; }
 .schedule-slot.lifted { opacity:.5; cursor:grabbing; outline:2px solid var(--tone); }
 .schedule-slot:active:not(:disabled) { transform:none; }

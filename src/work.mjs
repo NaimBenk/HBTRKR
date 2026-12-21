@@ -45,6 +45,24 @@ export function occurs(slot,date){
     return date>=slot.date && (!slot.until || date<=slot.until) && slot.days.includes(weekday(date));
 }
 
+// Shifts are dated. Project them onto the visible days without saving a
+// second, weekly copy or including pay information in the grid.
+export function scheduleShifts(shifts,dates){
+    const days=new Map(dates.map(date=>[date,[]]));
+    const first=offsetDate(dates[0],-1);
+    for(const [key,shift] of shifts){
+        const {date,start,end,terms}=shift;
+        if(date<first || date>dates.at(-1)) continue;
+        const add=(day,start,end)=>days.get(day)?.push([key,{type:'shift',date,name:terms.name,start,end}]);
+        if(end>start) add(date,start,end);
+        else {
+            add(date,start,1440);
+            if(end) add(offsetDate(date,1),0,end);
+        }
+    }
+    return days;
+}
+
 // Reuse a lane as soon as its previous appointment ends. Each connected
 // group has its own width, so isolated appointments keep the entire column.
 export function layoutSlots(entries){

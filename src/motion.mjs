@@ -71,6 +71,9 @@ export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
 }
 export function markChange(button,checked,record=false){
+    // A mouse press already scales the button through :active. Let it return
+    // directly to rest without starting a second press on click.
+    if(globalThis.matchMedia?.('(hover:hover) and (pointer:fine)').matches) return;
     const peak = record ? 1.045 : checked ? 1.022 : 1;
     move(button,[
         {transform:'scale(.966)',filter:'brightness(.97)'},

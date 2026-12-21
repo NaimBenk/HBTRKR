@@ -36,6 +36,23 @@ test('Home and Day navigation cannot render a fake empty calendar before the fir
     assert.equal(placeholders,3);
 });
 
+test('a remote check updates in place and its acknowledgement does not replay the change',()=>{
+    const habit={id:'a',name:'Lecture'},date='2026-09-09',ticks=[];
+    const context={
+        data:{tasks:[],habits:[habit],completions:{},dayColors:{},_rev:1},
+        equal,normalizeData:value=>structuredClone(value),initialSynced:true,
+        updateUndoButton(){},clearHabitCaches(){},updateDayCell(){},
+        scheduleHabitRefresh:(h,key)=>ticks.push([h,key])
+    };
+    runInNewContext(['refreshSyncedChecks','receiveSyncedView'].map(extract).join('\n'),context);
+    context.receiveSyncedView({...context.data,completions:{[date]:{Lecture:'done'}},_rev:2});
+    context.receiveSyncedView({...context.data,_rev:3});
+    assert.deepEqual(ticks,[[habit,date]]);
+    assert.equal(context.data.habits[0],habit);
+    context.receiveSyncedView({...context.data,completions:{},_rev:4});
+    assert.equal(ticks.length,2);
+});
+
 test('remote task edits refresh only affected dates and keep other task controls bound to live objects',()=>{
     const first = { id:'first', date:'2026-09-09', status:'pending' };
     const second = { id:'second', date:'2026-09-10', status:'pending' };

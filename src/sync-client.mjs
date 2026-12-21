@@ -74,12 +74,13 @@ export class SyncClient {
         this.readError = error;
         this.status();
     }
-    receive(remote, confirmed = true){
+    receive(remote, confirmed = true, acknowledgedKey = null){
         if(this.stopped) return;
         if(confirmed) this.readError = null;
         if(this.remote && (remote._rev || 0) < (this.remote._rev || 0)){
             // The acknowledgement can arrive after a newer live snapshot. The
             // queue may have shrunk meanwhile; remove its optimistic overlay.
+            if(acknowledgedKey) this.storage.removeItem(acknowledgedKey);
             this.rebase();
             return;
         }
@@ -123,6 +124,9 @@ export class SyncClient {
                 if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) this.write('cache-v4', this.remote);
             } catch { this.onStatus('error', 'Le stockage local est plein. Exporte une sauvegarde.'); }
         }
+        // Publish the confirmed state before dropping the shared optimistic
+        // edit. Other tabs can observe either storage event independently.
+        if(acknowledgedKey) this.storage.removeItem(acknowledgedKey);
         this.rebase();
     }
     rebase(){
@@ -206,8 +210,7 @@ export class SyncClient {
                         this.onConflict(result.conflicts);
                     }
                 }
-                this.storage.removeItem(batch.storageKey);
-                this.receive(result.data, true);
+                this.receive(result.data, true, batch.storageKey);
             }
             this.retryAttempt = 0;
             this.status();

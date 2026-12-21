@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot } from './work.mjs';
+import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { enter } from './motion.mjs';
 import { holidayName } from './holidays.mjs';
@@ -539,7 +539,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         },true);
         workFilter.replaceChildren(layout);
         placeWorkFilter();
-        const columns = dates.map(key=>layoutSlots(slots.filter(([,slot])=>occurs(slot,key))));
+        const shifts=scheduleShifts(records('shift'),dates);
+        const dated=dates.some(key=>shifts.get(key).length);
+        const columns = dates.map(key=>layoutSlots([
+            ...slots.filter(([,slot])=>occurs(slot,key)),...shifts.get(key)
+        ]));
         const wrap = el('div','schedule-scroll');
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         const frame = el('div','schedule-frame');
@@ -556,7 +560,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             return 'minmax('+width+',1fr)';
         }).join(' ');
         dates.forEach((key,i)=>{
-            const header = action(dateLabel(key,{weekday:week?'short':'long'}),()=>{
+            const header = action(dateLabel(key,{weekday:week?'short':'long',day:dated?'numeric':undefined}),()=>{
                 state.date=key;
                 state.week=!week;
                 section.refresh();
@@ -565,7 +569,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const column = el('div','schedule-column');
             column.dataset.date=key;
             column.style.gridColumn = i+1;
-            if(weekday(key)===weekday(now)){
+            if(key===now){
                 header.setAttribute('aria-current','date');
                 const line=el('time','schedule-now');
                 updateTime(line);
@@ -576,16 +580,20 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             column.append(add);
             for(const {key:entry,slot,lane,lanes} of columns[i]){
                 const range = timeText(slot.start)+' – '+timeText(slot.end);
-                const item = action('',()=>editSlot(key,entry),null,'schedule-slot');
+                const shift=slot.type==='shift';
+                const item = action('',()=>shift ? editShift(slot.date,entry) : editSlot(key,entry),null,'schedule-slot');
                 item.dataset.key=entry;
-                item.dataset.tone = slot.color;
+                if(shift) item.classList.add('schedule-shift');
+                else item.dataset.tone = slot.color;
                 positionSlot(item,slot.start,slot.end);
                 item.style.setProperty('--lane',lane);
                 item.style.setProperty('--lanes',lanes);
-                item.title = slot.name+' · '+range;
+                item.title = (shift ? t('Travail')+' · '+dateLabel(key)+' · ' : '')+slot.name+' · '+range;
                 item.setAttribute('aria-label',item.title);
-                item.append(el('strong','',slot.name),el('small','',range));
-                for(const edge of ['start','end']){
+                const label=el('strong','',slot.name);
+                if(shift) label.prepend(icon('clock'));
+                item.append(label,el('small','',range));
+                if(!shift) for(const edge of ['start','end']){
                     const handle=el('span','slot-edge');
                     handle.dataset.edge=edge;
                     handle.setAttribute('aria-hidden','true');
@@ -640,12 +648,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
 
     function panel(mode,date){
         const section = el('section','work-panel '+mode);
-        const state = {date:today(),week:true};
+        const currentDay=today();
+        const state = {date:currentDay,week:true,today:currentDay};
         section.centerToday = ()=>{
             state.date=today();
             section.refresh(true);
         };
         section.refresh = (recenter=false)=>{
+            const current=today();
+            if(state.date===state.today) state.date=current;
+            state.today=current;
             const active=document.activeElement;
             const scope=[workFilter,workScope].find(node=>node.contains(active));
             const dayIndex=[...section.querySelectorAll('.schedule-date')].indexOf(active);

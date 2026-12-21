@@ -3207,8 +3207,11 @@ function syncHabitToggleButtonState(btn, h, dateKey, opts = {}){
     const currentStreak = computeStreakForHabit(h.name, dateKey);
     const bestStreak = Math.max(h.bestStreak || 0, computeBestStreakCached(h.name));
     const isBestStreak = currentStreak > 0 && currentStreak >= bestStreak;
-    btn.dataset.status = done ? HABIT_STATUS.DONE : HABIT_STATUS.PENDING;
-    btn.setAttribute('aria-pressed', done ? 'true' : 'false');
+    const state = done ? HABIT_STATUS.DONE : HABIT_STATUS.PENDING;
+    if(btn.dataset.status!==state){
+        btn.dataset.status = state;
+        btn.setAttribute('aria-pressed', String(done));
+    }
     btn.classList.toggle('is-best-streak', isBestStreak);
     btn.dataset.bestStreak = String(isBestStreak);
     const prefix = btn.classList.contains('is-goal') ? t('Objectif du mois')+' · ' : '';
@@ -3222,12 +3225,12 @@ function syncHabitToggleButtonState(btn, h, dateKey, opts = {}){
     } else btn.setAttribute('aria-label',prefix+h.name+', '+status+record+'. '+help);
     const badge = btn.closest('[data-habit-row]')?.querySelector('.streak-badge');
     if(badge){
-        badge.textContent = streakText;
+        if(badge.textContent!==streakText) badge.textContent = streakText;
         badge.classList.toggle('streak-badge--best', isBestStreak);
     }
     if(isCompactMonth){
         const streak = btn.querySelector('.compact-habit-streak');
-        if(streak) streak.textContent = streakText;
+        if(streak && streak.textContent!==streakText) streak.textContent = streakText;
         return;
     }
     btn.classList.toggle('habit-is-done', done);
@@ -5141,13 +5144,14 @@ function scheduleRealtimeReconnect(){
 function receiveSyncedView(value){
     const next = normalizeData(value);
     const tasksChanged = !equal(data.tasks, next.tasks);
-    const habitsChanged = !equal(data.habits, next.habits) || !equal(data.completions, next.completions);
+    const habitsChanged = !equal(data.habits, next.habits);
+    const checksChanged = !equal(data.completions, next.completions);
     const colorsChanged = !equal(data.dayColors, next.dayColors);
     const goalsChanged = !equal(data.monthlyGoals, next.monthlyGoals);
     const monthlyChanged = !equal(data.monthlyNotes,next.monthlyNotes);
     const notesChanged = monthlyChanged || !equal(data.temporaryNotes,next.temporaryNotes) || !equal(data.permanentNotes,next.permanentNotes);
     const workChanged = !equal(data.work,next.work);
-    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
+    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || checksChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){
         const previous = data;
@@ -5156,6 +5160,7 @@ function receiveSyncedView(value){
         if(!tasksChanged) next.tasks = data.tasks;
         data = next;
         updateUndoButton();
+        if(checksChanged) refreshSyncedChecks(previous.completions);
         if(dates.length){
             endTaskDrag();
             if(taskSelection) refreshTaskSelection();
@@ -5174,7 +5179,7 @@ function receiveSyncedView(value){
     }
     data = next;
     updateUndoButton();
-    if(!initialSynced || habitsChanged) clearAllCaches();
+    if(!initialSynced || habitsChanged || checksChanged) clearAllCaches();
     if(!initialSynced){
         initialSynced = true;
         markHomeRenderDirty();
@@ -5182,6 +5187,23 @@ function receiveSyncedView(value){
         queueMicrotask(startPrompts);
     } else {
         renderVisibleDataAfterFullChange();
+    }
+}
+
+// Keep the mounted controls, scroll position and current gesture when only
+// completion values change. Use the same coalesced refresh as a local click.
+function refreshSyncedChecks(previous){
+    const habits=new Map(data.habits.map(h=>[h.name,h]));
+    const current=data.completions;
+    for(const date of new Set([...Object.keys(previous),...Object.keys(current)])){
+        const before=previous[date] || {}, after=current[date] || {};
+        if(equal(before,after)) continue;
+        for(const name of new Set([...Object.keys(before),...Object.keys(after)])){
+            if(before[name]===after[name] || !habits.has(name)) continue;
+            clearHabitCaches(name);
+            scheduleHabitRefresh(habits.get(name),date);
+        }
+        updateDayCell(date);
     }
 }
 
