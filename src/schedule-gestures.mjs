@@ -1,34 +1,40 @@
 import { glide, trackVelocity } from './calendar-pan.mjs';
-import { timeText } from './work.mjs';
+import { timeText, slotRange } from './work.mjs';
 
 const clamp = (n,min,max)=>Math.max(min,Math.min(n,max));
 const quarter = value=>Math.round(value/15)*15;
 const scroll = (wrap,left,top)=>wrap.scrollBy({left,top,behavior:'instant'});
 const edgeSpeed = (p,low,high)=>clamp((p-low-30)/30,-1,0)+clamp((p-high+30)/30,0,1);
 
-// One gesture owns the pointer, from a tap through to a pan, range or move.
+export function positionSlot(item,start,end){
+    item.style.top=start/1440*100+'%';
+    item.style.height=(end-start)/1440*100+'%';
+    item.classList.toggle('short',end-start<45);
+}
+
+// One gesture owns the pointer, from a tap through to a pan, range, move or resize.
 export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
     let press, timer, frame, suppress=false;
     const columns=[...wrap.querySelectorAll('.schedule-column')];
     function reset(){
         clearTimeout(timer);
         cancelAnimationFrame(frame);
-        press?.item?.classList.remove('lifted');
+        if(press?.edge && press.preview) positionSlot(press.item,press.slot.start,press.slot.end);
+        press?.item?.classList.remove('lifted','resizing');
+        wrap.classList.remove('is-resizing');
         press?.preview?.remove();
         press=null;
     }
     function draw(){
-        const {x,y,column,slot,grab,preview}=press;
-        const target = slot ? columns.find(node=>{
+        const {x,y,column,slot,edge,grab,preview}=press;
+        const target = slot && !edge ? columns.find(node=>{
             const rect=node.getBoundingClientRect();
             return x>=rect.left && x<rect.right;
         }) || press.target : column;
         const rect=target.getBoundingClientRect();
         const minute=(y-rect.top)*1440/rect.height;
         if(slot){
-            const length=slot.end-slot.start;
-            press.low=clamp(quarter(minute-grab),0,1440-length);
-            press.high=press.low+length;
+            [press.low,press.high]=slotRange(slot,edge,minute-grab);
         } else {
             const end=clamp(quarter(minute),0,1440);
             press.low=Math.min(press.start,end);
@@ -36,19 +42,36 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         }
         press.target=target;
         if(preview.parentNode!==target) target.append(preview);
-        preview.textContent=timeText(press.low)+' – '+timeText(press.high)+(slot?'\n'+slot.name:'');
-        preview.style.top=press.low/14.4+'%';
-        preview.style.height=(press.high-press.low)/14.4+'%';
+        const range=timeText(press.low)+' – '+timeText(press.high);
+        if(edge){
+            const at=edge==='start' ? press.low : press.high;
+            const bounds=wrap.getBoundingClientRect();
+            const top=rect.top+at*rect.height/1440;
+            const item=press.item.getBoundingClientRect();
+            if(preview.textContent!==range) preview.textContent=range;
+            const inset=press.inset ??= preview.offsetWidth/2+6;
+            const center=clamp(item.left+item.width/2,bounds.left+inset,bounds.right-inset);
+            preview.style.left=center-rect.left-target.clientLeft+'px';
+            preview.style.top=at/1440*100+'%';
+            preview.classList.toggle('below',top<bounds.top+wrap.querySelector('.schedule-date').offsetHeight+52);
+            positionSlot(press.item,press.low,press.high);
+        } else {
+            preview.textContent=range+(slot?'\n'+slot.name:'');
+            preview.style.top=press.low/1440*100+'%';
+            preview.style.height=(press.high-press.low)/1440*100+'%';
+        }
     }
     function followEdge(now){
         if(!wrap.isConnected || !press) return reset();
         const bounds=wrap.getBoundingClientRect();
-        const dx=press.slot ? edgeSpeed(press.x,bounds.left,bounds.right) : 0;
+        const dx=press.slot && !press.edge ? edgeSpeed(press.x,bounds.left,bounds.right) : 0;
         const dy=edgeSpeed(press.y,bounds.top+wrap.querySelector('.schedule-date').offsetHeight,bounds.bottom);
         if(!dx && !dy) return;
         const dt=clamp(now-press.lastFrame,0,32);
         press.lastFrame=now;
+        const {scrollLeft,scrollTop}=wrap;
         scroll(wrap,dx*dt*.5,dy*dt*.5);
+        if(dt>=5 && wrap.scrollLeft===scrollLeft && wrap.scrollTop===scrollTop) return;
         draw();
         frame=requestAnimationFrame(followEdge);
     }
@@ -68,11 +91,14 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         const rect=column.getBoundingClientRect();
         const minute=(y-rect.top)*1440/rect.height;
         press.start=clamp(quarter(minute),0,1425);
-        if(slot) press.grab=minute-slot.start;
+        if(slot){
+            press.edge=event.target.dataset.edge;
+            press.grab=minute-slot[press.edge || 'start'];
+        }
         else column.setPointerCapture(event.pointerId);
         timer=setTimeout(()=>{
             press.held=true;
-            item?.classList.add('lifted');
+            item?.classList.add(press.edge?'resizing':'lifted');
         },240);
     });
     wrap.addEventListener('contextmenu',event=>{
@@ -88,9 +114,12 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
             wrap.setPointerCapture(press.id);
             press.mode=press.canEdit && (!press.touch || press.held) ? 'edit' : 'pan';
             if(press.mode==='edit'){
-                press.item?.classList.add('lifted');
+                if(press.edge){
+                    press.item.classList.add('resizing');
+                    wrap.classList.add('is-resizing');
+                } else press.item?.classList.add('lifted');
                 press.preview=document.createElement('div');
-                press.preview.className='range-preview';
+                press.preview.className=press.edge ? 'resize-time' : 'range-preview';
             }
         }
         const dx=press.x-x, dy=press.y-y;
@@ -108,6 +137,10 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
     });
     wrap.addEventListener('pointerup',event=>{
         if(press?.id!==event.pointerId) return;
+        if(press.mode==='edit' && press.edge && event.clientY!==press.y){
+            press.y=event.clientY;
+            draw();
+        }
         const drag=press;
         reset();
         const {mode,slot,item,column,target,start,low,high}=drag;
@@ -116,7 +149,7 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
             if(changeDay && Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4) changeDay(Math.sign(dx));
             else glide(wrap,drag,event.timeStamp,scroll);
         } else if(mode==='edit' && slot){
-            move(item.dataset.key,slot,column.dataset.date,target.dataset.date,low);
+            move(item.dataset.key,slot,column.dataset.date,target.dataset.date,low,high);
         } else if(!slot && drag.canEdit){
             create(column.dataset.date,low ?? start,high);
         }

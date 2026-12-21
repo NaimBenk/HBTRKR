@@ -2,7 +2,7 @@ import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
 import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot } from './work.mjs';
-import { bindScheduleGestures } from './schedule-gestures.mjs';
+import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { enter } from './motion.mjs';
 import { holidayName } from './holidays.mjs';
 
@@ -510,8 +510,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     }
 
 
-    async function moveActivity(key,slot,from,to,start){
-        const [after,split]=moveSlot(slot,from,to,start);
+    async function moveActivity(key,slot,from,to,start,end){
+        const [after,split]=moveSlot(slot,from,to,start,end);
         if(after===slot) return;
         const problem=await change(key,slot,after,split);
         if(problem) notify(problem,'error');
@@ -579,14 +579,18 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const item = action('',()=>editSlot(key,entry),null,'schedule-slot');
                 item.dataset.key=entry;
                 item.dataset.tone = slot.color;
-                item.style.top = slot.start/1440*100+'%';
-                item.style.height = (slot.end-slot.start)/1440*100+'%';
+                positionSlot(item,slot.start,slot.end);
                 item.style.setProperty('--lane',lane);
                 item.style.setProperty('--lanes',lanes);
                 item.title = slot.name+' · '+range;
                 item.setAttribute('aria-label',item.title);
                 item.append(el('strong','',slot.name),el('small','',range));
-                if(slot.end-slot.start<45) item.classList.add('short');
+                for(const edge of ['start','end']){
+                    const handle=el('span','slot-edge');
+                    handle.dataset.edge=edge;
+                    handle.setAttribute('aria-hidden','true');
+                    item.append(handle);
+                }
                 column.append(item);
             }
             grid.append(header,column);

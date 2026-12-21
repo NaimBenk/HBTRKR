@@ -45,7 +45,9 @@ Navigue par mois dans **Salaire**. Touche une ligne dans **Tous les jours** pour
 
 **Planning** s’ouvre sur le jour et l’heure actuels. Une ligne indique l’heure dans la colonne du jour. Clique sur le nom d’un jour pour l’isoler et clique à nouveau pour revenir à la semaine. Sur téléphone, le bouton d’agrandissement entre le menu et **Jour / Semaine** réduit la taille des cases pour afficher davantage d’heures. En vue Jour, glisse vers la gauche pour avancer ou vers la droite pour revenir au jour précédent.
 
-Clique et glisse dans une colonne pour choisir les horaires au quart d’heure. Sur écran tactile, maintiens brièvement avant de glisser. Au clavier, utilise Tab pour atteindre la commande de création, puis Entrée. Les titres acceptent plusieurs lignes et les activités simultanées s’affichent côte à côte. Maintiens un créneau et glisse-le pour le déplacer en gardant sa durée. S’il se répète plusieurs jours par semaine, seul le jour saisi se déplace. Un appui simple ouvre la fiche pour modifier les jours et les horaires.
+Clique et glisse dans une colonne pour choisir les horaires au quart d’heure. Sur écran tactile, maintiens brièvement avant de glisser. Au clavier, utilise Tab pour atteindre la commande de création, puis Entrée. Les titres acceptent plusieurs lignes et les activités simultanées s’affichent côte à côte.
+
+Maintiens et glisse le bord haut d’un créneau pour changer son début, ou le bord bas pour changer sa fin. Les horaires s’affichent pendant le geste, avec une durée minimale de 15 minutes. Glisse le centre pour déplacer le créneau en gardant sa durée. Si le créneau se répète plusieurs jours par semaine, seul le jour saisi change. Un appui simple ouvre la fiche pour modifier les jours et les horaires.
 
 Dans **☰ → Mes plannings**, tu peux nommer et gérer jusqu’à trois plannings hebdomadaires indépendants. Sur téléphone, les sélecteurs de planning et d’emploi apparaissent à droite à partir du deuxième choix. Les anciens créneaux datés restent dans Planning 1 et passent en semaine type lors de leur modification dans la fiche. Le drapeau indique un jour férié national en France, hors particularités régionales.
 

@@ -67,10 +67,20 @@ export function layoutSlots(entries){
     return result;
 }
 
+// Only the grabbed edge can move. A drag in the middle preserves duration.
+export function slotRange(slot,edge,minute){
+    const time=Math.round(minute/15)*15;
+    if(edge==='start') return [Math.max(0,Math.min(time,slot.end-15)),slot.end];
+    if(edge==='end') return [slot.start,Math.max(slot.start+15,Math.min(time,1440))];
+    const length=slot.end-slot.start;
+    const start=Math.max(0,Math.min(time,1440-length));
+    return [start,start+length];
+}
+
 // A drag edits one weekday. Split it off so other repetitions keep their time.
-export function moveSlot(slot,from,to,start){
-    if(from===to && start===slot.start) return [slot];
-    const moved = {...slot,start,end:start+slot.end-slot.start};
+export function moveSlot(slot,from,to,start,end=start+slot.end-slot.start){
+    if(from===to && start===slot.start && end===slot.end) return [slot];
+    const moved = {...slot,start,end};
     if(!slot.days.length) return [{...moved,date:to}];
     moved.days=[weekday(to)];
     if(slot.plan===undefined){

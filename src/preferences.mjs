@@ -116,7 +116,7 @@ const translations = new Map([
     ['Passer le tuto','Skip tutorial','تخطّي الدليل','Saltar tutorial'],
     ['Quelques repères','Quick tips','نصائح سريعة','Consejos rápidos'],
     ['Glisse sur la molette pour changer de mode.','Swipe the wheel to switch modes.','اسحب على العجلة لتبديل الوضع.','Desliza la rueda para cambiar de modo.'],
-    ['Maintiens puis glisse pour créer ou déplacer un créneau.','Hold and drag to create or move a time slot.','اضغط مطولًا واسحب لإنشاء فترة أو نقلها.','Mantén pulsado y arrastra para crear o mover una franja.'],
+    ['Maintiens puis glisse pour créer ou déplacer un créneau. Glisse un bord pour ajuster ses horaires.','Hold and drag to create or move a time slot. Drag an edge to adjust its hours.','اضغط مطولًا واسحب لإنشاء فترة أو نقلها. اسحب أحد الطرفين لتعديل الوقت.','Mantén pulsado y arrastra para crear o mover una franja. Arrastra un borde para ajustar las horas.'],
     ['Ajoute un emploi, puis touche un jour pour saisir tes horaires.','Add a job, then tap a day to enter your hours.','أضف وظيفة ثم اضغط على يوم لإدخال ساعات العمل.','Añade un empleo y toca un día para introducir tus horas.'],
     ['Maintiens un élément pour le sélectionner. Glisse dessus pour agir.','Hold an item to select it. Swipe it to perform an action.','اضغط مطولًا على عنصر لتحديده. اسحب عليه لتنفيذ إجراء.','Mantén pulsado un elemento para seleccionarlo. Desliza sobre él para realizar una acción.'],
     ['Dans le menu, ouvre Options pour régler les gestes et l’ordre des modes.','Open Options in the menu to change gestures and reorder modes.','افتح الخيارات من القائمة لتخصيص الإيماءات وترتيب الأوضاع.','Abre Opciones en el menú para configurar los gestos y el orden de los modos.'],

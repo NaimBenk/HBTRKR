@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot } from '../src/work.mjs';
+import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -27,6 +27,31 @@ test('moving an activity splits only the grabbed weekday and keeps duration and 
     const once={...slot,days:[],until:''};
     assert.equal(moveSlot(once,slot.date,'2026-03-24',600)[0].date,'2026-03-24');
     assert.equal(moveSlot(slot,slot.date,'2026-03-24',600)[1].until,'2026-04-07');
+});
+
+test('dragging one edge snaps to quarters, keeps the other fixed and stays inside the day',()=>{
+    assert.deepEqual(slotRange(slot,'start',517),[510,600]);
+    assert.deepEqual(slotRange(slot,'end',623),[540,630]);
+    assert.deepEqual(slotRange(slot,'start',750),[585,600]);
+    assert.deepEqual(slotRange(slot,'end',430),[540,555]);
+    assert.deepEqual(slotRange(slot,'start',-180),[0,600]);
+    assert.deepEqual(slotRange(slot,'end',1550),[540,1440]);
+    assert.deepEqual(slotRange(slot,null,1430),[1380,1440]);
+    assert.deepEqual(slotRange(slot,null,-1),[0,60]);
+});
+
+test('changing only the finish time splits one weekday and is undone in a single action',()=>{
+    const weekly={...slot,plan:0,until:''};
+    const resize=minute=>moveSlot(weekly,slot.date,slot.date,...slotRange(weekly,'end',minute));
+    const [unchanged]=resize(601);
+    assert.equal(unchanged,weekly);
+    const [rest,monday]=resize(660);
+    assert.deepEqual(rest,{...weekly,days:[2]});
+    assert.deepEqual(monday,{...weekly,days:[0],end:660});
+    const before={work:{weekly}}, after={work:{weekly:rest,monday}};
+    assert.ok(validWork(after.work));
+    const changes=changesBetween(before,after);
+    assert.deepEqual(applyChanges(after,inverseChanges(changes)).data.work,before.work);
 });
 
 test('a break comes out of ordinary hours before premium hours',()=>{

@@ -43,7 +43,7 @@ export function showWelcome({preferences,t,apply,replay=false}){
     function guide(){
         tips.replaceChildren();
         if(selected.size>1) tip('swipe','Glisse sur la molette pour changer de mode.');
-        if(selected.has('schedule')) tip('calendar','Maintiens puis glisse pour créer ou déplacer un créneau.');
+        if(selected.has('schedule')) tip('calendar','Maintiens puis glisse pour créer ou déplacer un créneau. Glisse un bord pour ajuster ses horaires.');
         if(selected.has('badging')) tip('clock','Ajoute un emploi, puis touche un jour pour saisir tes horaires.');
         if(['tasks','notes','habits'].some(mode=>selected.has(mode))) tip('list','Maintiens un élément pour le sélectionner. Glisse dessus pour agir.');
         tip('menu','Dans le menu, ouvre Options pour régler les gestes et l’ordre des modes.');
