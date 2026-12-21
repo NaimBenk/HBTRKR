@@ -34,10 +34,11 @@ export function pullDay(list,title,step,{vertical,elapsed}){
     }
 }
 
-export function enter(element, direction = 0){
+export function enter(element, direction = 0, vertical = false){
     if(!element || reduced.matches || document.hidden) return;
     const x = direction * (document.documentElement.dir === 'rtl' ? -1 : 1);
-    const from = x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
+    const from = vertical ? 'translate3d(0,'+direction*22+'px,0)' :
+        x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
     if(element.id === 'dayHabitsList'){
         const rows = dayRows(element);
         // Bound the duration of the cascade, never the number of participating rows.

@@ -190,6 +190,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         },true);
         if(erase){
             erase.classList.add('erase-notes');
+            section.eraseButton = erase;
             section.append(erase);
         }
         const ids = new Set();

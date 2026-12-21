@@ -18,7 +18,7 @@ function action(text,fn,symbol,css='app-button'){
     return node;
 }
 function namedButton(title,fn,symbol){
-    const node = action('',fn,symbol,'note-action');
+    const node = symbol==='cross' ? action('',fn,null,'close-button') : action('',fn,symbol,'note-action');
     node.setAttribute('aria-label',title);
     node.title = title;
     return node;
@@ -436,7 +436,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         placeWorkFilter();
         sharePay.title = t(salary?'Partager le salaire':'Partager les horaires');
         sharePay.setAttribute('aria-label',sharePay.title);
-        sharePay.querySelector('span').textContent=sharePay.title;
         sharePay.disabled = !shifts.length;
         sharePay.onclick = ()=>report(period,days,salary);
         share.hidden = !shifts.length;

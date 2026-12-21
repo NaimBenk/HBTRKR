@@ -2831,7 +2831,7 @@ const dayMode = document.getElementById('mobileDayModeToggle');
 const sharePay = document.createElement('button');
 sharePay.type = 'button';
 sharePay.className = 'app-button share-pay';
-sharePay.append(icon('share'),document.createElement('span'));
+sharePay.append(icon('share'));
 const workFilter = document.createElement('div');
 workFilter.id = 'workFilter';
 function placeWorkFilter(){
@@ -2900,6 +2900,12 @@ function placeControls(){
     const scopeParent = phone ? actionDock : headerActions.parentElement;
     if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
     noteScope.hidden = !showNotes;
+    const notes = day && showNotes && dayHabitsList.querySelector('.month-notes');
+    const erase = notes?.eraseButton;
+    const previous = actionDock.querySelector('.erase-notes');
+    if(previous && previous!==erase) previous.remove();
+    if(erase && phone && erase.nextElementSibling!==noteScope) noteScope.before(erase);
+    if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
@@ -3966,13 +3972,13 @@ function centerToday(){
     }
     document.getElementById('todayBtn').onclick?.();
 }
-function slideDayContent(step){
-    enter(dayHabitsList,Math.sign(step));
-    enter(dayTitle,Math.sign(step));
+function slideDayContent(step,vertical=false){
+    enter(dayHabitsList,Math.sign(step),vertical);
+    enter(dayTitle,Math.sign(step),vertical);
 }
-function slideModeContent(step){
-    if(!dayPage.classList.contains('hidden')) return slideDayContent(step);
-    enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step));
+function slideModeContent(step,vertical){
+    if(!dayPage.classList.contains('hidden')) return slideDayContent(step,vertical);
+    enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step),vertical);
 }
 const wheelOptions = {preferences,t,phone:isSmall,bindDial,centerToday,slideContent:slideModeContent};
 bindWheel(dayMode,setMobileDayMode,wheelOptions);
@@ -4161,7 +4167,7 @@ function navigateDay(step,replace=false,dial=null){
 function bindDial(button,modeStep=null,preview=null){
     let press, blockClick = false, wheel = 0, reset, lastTick = -Infinity;
     function turn(step,replace,vertical=false){
-        if(modeStep) return modeStep(step);
+        if(modeStep) return modeStep(step,vertical);
         const now = performance.now();
         navigateDay(step,replace,{vertical,elapsed:now-lastTick});
         lastTick = now;
@@ -4209,7 +4215,7 @@ function bindDial(button,modeStep=null,preview=null){
             press.preview = focusedDateKey;
             button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
         }
-        preview?.(dx/stepWidth-press.count);
+        preview?.(dx/stepWidth-press.count,false,press.vertical);
         pill.style.setProperty('--scrub-offset',(modeStep ? dx : dx % stepWidth)*direction()+'px');
     });
     function finish(event){

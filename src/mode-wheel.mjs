@@ -68,10 +68,10 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
         return Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
     }
-    const choose = (mode,step=distanceTo(mode)) => {
+    const choose = (mode,step=distanceTo(mode),vertical=false) => {
         close();
         select(mode);
-        if(step) slideContent(step);
+        if(step) slideContent(step,vertical);
         current.focus({preventScroll:true});
     };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -81,14 +81,16 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     drum.setAttribute('aria-hidden','true');
     strip.append(drum);
     for(let i=0;i<3;i++) drum.append(document.createElement('b'));
-    let snap;
-    function preview(offset,finish=false){
+    let snap, verticalDrum=true;
+    function preview(offset,finish=false,vertical=verticalDrum){
         snap?.cancel();
+        verticalDrum=vertical;
+        drum.classList.toggle('horizontal',!vertical);
         if(reduced.matches) offset=0;
         const previous = drum.style.transform;
         drum.classList.toggle('moving',offset!==0);
-        drum.style.transform='translateY('+(-100*offset)+'%)';
-        if(finish && previous && previous!=='translateY(0%)' && !reduced.matches){
+        drum.style.transform=vertical ? 'translateY('+(-100*offset)+'%)' : 'translateX('+(100*offset*rtl())+'%)';
+        if(finish && previous && previous!==drum.style.transform && !reduced.matches){
             drum.classList.add('moving');
             snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
             snap.onfinish=()=>drum.classList.remove('moving');
@@ -156,7 +158,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
                     if(node.textContent!==value) node.textContent=value;
                 }
                 if(changed && !root.classList.contains('is-scrubbing') && !reduced.matches){
-                    preview(Math.sign(direction));
+                    preview(-Math.sign(direction),false,true);
                     preview(0,true);
                 }
                 continue;
@@ -209,9 +211,9 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             choose(at(step),step);
         }
     };
-    bindDial(root,step=>{
+    bindDial(root,(step,vertical)=>{
         const mode = at(step);
-        if(mode!==root.dataset.selectedMode) choose(mode,step);
+        if(mode!==root.dataset.selectedMode) choose(mode,vertical ? step : -step,vertical);
     },preview);
     root.onwheel = event=>{
         if(phone() || event.ctrlKey || event.metaKey) return;
