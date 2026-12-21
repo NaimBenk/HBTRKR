@@ -28,6 +28,7 @@ const translations = new Map([
     ['Pause','Break','استراحة','Pausa'],
     ['Total','Total','المجموع','Total'],
     ['Maintiens puis glisse pour choisir les horaires.','Hold and drag to select times.','اضغط مطولاً واسحب لاختيار الوقت.','Mantén pulsado y arrastra para elegir las horas.'],
+    ["Clic pour revenir à aujourd’hui, double-clic pour choisir un mode","Click for today, double-click to choose a mode","انقر للعودة إلى اليوم، وانقر مرتين لاختيار الوضع","Haz clic para volver a hoy y doble clic para elegir un modo"],
     ["Ordre des emplois","Job order","ترتيب الوظائف","Orden de empleos"],
     ["Planning","Schedule","الجدول","Horario"],
     ["Pointage et planning","Time and schedule","الدوام والجدول","Fichajes y horario"],

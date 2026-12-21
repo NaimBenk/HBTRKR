@@ -12,7 +12,7 @@ function button(symbol,label){
     return node;
 }
 
-export function bindWheel(root,preferences,t,select,phone,bindDial){
+export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,slideContent}){
     const reel = document.createElement('div');
     reel.className = 'mode-reel';
     reel.setAttribute('aria-hidden','true');
@@ -25,7 +25,11 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
     const menu = document.createElement('div');
     menu.className = 'wheel-menu glass-toolbar';
     menu.popover = 'manual';
-    const close = ()=>menu.hidePopover();
+    let clickTimer;
+    const close = ()=>{
+        clearTimeout(clickTimer);
+        menu.hidePopover();
+    };
     document.addEventListener('pointerdown',event=>{
         if(!root.contains(event.target) && !menu.contains(event.target)) close();
     });
@@ -49,9 +53,15 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         return list[(list.indexOf(root.dataset.selectedMode)+delta%list.length+list.length)%list.length];
     };
     const label = mode => t(labels[mode]);
-    const choose = mode => {
-        menu.hidePopover();
+    function distanceTo(mode){
+        const list=modes();
+        const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
+        return Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
+    }
+    const choose = (mode,step=distanceTo(mode)) => {
+        close();
         select(mode);
+        if(step) slideContent(step);
         current.focus({preventScroll:true});
     };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -101,26 +111,26 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
     function settle(from){
         cancelAnimationFrame(frame);
         if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
-        const duration=150+Math.min(2,Math.abs(from))*150;
+        const duration=180+Math.min(1.5,Math.abs(from))*220;
         const start=performance.now();
         function tick(now){
             const progress=Math.max(0,(now-start)/duration);
             if(progress>=1 || reduced.matches) return stopTravel();
-            paint(from*(1-progress)**3);
+            const eased=progress*progress*(3-2*progress);
+            paint(from*(1-eased));
             frame=requestAnimationFrame(tick);
         }
         tick(start);
     }
     root.renderMode = mode => {
-        const list=modes();
-        const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
-        const direction=Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
+        const direction=distanceTo(mode);
         const changed = root.dataset.selectedMode !== mode;
         root.dataset.selectedMode = mode;
         for(const [item,key] of [[previous,at(-1)],[next,at(1)],[current,mode]]){
             item.setAttribute('aria-label',label(key));
             item.title = label(key);
         }
+        if(!phone()) current.title = label(mode)+' · '+t('Clic pour revenir à aujourd’hui, double-clic pour choisir un mode');
         previous.hidden = modes().length<3;
         for(const [item,key] of [[previous,at(-1)],[current,mode],[next,at(1)]]){
             item.setAttribute('aria-pressed',String(item===current));
@@ -173,12 +183,21 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
     root.onclick = event=>{
         if(ignoreClick && event.detail) return;
         const target = event.target.closest('button');
-        if(phone() || target===current) menu.matches(':popover-open') ? close() : open(true);
-        else if(target) choose(at(target===next?1:-1));
+        clearTimeout(clickTimer);
+        if(phone() || (target===current && !event.detail)){
+            menu.matches(':popover-open') ? close() : open(true);
+        } else if(target===current){
+            if(menu.matches(':popover-open')) close();
+            else if(event.detail===2) open(true);
+            else if(event.detail===1) clickTimer=setTimeout(centerToday,320);
+        } else if(target){
+            const step=target===next ? 1 : -1;
+            choose(at(step),step);
+        }
     };
     bindDial(root,step=>{
         const mode = at(step);
-        if(mode!==root.dataset.selectedMode) choose(mode);
+        if(mode!==root.dataset.selectedMode) choose(mode,step);
     },preview);
     root.onwheel = event=>{
         if(phone()) return;
@@ -196,6 +215,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
         if(!event.isPrimary || event.button!==0) return;
         ignoreClick = false;
         if(phone()) return;
+        clearTimeout(clickTimer);
         pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:current.offsetWidth};
     };
     root.onpointermove = event=>{
@@ -231,7 +251,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             const position=pointer.origin+dx*rtl()/pointer.step;
             const step=Math.round(-position);
             const mode=at(step);
-            if(mode!==root.dataset.selectedMode) choose(mode);
+            if(mode!==root.dataset.selectedMode) choose(mode,step);
             settle(position+step);
         }
         pointer=null;

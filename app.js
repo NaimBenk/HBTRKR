@@ -2821,15 +2821,26 @@ const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
 const bottomModes = document.querySelector('.mobile-day-mode');
 const dayMode = document.getElementById('mobileDayModeToggle');
+const sharePay = document.createElement('button');
+sharePay.type = 'button';
+sharePay.className = 'app-button share-pay';
+sharePay.append(icon('share'),document.createElement('span'));
 const workFilter = document.createElement('div');
 workFilter.id = 'workFilter';
 function placeWorkFilter(){
     const host = dayHabitsList.querySelector('.work-panel');
     workFilter.hidden = dayPage.classList.contains('hidden') || !host || !workFilter.childElementCount;
+    const card = host?.querySelector('.pay-card');
+    const showShare = card && !workFilter.hidden;
+    if(!showShare) sharePay.remove();
     if(phoneViewport.matches){
-        if(workFilter.nextElementSibling!==burgerBtn) burgerBtn.before(workFilter);
-    } else if(host?.classList.contains('badging')) host.querySelector('.pay-card')?.after(workFilter);
-    else workFilter.remove();
+        if(showShare && sharePay.nextElementSibling!==burgerBtn) burgerBtn.before(sharePay);
+        const anchor = showShare ? sharePay : burgerBtn;
+        if(workFilter.nextElementSibling!==anchor) anchor.before(workFilter);
+    } else if(card){
+        if(showShare && sharePay.parentElement!==card) card.append(sharePay);
+        card.after(workFilter);
+    } else workFilter.remove();
 }
 const workScope = document.createElement('div');
 workScope.id = 'workScope';
@@ -3934,12 +3945,30 @@ function applyStatusColors(root){
 
 const modeChecks = [...document.querySelectorAll('.mode-choices input')];
 const orderControls = modeOrderControls(modeChecks,preferences,t,savePreference);
-bindWheel(dayMode,preferences,t,setMobileDayMode,isSmall,bindDial);
-bindWheel(homeModeToggle,preferences,t,mode=>{
+function centerToday(){
+    if(dayPage.classList.contains('hidden')) return goHome();
+    if(mobileDayMode==='schedule') return workUI.centerToday();
+    if(dayPage.hasAttribute('data-permanent')){
+        window.scrollTo({top:0,behavior:calendarScrollBehavior()});
+        return;
+    }
+    document.getElementById('todayBtn').onclick?.();
+}
+function slideDayContent(step){
+    enter(dayHabitsList,Math.sign(step));
+    enter(dayTitle,Math.sign(step));
+}
+function slideModeContent(step){
+    if(!dayPage.classList.contains('hidden')) return slideDayContent(step);
+    enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step));
+}
+const wheelOptions = {preferences,t,phone:isSmall,bindDial,centerToday,slideContent:slideModeContent};
+bindWheel(dayMode,setMobileDayMode,wheelOptions);
+bindWheel(homeModeToggle,mode=>{
     const [year,month] = (expandedMonthKey || lastMonthKey || currentYear+'-'+currentMonth).split('-').map(Number);
     if(mode===expandedMonthMode && expandedMonthKey) return goHome();
     setExpandedMonthMode(mode,year,month);
-},isSmall,bindDial);
+},wheelOptions);
 const paletteButtons = [...document.querySelectorAll('.palette-grid button')];
 const swipeSettings = ['swipeLeft','swipeRight'].map(id=>document.getElementById(id));
 
@@ -4059,17 +4088,12 @@ function setMobileDayMode(mode){
     if((dayPage.hasAttribute('data-permanent') || isWorkMode(mobileDayMode)) && history.state?.returnToCalendar && !isWorkMode(mode)){
         return returnToCalendar(mode);
     }
-    const modes = preferences.modes;
-    const direction = Math.sign(modes.indexOf(mode)-modes.indexOf(mobileDayMode));
     preferredNoteDay = mode === 'notes' && focusedDateKey ? parseDateKey(focusedDateKey).getDate() : null;
     mobileDayMode = mode;
     closeDayColorPicker();
     if(focusedDateKey){
         showDayPage(focusedDateKey,true);
-        if(!dayMode.classList.contains('is-scrubbing')){
-            enter(dayHabitsList,direction);
-            feedback(dayAdd);
-        }
+        if(!dayMode.classList.contains('is-scrubbing')) feedback(dayAdd);
     }
 }
 
@@ -4119,10 +4143,7 @@ function navigateDay(step,replace=false,dial=null){
     showDayPage(key,replace);
     if(dial){
         pullDay(dayHabitsList,dayTitle,step,dial);
-    } else {
-        enter(dayHabitsList,Math.sign(step));
-        enter(dayTitle,Math.sign(step));
-    }
+    } else slideDayContent(step);
 }
 
 function bindDial(button,modeStep=null,preview=null){
@@ -4271,7 +4292,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         if(notes) preferredNoteDay ??= d.getDate();
         const firstLine = monthly ? month : weekday+' '+day;
         const secondLine = monthly ? year : (preferences.language === 'es' ? 'de ' : '')+month;
-        dayTitle.replaceChildren(firstLine,isWorkMode(mobileDayMode) ? ' ' : document.createElement('br'),secondLine);
+        dayTitle.replaceChildren(firstLine,document.createElement('br'),secondLine);
         dayTitle.setAttribute('aria-label',monthly ? month+' '+year : parts.map(part=>part.value).join(''));
         dayTitleSub.textContent = monthly ? '' : year;
         if(!monthly) markHoliday(dayTitle,dateKey);
@@ -4838,7 +4859,7 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
-    preferences,savePreference,workScope,workFilter,placeWorkFilter,vertical:()=>phoneViewport.matches,
+    preferences,savePreference,workScope,workFilter,sharePay,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
         const bytes = value=>new Blob([JSON.stringify(value)]).size;

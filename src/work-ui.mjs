@@ -38,7 +38,7 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,placeWorkFilter,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,placeWorkFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -410,6 +410,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             section.append(line);
         }
         if(!names.size){
+            sharePay.remove();
             section.append(el('p','work-empty frost-muted',t('Ajoute un emploi pour suivre tes horaires.')));
             return;
         }
@@ -433,9 +434,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         }
         workFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
         placeWorkFilter();
-        const direct = action(t(salary?'Partager le salaire':'Partager les horaires'),()=>report(period,days,salary),'share','app-button share-pay');
-        direct.disabled = !shifts.length;
-        card.append(direct);
+        sharePay.title = t(salary?'Partager le salaire':'Partager les horaires');
+        sharePay.setAttribute('aria-label',sharePay.title);
+        sharePay.querySelector('span').textContent=sharePay.title;
+        sharePay.disabled = !shifts.length;
+        sharePay.onclick = ()=>report(period,days,salary);
         share.hidden = !shifts.length;
         share.onclick = ()=>report(period,days);
         if(!days.size) section.append(el('p','work-empty frost-muted',t('Aucun pointage.')));
@@ -660,6 +663,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     function panel(mode,date){
         const section = el('section','work-panel '+mode);
         const state = {date:today(),week:true};
+        section.centerToday = ()=>{
+            state.date=today();
+            section.refresh();
+            section.querySelector('[aria-current=date]')?.scrollIntoView({block:'center',inline:'center'});
+        };
         section.refresh = ()=>{
             const old = section.querySelector('.schedule-scroll');
             section.replaceChildren();
@@ -673,5 +681,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         section.refresh();
         return section;
     }
-    return {panel,refresh,manageJobs,managePlans,renderJobOrder};
+    function centerToday(){
+        document.querySelector('#dayPage .work-panel.schedule')?.centerToday();
+    }
+    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday};
 }
