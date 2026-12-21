@@ -1,6 +1,14 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Partager le salaire','Share pay','مشاركة الراتب','Compartir sueldo'],
+    ['Partager les horaires','Share hours','مشاركة الساعات','Compartir horarios'],
+    ['Facultatif','Optional','اختياري','Opcional'],
+    ['Horaires seuls','Hours only','الساعات فقط','Solo horas'],
+    ['Laisse le tarif vide pour suivre uniquement les horaires.','Leave the rate blank to track hours only.','اترك الأجر فارغاً لتسجيل الساعات فقط.','Deja la tarifa vacía para registrar solo las horas.'],
+    ['Les heures sans tarif sont exclues de la paye.','Hours without a rate are excluded from pay.','الساعات بدون أجر محدد لا تدخل في الحساب.','Las horas sin tarifa no se incluyen en el sueldo.'],
+    ['Ajoute un emploi pour suivre tes horaires.','Add a job to track your hours.','أضف عملاً لتسجيل ساعاتك.','Añade un empleo para registrar tus horas.'],
+    ['Copier','Copy','نسخ','Copiar'],['Copié','Copied','تم النسخ','Copiado'],
     ['Travail','Work','العمل','Trabajo'],
     ['Application','App','التطبيق','Aplicación'],
     ['Anciens créneaux','Previous time slots','الفترات السابقة','Franjas anteriores'],

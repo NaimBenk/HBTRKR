@@ -197,3 +197,16 @@
 .desktop-layout .schedule-slot { padding-inline:.25rem; }
 .desktop-layout .schedule-slot small { font-size:.65rem; }
 #actionDock #workScope:has(button:nth-child(5)) .work-tabs { touch-action:pan-y; }
+
+.share-pay { grid-column:1/-1; margin-top:.5rem; gap:.45rem; min-height:2.55rem; }
+.share-pay .line-icon { width:1rem; height:1rem; }
+.time-report strong { display:block; margin-top:.55rem; }
+.mode-wheel { position:relative; }
+.mode-reel { display:none; position:absolute; inset:.2rem; pointer-events:none; perspective:18rem; }
+.mode-wheel.rolling .mode-reel { display:block; }
+.mode-wheel.rolling button span { visibility:hidden; }
+.mode-reel span { position:absolute; left:33.333%; width:33.333%; top:50%; translate:0 -50%; text-align:center; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; }
+.mode-reel .centered { color:var(--success-ink); }
+.work-fields label[hidden] { display:none; }
+
+.mode-wheel.rolling > button:not([aria-pressed=true]) { background:transparent; }

@@ -36,7 +36,7 @@ const minuteNow = ()=>{
 };
 const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
-const termsOf = ({name,rate,premium,from,until,doubleHoliday=false})=>({name,rate,premium,from,until,doubleHoliday});
+const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
 export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
@@ -124,20 +124,38 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         const job = read()[key];
         const {field,fields,show} = editor(job?'Modifier l’emploi':'Nouvel emploi',key,job);
         const name = field('Emploi','text',job?.name || '',{maxLength:100,required:!job},true);
-        const limits = {min:0,max:99999.99,step:0.01};
-        const rate = field('Tarif normal (€/h)','number',job ? job.rate/100 : '',limits);
-        const premium = field('Tarif majoré (€/h)','number',job ? job.premium/100 : '',limits);
+        const limits = {required:false,min:0,max:99999.99,step:0.01};
+        const rate = field('Tarif normal (€/h)','number',job && !job.hoursOnly ? job.rate/100 : '',limits);
+        rate.placeholder = t('Facultatif');
+        const premium = field('Tarif majoré (€/h)','number',job && !job.hoursOnly ? job.premium/100 : '',limits);
         const from = field('Majoration dès','time',timeText(job?.from ?? 1260));
         const until = field('Jusqu’à','time',timeText(job?.until ?? 0));
         const holiday = field('Paye ×2 les jours fériés','checkbox','1',{required:false,checked:!!job?.doubleHoliday},true);
+        const hint = el('p','work-wide frost-muted',t('Laisse le tarif vide pour suivre uniquement les horaires.'));
+        fields.append(hint);
         fields.append(el('p','work-wide frost-muted',t('Les anciens pointages gardent leurs tarifs. La pause est déduite des heures normales en premier.')));
+        const details = fields.lastElementChild;
+        function updateRates(){
+            const hoursOnly = rate.value==='';
+            hint.hidden = !hoursOnly;
+            details.hidden = hoursOnly;
+            premium.placeholder = rate.value;
+            for(const input of [premium,from,until,holiday]){
+                input.disabled = input.parentElement.hidden = hoursOnly;
+            }
+        }
+        rate.oninput = updateRates;
+        updateRates();
         show(()=>{
             if(!name.value.trim()) return job ? null : t('Nom requis');
-            if(asMinutes(from.value)<=asMinutes(until.value)) return t('La plage majorée doit passer par minuit.');
+            const hoursOnly = rate.value==='';
+            if(!hoursOnly && asMinutes(from.value)<=asMinutes(until.value)) return t('La plage majorée doit passer par minuit.');
             if(records('job').some(([other,item])=>other!==key && item.name.toLowerCase()===name.value.trim().toLowerCase())) return t('Ce nom est déjà utilisé.');
             selectedJob = key;
-            return {type:'job',name:name.value.trim(),rate:Math.round(rate.valueAsNumber*100),premium:Math.round(premium.valueAsNumber*100),
-                doubleHoliday:holiday.checked,from:asMinutes(from.value),until:asMinutes(until.value)};
+            const cents = hoursOnly ? 0 : Math.round(rate.valueAsNumber*100);
+            return {type:'job',name:name.value.trim(),hoursOnly,rate:cents,
+                premium:hoursOnly || !premium.value ? cents : Math.round(premium.valueAsNumber*100),
+                doubleHoliday:!hoursOnly && holiday.checked,from:hoursOnly?1260:asMinutes(from.value),until:hoursOnly?0:asMinutes(until.value)};
         });
     }
 
@@ -171,6 +189,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             const item = build();
             if(typeof item==='string'){ preview.textContent='—'; detail.textContent=item; return; }
             const result = paySummary([item]);
+            if(item.terms.hoursOnly){
+                preview.textContent = duration(result.total);
+                detail.textContent = item.end<item.start ? t('Sortie le lendemain') : '';
+                return;
+            }
             preview.textContent = duration(result.total)+' · '+money(result.pay);
             detail.textContent = (item.end<item.start?t('Sortie le lendemain')+' · ':'')+
                 duration(result.regular)+' × '+money(item.terms.rate)+' + '+duration(result.night)+' × '+money(item.terms.premium)+(payFactor(item)===2?' · '+holidayName(item.date)+' ×2':'');
@@ -277,7 +300,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         box.append(head);
         for(const [key,job] of records('job')){
             const item = action(job.name,()=>{ dialog.close(); editJob(key); },'edit','work-entry');
-            item.append(el('small','',money(job.rate)+'/h · '+money(job.premium)+'/h'+(job.doubleHoliday?' · ×2':'')));
+            item.append(el('small','',job.hoursOnly?t('Horaires seuls'):money(job.rate)+'/h · '+money(job.premium)+'/h'+(job.doubleHoliday?' · ×2':'')));
             box.append(item);
         }
         box.append(action(t('Nouvel emploi'),()=>{ dialog.close(); editJob(); },'add'));
@@ -285,9 +308,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         dialog.showModal();
     }
 
-    function report(name,period,days){
+    function report(name,period,days,salary=false){
         const sheet = el('article','time-report');
-        const title = el('h2','',t('Relevé d’heures'));
+        const title = el('h2','',t(salary?'Paye estimée':'Relevé d’heures'));
         title.id = 'workTitle';
         sheet.append(title,el('h3','',name+' · '+dateLabel(period+'-01',{month:'long',year:'numeric'})));
         const table = el('table');
@@ -306,8 +329,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             }
         }
         const total = paySummary(shifts);
-        sheet.append(table,el('strong','',t('Total')+' · '+duration(total.total)),
-            el('p','',t('Heures normales')+' '+duration(total.regular)+' · '+t('Heures majorées')+' '+duration(total.night)));
+        sheet.append(el('strong','',t('Total')+' · '+duration(total.total)));
+        if(salary){
+            const paid = shifts.filter(s=>!s.terms.hoursOnly);
+            const summary = paySummary(paid);
+            sheet.append(el('p','',t('Heures normales')+' · '+duration(summary.regular)+' · '+money(summary.basePay)),
+                el('p','',t('Heures majorées')+' · '+duration(summary.night)+' · '+money(summary.nightPay)),
+                el('strong','',t('Paye estimée')+' · '+money(summary.pay)));
+            if(paid.length!==shifts.length) sheet.append(el('p','',t('Les heures sans tarif sont exclues de la paye.')));
+        }
+        sheet.append(table);
         const tools = el('div','work-row report-tools');
         tools.append(namedButton(t('Fermer'),()=>dialog.close(),'cross'),
             action(t('Imprimer / PDF'),()=>{
@@ -323,6 +354,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
         if(navigator.share) tools.append(action(t('Partager'),async ()=>{
             try { await navigator.share({title:title.textContent,text:sheet.innerText}); }
             catch(err){ if(err.name!=='AbortError') notify(err.message,'error'); }
+        }));
+        else tools.append(action(t('Copier'),async ()=>{
+            try { await navigator.clipboard.writeText(sheet.innerText); tools.lastElementChild.textContent=t('Copié'); }
+            catch { window.getSelection().selectAllChildren(sheet); }
         }));
         dialog.replaceChildren(tools,sheet);
         dialog.showModal();
@@ -346,13 +381,18 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             section.append(line);
         }
         if(!names.size){
-            section.append(el('p','work-empty frost-muted',t('Ajoute un emploi et ses tarifs pour calculer ta paye.')));
+            section.append(el('p','work-empty frost-muted',t('Ajoute un emploi pour suivre tes horaires.')));
             return;
         }
         const job = read()[selectedJob];
         const filtered = rows.filter(([,s])=>s.job===selectedJob);
         const shifts = filtered.map(([,shift])=>shift);
-        section.append(payCard(shifts,t('Paye estimée')+' · '+names.get(selectedJob)));
+        const paid = shifts.filter(s=>!s.terms.hoursOnly);
+        const salary = shifts.length ? paid.length>0 : !job?.hoursOnly;
+        const card = salary ? payCard(paid,t('Paye estimée')+' · '+names.get(selectedJob)) : el('div','pay-card');
+        if(!salary) card.append(el('small','',names.get(selectedJob)),el('strong','',duration(paySummary(shifts).total)));
+        if(salary && paid.length!==shifts.length) card.append(el('small','',t('Les heures sans tarif sont exclues de la paye.')));
+        section.append(card);
         const days = new Map();
         const count = new Date(+period.slice(0,4),+period.slice(5),0).getDate();
         for(let i=1;i<=count;i++){
@@ -361,6 +401,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
             if(entries.length || showAll) days.set(date,entries);
         }
         section.append(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();}));
+        const direct = action(t(salary?'Partager le salaire':'Partager les horaires'),()=>report(names.get(selectedJob),period,days,salary),'share','app-button share-pay');
+        direct.disabled = !shifts.length;
+        card.append(direct);
         share.hidden = !shifts.length;
         share.onclick = ()=>report(names.get(selectedJob),period,days);
         if(!days.size) section.append(el('p','work-empty frost-muted',t('Aucun pointage.')));
@@ -375,7 +418,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vert
                 const sum = paySummary([shift]);
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
                 row.append(el('strong','',dateLabel(date)+(payFactor(shift)===2?' · ×2':' ')),
-                    el('bdi','',money(sum.pay)),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
+                    el('bdi','',shift.terms.hoursOnly?'':money(sum.pay)),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
                     (shift.pause?' · '+t('Pause (min)')+' '+shift.pause:'')),el('small','',duration(sum.total)));
                 section.append(row);
             }

@@ -13,11 +13,15 @@ function button(symbol,label){
 }
 
 export function bindWheel(root,preferences,t,select){
+    const reel = document.createElement('div');
+    reel.className = 'mode-reel';
+    reel.setAttribute('aria-hidden','true');
+    for(let i=0;i<5;i++) reel.append(document.createElement('span'));
     const previous = button('next',''), next = button('next',''), current = button('list','');
     current.setAttribute('aria-haspopup','true');
     current.setAttribute('aria-expanded','false');
     current.setAttribute('aria-live','polite');
-    root.replaceChildren(previous,current,next);
+    root.replaceChildren(previous,current,next,reel);
     const menu = document.createElement('div');
     menu.className = 'wheel-menu glass-toolbar';
     menu.popover = 'manual';
@@ -42,7 +46,7 @@ export function bindWheel(root,preferences,t,select){
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const at = delta => {
         const list = modes();
-        return list[(list.indexOf(root.dataset.selectedMode)+delta+list.length)%list.length];
+        return list[(list.indexOf(root.dataset.selectedMode)+delta%list.length+list.length)%list.length];
     };
     const label = mode => t(labels[mode]);
     const choose = mode => {
@@ -64,7 +68,7 @@ export function bindWheel(root,preferences,t,select){
             text.textContent = label(key);
             item.replaceChildren(text);
             item.setAttribute('aria-pressed',String(item===current));
-            if(changed && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+            if(changed && !root.classList.contains("rolling") && !matchMedia('(prefers-reduced-motion: reduce)').matches){
                 text.animate([{transform:'translateX('+direction*rtl()*75+'%) rotateY(45deg)',opacity:.15},{transform:'none',opacity:1}],{duration:225});
             }
         }
@@ -108,18 +112,43 @@ export function bindWheel(root,preferences,t,select){
         lastWheel = performance.now();
         choose(at(Math.sign(delta)));
     };
+    // Recycle five labels around the centre so the wheel can wrap in either direction.
+    function slide(dx){
+        const position = -dx*rtl()/pointer.step;
+        const nearest = Math.round(position);
+        for(let i=0;i<reel.children.length;i++){
+            const item = reel.children[i];
+            const index = nearest+i-2;
+            const distance = (index-position)*rtl();
+            const text = label(at(index));
+            if(item.textContent!==text) item.textContent=text;
+            item.style.transform='translateX('+distance*100+'%) rotateY('+distance*22+'deg)';
+            item.style.opacity=Math.max(0,1-Math.abs(distance)*.35);
+            item.classList.toggle('centered',index===nearest);
+        }
+        return nearest;
+    }
+    function stopRolling(){
+        root.classList.remove('rolling');
+        pointer = null;
+    }
     root.onpointerdown = event=>{
         if(!event.isPrimary || event.button!==0) return;
         ignoreClick = false;
-        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY};
+        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:root.clientWidth/3};
     };
     root.onpointermove = event=>{
         if(pointer?.id!==event.pointerId) return;
         const dx = event.clientX-pointer.x, dy = event.clientY-pointer.y;
-        if(!pointer.axis && Math.max(Math.abs(dx),Math.abs(dy))>12){
+        if(!pointer.axis && Math.max(Math.abs(dx),Math.abs(dy))>6){
             pointer.axis = Math.abs(dy)>Math.abs(dx) ? 'y' : 'x';
             root.setPointerCapture(event.pointerId);
             ignoreClick = true;
+        }
+        if(pointer.axis==='x'){
+            root.classList.add('rolling');
+            slide(dx);
+            return;
         }
         if(pointer.axis!=='y' || dy>-18) return;
         if(!menu.matches(':popover-open')) open();
@@ -134,14 +163,19 @@ export function bindWheel(root,preferences,t,select){
         if(pointer?.id!==event.pointerId) return;
         const dx = event.clientX-pointer.x;
         const axis = pointer.axis;
-        pointer = null;
-        if(axis==='x' && Math.abs(dx)>25) choose(at(-Math.sign(dx)*rtl()));
+        if(axis==='x'){
+            const step = slide(dx);
+            const mode = at(step);
+            if(step && mode!==root.dataset.selectedMode) choose(mode);
+        }
+        stopRolling();
         if(axis==='y' && menu.matches(':popover-open')){
             const item = menu.querySelector('.aimed');
             if(item && event.clientY<root.getBoundingClientRect().top-50) choose(item.dataset.mode);
         }
     };
-    root.onpointercancel = ()=>{ pointer=null; menu.hidePopover(); };
+    root.onlostpointercapture = stopRolling;
+    root.onpointercancel = ()=>{ stopRolling(); close(); };
 }
 
 export function modeOrderControls(checks,preferences,t,save){

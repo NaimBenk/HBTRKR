@@ -12,6 +12,7 @@ export const asMinutes = text => {
 
 export function payParts({start,end,pause,terms}){
     const finish = end>start ? end : end+1440;
+    if(terms.hoursOnly) return {regular:finish-start-pause,night:0};
     const overlap = (a,b)=>Math.max(0,Math.min(finish,b)-Math.max(start,a));
     const nightMinutes = overlap(0,terms.until)+overlap(terms.from,1440+terms.until)+overlap(1440+terms.from,2880);
     // The reference sheet deducts the unpaid break from regular hours first.
@@ -21,7 +22,7 @@ export function payParts({start,end,pause,terms}){
 }
 
 export function payFactor(shift){
-    return shift.terms.doubleHoliday && holidayName(shift.date) ? 2 : 1;
+    return !shift.terms.hoursOnly && shift.terms.doubleHoliday && holidayName(shift.date) ? 2 : 1;
 }
 
 export function paySummary(shifts){
@@ -61,7 +62,8 @@ const time = v => number(v,1439);
 const dateKey = v => typeof v==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(v) &&
     Number.isFinite(Date.parse(v)) && offsetDate(v,0)===v;
 const name = v => typeof v==='string' && v.trim().length>0 && v.length<=100;
-const terms = v => v && name(v.name) && number(v.rate,9999999) && number(v.premium,9999999) &&
+const terms = v => v && name(v.name) && (v.hoursOnly===undefined || typeof v.hoursOnly==='boolean') &&
+    (!v.hoursOnly || (v.rate===0 && v.premium===0)) && number(v.rate,9999999) && number(v.premium,9999999) &&
     (v.doubleHoliday===undefined || typeof v.doubleHoliday==='boolean') && time(v.from) && time(v.until) && v.from>v.until;
 const recordId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && !Object.hasOwn(Object.prototype,id) && !id.startsWith('__');
 

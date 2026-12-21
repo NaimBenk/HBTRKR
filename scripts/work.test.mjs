@@ -102,3 +102,11 @@ test('named weekly plans are limited to three distinct storage keys',()=>{
     assert.equal(validWork({'plan-3':{...plan,plan:3}}),false);
     assert.equal(validWork({'plan-1':{...plan,name:'  '}}),false);
 });
+
+test('hours-only jobs retain unpaid breaks and duration without generating holiday or premium pay',()=>{
+    const hoursOnly = {...terms,hoursOnly:true,rate:0,premium:0,doubleHoliday:true};
+    const record = {...shift,date:'2026-12-25',terms:hoursOnly};
+    assert.equal(validWork({job:{type:'job',...hoursOnly},record}),true);
+    assert.deepEqual(paySummary([record]),{regular:270,night:0,total:270,basePay:0,nightPay:0,pay:0});
+    assert.equal(validWork({record:{...record,terms:{...terms,hoursOnly:true}}}),false);
+});
