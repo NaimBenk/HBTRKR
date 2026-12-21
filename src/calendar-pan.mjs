@@ -11,16 +11,30 @@ function scroll(wrap,x,y){
     window.scrollBy({top:y,behavior:'instant'});
 }
 
-function glide(wrap,vx,vy){
+export function trackVelocity(drag,x,y,time){
+    const dt = Math.max(8,time-drag.time);
+    drag.vx = drag.vx*.48 + x/dt*.52;
+    drag.vy = drag.vy*.48 + y/dt*.52;
+    drag.time = time;
+}
+
+export function glide(wrap,{vx,vy,time},released,apply=scroll){
+    const speed=Math.hypot(vx,vy);
+    if(released-time>=75 || speed<.12 || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    stop();
+    const limit=Math.min(1,2.4/speed);
+    vx*=limit;
+    vy*=limit;
     let last = performance.now();
     function frame(time){
         if(!wrap.isConnected || !wrap.offsetWidth || time-last > 90) return;
         const dt = Math.max(0,time-last);
-        const decay = Math.exp(-dt/155);
+        const decay = Math.exp(-dt/175);
         last = time;
+        const distance=175*(1-decay);
+        apply(wrap,vx*distance,vy*distance);
         vx *= decay;
         vy *= decay;
-        scroll(wrap,vx*dt,vy*dt);
         if(Math.hypot(vx,vy) > .05) momentum = requestAnimationFrame(frame);
     }
     momentum = requestAnimationFrame(frame);
@@ -47,20 +61,15 @@ export function bindCalendarPan(wrap){
         const y = drag.y-Math.round(event.clientY);
         if(!suppressClick && Math.hypot(x,y) <= 8) return;
         suppressClick = true;
-        const dt = Math.max(8,event.timeStamp-drag.time);
-        drag.vx = drag.vx*.48 + x/dt*.52;
-        drag.vy = drag.vy*.48 + y/dt*.52;
+        trackVelocity(drag,x,y,event.timeStamp);
         drag.x -= x;
         drag.y -= y;
-        drag.time = event.timeStamp;
         scroll(wrap,x,y);
     });
     wrap.addEventListener('pointercancel',()=>{ drag = null; });
     wrap.addEventListener('pointerup',event=>{
         if(event.pointerId !== drag?.id) return;
-        if(suppressClick && event.timeStamp-drag.time < 75 && !matchMedia('(prefers-reduced-motion:reduce)').matches){
-            glide(wrap,drag.vx,drag.vy);
-        }
+        if(suppressClick) glide(wrap,drag,event.timeStamp);
         drag = null;
     });
     wrap.addEventListener('click',event=>{

@@ -1113,6 +1113,7 @@ button:active:not(:disabled) { transform: scale(.97); }
       <div class="gesture-choice"><span id="swipeLeftLabel">Vers la gauche</span><select id="swipeLeft" aria-labelledby="swipeLeftLabel" class="goal-select"></select></div>
       <div class="gesture-choice"><span id="swipeRightLabel">Vers la droite</span><select id="swipeRight" aria-labelledby="swipeRightLabel" class="goal-select"></select></div>
       <p id="gestureHelp" class="frost-muted tutorial-hint">Le drapeau est réservé aux tâches et aux notes.</p>
+      <button type="button" class="nav-action" id="replayWelcome"><span>Revoir le tutoriel</span></button>
     </section>
     <section class="nav-section">
       <h3>Données</h3>
@@ -1197,6 +1198,22 @@ button:active:not(:disabled) { transform: scale(.97); }
   </div>
   <dialog id="goalDialog" class="goal-dialog frost-surface" aria-labelledby="goalDialogTitle"></dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+  <dialog id="welcome" class="glass work-dialog" aria-labelledby="welcomeTitle">
+    <header class="work-row">
+      <h2 id="welcomeTitle" tabindex="-1"></h2>
+      <button type="button" class="close-button" aria-label="Fermer"></button>
+    </header>
+    <div id="welcomeChoices">
+      <p>Choisis un ou plusieurs modes. Tu pourras les modifier dans les options.</p>
+      <div class="welcome-modes" role="group" aria-labelledby="welcomeTitle"></div>
+    </div>
+    <div id="welcomeTips" hidden></div>
+    <footer>
+      <button type="button" id="skipWelcome" class="app-button">Passer le tuto</button>
+      <button type="button" id="nextWelcome" class="app-button app-button--primary">Continuer</button>
+    </footer>
+  </dialog>
+
   <script type="module" src="./app.js?v=20261218-3"></script>
 </body>
 </html>

@@ -13,6 +13,18 @@ async function motionFixture(t){
     return {motion,reduced};
 }
 
+test('a fast dial flick carries less than a third of a step and stops on pause or reduced motion',async t=>{
+    const {motion:{trackDial,dialMomentum},reduced}=await motionFixture(t);
+    const drag={time:0};
+    trackDial(drag,.4,16);
+    assert.equal(dialMomentum(drag,20),.32);
+    assert.equal(dialMomentum(drag,100),0);
+    trackDial(drag,-.5,110);
+    assert.ok(dialMomentum(drag,112)<0);
+    reduced.matches=true;
+    assert.equal(dialMomentum(drag,112),0);
+});
+
 test('long task and note lists animate to the last row with bounded delays',async t=>{
     const {motion:{enter,animateOrder},reduced} = await motionFixture(t);
     const delays = [];

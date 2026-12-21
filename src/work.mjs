@@ -45,6 +45,43 @@ export function occurs(slot,date){
     return date>=slot.date && (!slot.until || date<=slot.until) && slot.days.includes(weekday(date));
 }
 
+// Reuse a lane as soon as its previous appointment ends. Each connected
+// group has its own width, so isolated appointments keep the entire column.
+export function layoutSlots(entries){
+    const result = [], ends = [];
+    let first = 0, lastEnd = 0;
+    function finish(){
+        for(let i=first;i<result.length;i++) result[i].lanes=ends.length;
+        first=result.length;
+        ends.length=0;
+    }
+    for(const [key,slot] of [...entries].sort(([,a],[,b])=>a.start-b.start || b.end-a.end)){
+        if(slot.start>=lastEnd) finish();
+        const available = ends.findIndex(end=>end<=slot.start);
+        const lane = available<0 ? ends.length : available;
+        ends[lane]=slot.end;
+        lastEnd=Math.max(lastEnd,slot.end);
+        result.push({key,slot,lane});
+    }
+    finish();
+    return result;
+}
+
+// A drag edits one weekday. Split it off so other repetitions keep their time.
+export function moveSlot(slot,from,to,start){
+    if(from===to && start===slot.start) return [slot];
+    const moved = {...slot,start,end:start+slot.end-slot.start};
+    if(!slot.days.length) return [{...moved,date:to}];
+    moved.days=[weekday(to)];
+    if(slot.plan===undefined){
+        const shift=Date.parse(to)-Date.parse(from);
+        moved.date=offsetDate(slot.date,shift/86400000);
+        if(slot.until) moved.until=offsetDate(slot.until,shift/86400000);
+    }
+    const days=slot.days.filter(day=>day!==weekday(from));
+    return days.length ? [{...slot,days},moved] : [moved];
+}
+
 export function overlaps(a,b){
     if((a.plan ?? 0)!==(b.plan ?? 0)) return false;
     if(a.start>=b.end || b.start>=a.end) return false;

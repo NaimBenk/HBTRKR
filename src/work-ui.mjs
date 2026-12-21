@@ -1,6 +1,9 @@
 import { icon } from './icons.mjs';
+import { dismissOutside } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, overlaps } from './work.mjs';
+import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot } from './work.mjs';
+import { bindScheduleGestures } from './schedule-gestures.mjs';
+import { enter } from './motion.mjs';
 import { holidayName } from './holidays.mjs';
 
 function el(tag,css,text){
@@ -38,7 +41,7 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,placeWorkFilter,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -50,17 +53,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     const dialog = el('dialog','glass work-dialog');
     dialog.setAttribute('aria-labelledby','workTitle');
     document.body.append(dialog);
-    const outside = event=>{
-        if(event.target!==dialog) return false;
-        const box = dialog.getBoundingClientRect();
-        return event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom;
-    };
-    let startedOutside = false;
-    dialog.onpointerdown = event=>{ startedOutside=outside(event); };
-    dialog.onclick = event=>{
-        if(startedOutside && outside(event)) dialog.close();
-        startedOutside=false;
-    };
+    dismissOutside(dialog);
 
     const orderGroup = document.getElementById('jobOrder');
     function orderedJobs(){
@@ -98,7 +91,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         for(const section of document.querySelectorAll('#dayPage:not(.hidden) .work-panel')) section.refresh();
     }
 
-    async function change(key,before,after){
+    async function change(key,before,after,split){
         const work = {...read()};
         if(!equal(work[key],before)) return conflict();
         delete work[key];
@@ -107,6 +100,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             if(!validEntry(destination,after)) return t('Vérifie les horaires et les valeurs.');
             if(work[destination]) return conflict();
             work[destination] = after;
+        }
+        if(split){
+            const extra=id();
+            if(work[extra] || !validEntry(extra,split)) return error();
+            work[extra]=split;
         }
         if(!await write(work)) return error();
         refresh();
@@ -158,7 +156,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             };
             dialog.replaceChildren(form);
             dialog.showModal();
-            fields.querySelector('input,select')?.focus({preventScroll:true});
+            fields.querySelector('input,select,textarea')?.focus({preventScroll:true});
         }
         return {field,fields,show};
     }
@@ -467,7 +465,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     function editSlot(date,key=id(),minute=540,finish=Math.min(1440,minute+60)){
         const old = read()[key];
         const {field,fields,show} = editor(old?'Modifier le créneau':'Ajouter un créneau',key,old);
-        const name = field('Activité','text',old?.name || '',{maxLength:100,required:!old},true);
+        const name = field('Activité',el('textarea','app-input'),null,{},true);
+        Object.assign(name,{rows:2,maxLength:100,required:!old,value:old?.name || ''});
         const times = Array.from({length:97},(_,i)=>[String(i*15),timeText(i*15)]);
         const start = field('Début',choice(times.slice(0,-1),old?.start ?? minute,t('Début')));
         const end = field('Fin',choice(times.slice(1),old?.end ?? finish,t('Fin')));
@@ -506,89 +505,26 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const slot = {type:'slot',plan:old ? old.plan ?? 0 : plan,name:name.value.trim(),date:old?.date || date,start:+start.value,end:+end.value,color,
                 days:[...chosen].sort(),until:''};
             if(!validEntry(key,slot)) return t('Vérifie les horaires et les valeurs.');
-            const clash = records('slot').find(([other,s])=>other!==key && overlaps(s,slot));
-            if(clash) return t('Chevauchement')+' · '+clash[1].name;
             return slot;
         });
     }
 
-    // Touch scrolling is handled on the whole grid so a diagonal swipe can
-    // change both offsets even when it begins over a filled slot.
-    function bindGridPan(wrap,changeDay){
-        let pan, suppress = false;
-        wrap.addEventListener('pointerdown',event=>{
-            suppress = false;
-            if(event.pointerType!=='touch' || !event.isPrimary) return;
-            pan = {id:event.pointerId,x:event.clientX,y:event.clientY,time:event.timeStamp,
-                left:wrap.scrollLeft,top:wrap.scrollTop,canDraw:event.target.classList.contains('schedule-column')};
-        },true);
-        wrap.addEventListener('pointermove',event=>{
-            if(event.pointerId!==pan?.id) return;
-            const dx=pan.x-event.clientX, dy=pan.y-event.clientY;
-            if(!suppress){
-                if(pan.canDraw && event.timeStamp-pan.time>=220){ pan=null; return; }
-                if(Math.hypot(dx,dy)<5) return;
-                wrap.setPointerCapture(event.pointerId);
-                suppress=true;
-            }
-            event.stopPropagation();
-            wrap.scrollTo({left:pan.left+dx,top:pan.top+dy,behavior:'instant'});
-        },true);
-        for(const type of ['pointerup','pointercancel']) wrap.addEventListener(type,event=>{
-            if(event.pointerId!==pan?.id) return;
-            if(suppress){
-                event.stopPropagation();
-                const dx = pan.x-event.clientX, dy = pan.y-event.clientY;
-                if(changeDay && type==='pointerup' && Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4){
-                    changeDay(Math.sign(dx));
-                }
-            }
-            pan=null;
-        },true);
-        wrap.addEventListener('click',event=>{
-            if(suppress && event.detail){ event.preventDefault(); event.stopPropagation(); }
-        },true);
+
+    async function moveActivity(key,slot,from,to,start){
+        const [after,split]=moveSlot(slot,from,to,start);
+        if(after===slot) return;
+        const problem=await change(key,slot,after,split);
+        if(problem) notify(problem,'error');
     }
 
-    function bindRange(column,date,from,to){
-        let drag;
-        const minute = y=>{
-            const rect = column.getBoundingClientRect();
-            const value = from*60+(y-rect.top)*(to-from)*60/rect.height;
-            return Math.max(from*60,Math.min(to*60,Math.round(value/15)*15));
-        };
-        function reset(){
-            drag?.preview.remove();
-            drag = null;
-        }
-        column.onpointerdown = event=>{
-            if(event.target!==column || !event.isPrimary || event.button!==0) return;
-            column.setPointerCapture(event.pointerId);
-            const start = Math.min(to*60-15,minute(event.clientY));
-            drag = {start,y:event.clientY,preview:el('div','range-preview'),id:event.pointerId};
-        };
-        column.onpointermove = event=>{
-            if(drag?.id!==event.pointerId || Math.abs(event.clientY-drag.y)<5) return;
-            const end = minute(event.clientY);
-            if(end===drag.start) return;
-            drag.low = Math.min(end,drag.start);
-            drag.high = Math.max(end,drag.start);
-            drag.preview.textContent = timeText(drag.low)+' – '+timeText(drag.high);
-            drag.preview.style.top = (drag.low/60-from)*100/(to-from)+'%';
-            drag.preview.style.height = (drag.high-drag.low)*100/60/(to-from)+'%';
-            column.append(drag.preview);
-        };
-        column.onpointercancel = column.onlostpointercapture = reset;
-        column.onpointerup = event=>{
-            if(drag?.id!==event.pointerId) return;
-
-            const {start,low,high} = drag;
-            reset();
-            editSlot(date,id(),low ?? start,high);
-        };
+    function updateTime(line=document.querySelector('#dayPage:not(.hidden) .schedule-now')){
+        if(!line) return;
+        const now=minuteNow();
+        line.style.top=now/1440*100+'%';
+        line.dateTime=line.textContent=timeText(now);
     }
 
-    function renderSchedule(section,state){
+    function renderSchedule(section,state,position){
         const {date,week} = state;
         const monday = offsetDate(date,-weekday(date));
         const dates = week ? Array.from({length:7},(_,i)=>offsetDate(monday,i)) : [date];
@@ -596,51 +532,57 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         if(!choices.some(([n])=>n===plan)) plan=0;
         scope('Planning',choices,plan,value=>{ plan=Number(value); refresh(); });
         share.hidden = true;
-        const slots = records('slot').filter(([,slot])=>(slot.plan ?? 0)===plan).sort(([,a],[,b])=>a.start-b.start);
+        const slots = records('slot').filter(([,slot])=>(slot.plan ?? 0)===plan);
         const layout = tabs('Planning',[['day',t('Jour')],['week',t('Semaine')]],week?'week':'day',mode=>{
             state.week=mode==='week';
             section.refresh();
         },true);
         workFilter.replaceChildren(layout);
         placeWorkFilter();
-        const columns = dates.map(key=>slots.filter(([,slot])=>occurs(slot,key)));
-        const shown = columns.flat();
-        const from = Math.min(4,...shown.map(([,slot])=>Math.floor(slot.start/60)));
-        const to = Math.max(23,...shown.map(([,slot])=>Math.ceil(slot.end/60)));
+        const columns = dates.map(key=>layoutSlots(slots.filter(([,slot])=>occurs(slot,key))));
         const wrap = el('div','schedule-scroll');
-        bindGridPan(wrap,week ? null : step=>{
-            state.date=offsetDate(date,step);
-            section.refresh();
-        });
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         const frame = el('div','schedule-frame');
-        frame.style.setProperty('--hours',to-from);
         const scale = el('div','schedule-scale');
         const rail = el('div','schedule-rail');
         rail.append(scale);
         wrap.onscroll = ()=>{ scale.style.transform='translateY('+-wrap.scrollTop+'px)'; };
-        for(let h=from;h<to;h++) scale.append(el('span','',timeText(h*60)));
+        for(let h=0;h<24;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
+        // Only crowded days need extra width. Other days retain their usual size.
+        grid.style.gridTemplateColumns=columns.map(items=>{
+            const lanes=Math.max(1,...items.map(item=>item.lanes));
+            const width=lanes===1 ? 'var(--day-width)' : 'max(var(--day-width),'+lanes*4.25+'rem)';
+            return 'minmax('+width+',1fr)';
+        }).join(' ');
         dates.forEach((key,i)=>{
             const header = action(dateLabel(key,{weekday:week?'short':'long'}),()=>{
                 state.date=key;
                 state.week=!week;
                 section.refresh();
             },null,'schedule-date');
-            if(weekday(key)===weekday(now)) header.setAttribute('aria-current','date');
             header.style.gridColumn = i+1;
             const column = el('div','schedule-column');
+            column.dataset.date=key;
             column.style.gridColumn = i+1;
-            bindRange(column,key,from,to);
+            if(weekday(key)===weekday(now)){
+                header.setAttribute('aria-current','date');
+                const line=el('time','schedule-now');
+                updateTime(line);
+                column.append(line);
+            }
             const add = action(t('Ajouter un créneau'),()=>editSlot(key),null,'schedule-key');
             add.setAttribute('aria-label',t('Ajouter un créneau')+' · '+dateLabel(key,{weekday:'long'}));
             column.append(add);
-            for(const [entry,slot] of columns[i]){
+            for(const {key:entry,slot,lane,lanes} of columns[i]){
                 const range = timeText(slot.start)+' – '+timeText(slot.end);
                 const item = action('',()=>editSlot(key,entry),null,'schedule-slot');
+                item.dataset.key=entry;
                 item.dataset.tone = slot.color;
-                item.style.top = (slot.start-from*60)*100/((to-from)*60)+'%';
-                item.style.height = (slot.end-slot.start)*100/((to-from)*60)+'%';
+                item.style.top = slot.start/1440*100+'%';
+                item.style.height = (slot.end-slot.start)/1440*100+'%';
+                item.style.setProperty('--lane',lane);
+                item.style.setProperty('--lanes',lanes);
                 item.title = slot.name+' · '+range;
                 item.setAttribute('aria-label',item.title);
                 item.append(el('strong','',slot.name),el('small','',range));
@@ -650,21 +592,45 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             grid.append(header,column);
         });
         wrap.append(grid);
+        bindScheduleGestures(wrap,{
+            entries:new Map(slots),move:moveActivity,
+            create:(key,start,end)=>editSlot(key,id(),start,end),
+            changeDay:week ? null : step=>{
+                state.date=offsetDate(date,step);
+                section.refresh();
+                enter(section.querySelector('.schedule-grid'),step);
+            }
+        });
         frame.append(rail,wrap);
-        if(!shown.length) section.append(el('p','schedule-hint tutorial-hint',t('Pour créer un créneau, touche une heure ou maintiens et fais glisser.')));
+        if(columns.every(items=>!items.length)) section.append(el('p','schedule-hint tutorial-hint',t('Pour créer un créneau, touche une heure ou maintiens et fais glisser.')));
         section.append(frame);
-        // Measure after insertion. Start near the first activity, including on a phone.
+        const column=grid.querySelectorAll('.schedule-column')[week?weekday(date):0];
+        const visibleHeight=()=>wrap.clientHeight-grid.firstChild.offsetHeight;
+        function positionGrid(day,top){
+            wrap.scrollTop=top;
+            wrap.scrollLeft=day ? day.offsetLeft+day.offsetWidth/2-wrap.clientWidth/2 : position.left;
+            wrap.onscroll();
+        }
+        function zoomButton(){
+            const large=section.classList.contains('expanded');
+            expandSchedule.setAttribute('aria-pressed',String(large));
+            expandSchedule.title=t(large?'Réduire le planning':'Agrandir le planning');
+            expandSchedule.setAttribute('aria-label',expandSchedule.title);
+            expandSchedule.replaceChildren(icon(large?'collapseSchedule':'expand'));
+        }
+        zoomButton();
+        expandSchedule.onclick=()=>{
+            const minute=(wrap.scrollTop+visibleHeight()/2)*1440/column.offsetHeight;
+            const middle=wrap.scrollLeft+wrap.clientWidth/2;
+            const day=[...grid.querySelectorAll('.schedule-column')].find(item=>middle<item.offsetLeft+item.offsetWidth);
+            section.classList.toggle('expanded');
+            zoomButton();
+            positionGrid(day || column,minute*column.offsetHeight/1440-visibleHeight()/2);
+        };
         requestAnimationFrame(()=>{
             if(!wrap.isConnected) return;
-            const column = grid.querySelectorAll('.schedule-column')[weekday(date)] || grid.querySelector('.schedule-column');
-            if(week && !wrap.scrollLeft){
-                const rtl = document.documentElement.dir==='rtl' ? -1 : 1;
-                wrap.scrollLeft = rtl*Math.max(0,(weekday(date)+.5)*column.offsetWidth-wrap.clientWidth/2);
-            }
-            if(!wrap.scrollTop && shown.length){
-                const first = Math.min(...shown.map(([,slot])=>slot.start));
-                wrap.scrollTop = Math.max(0,(first/60-from-.5)*column.clientHeight/(to-from));
-            }
+            const day=!position || (week && !position.week) ? column : null;
+            positionGrid(day,position ? position.top : minuteNow()*column.offsetHeight/1440-visibleHeight()/2);
         });
     }
 
@@ -673,21 +639,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const state = {date:today(),week:true};
         section.centerToday = ()=>{
             state.date=today();
-            section.refresh();
-            section.querySelector('[aria-current=date]')?.scrollIntoView({block:'center',inline:'center'});
+            section.refresh(true);
         };
-        section.refresh = ()=>{
+        section.refresh = (recenter=false)=>{
             const active=document.activeElement;
             const scope=[workFilter,workScope].find(node=>node.contains(active));
             const dayIndex=[...section.querySelectorAll('.schedule-date')].indexOf(active);
             const old = section.querySelector('.schedule-scroll');
+            const position = old && !recenter && {top:old.scrollTop,left:old.scrollLeft,week:!!old.querySelector('.week')};
             section.replaceChildren();
-            if(mode==='schedule'){
-                renderSchedule(section,state);
-                const grid = section.querySelector('.schedule-scroll');
-                grid.scrollTop = old?.scrollTop || 0;
-                if(old && old.querySelector('.week') && state.week) grid.scrollLeft = old.scrollLeft;
-            } else renderPay(section,date);
+            if(mode==='schedule') renderSchedule(section,state,position);
+            else renderPay(section,date);
             if(scope) scope.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
             if(dayIndex>=0) section.querySelectorAll('.schedule-date')[state.week?weekday(state.date):0]?.focus({preventScroll:true});
         };
@@ -697,5 +659,5 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     function centerToday(){
         document.querySelector('#dayPage .work-panel.schedule')?.centerToday();
     }
-    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday};
+    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday,updateTime};
 }

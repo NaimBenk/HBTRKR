@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes } from '../src/work.mjs';
+import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
 const shift = {type:'shift',date:'2026-01-31',start:1080,end:1380,pause:30,terms,job:'job1'};
 const slot = {type:'slot',name:'A',date:'2026-03-23',start:540,end:600,days:[0,2],until:'2026-04-06',color:1};
+
+test('planning lanes handle chains, simultaneous starts and adjacent events independently',()=>{
+    const entries = [[120,180],[0,60],[15,45],[45,90],[0,30],[60,120]].map(([start,end],i)=>[i,{start,end}]);
+    const layout = layoutSlots(entries);
+    assert.deepEqual(layout.map(({key,lane,lanes})=>[key,lane,lanes]),[
+        [1,0,3],[4,1,3],[2,2,3],[3,1,3],[5,0,3],[0,0,1]
+    ]);
+    assert.deepEqual(layoutSlots([]),[]);
+});
+
+test('moving an activity splits only the grabbed weekday and keeps duration and newlines',()=>{
+    const weekly={...slot,plan:1,name:'Cours\nB12',until:''};
+    const [rest,moved]=moveSlot(weekly,slot.date,'2026-03-24',1380);
+    assert.deepEqual(rest,{...weekly,days:[2]});
+    assert.deepEqual(moved,{...weekly,start:1380,end:1440,days:[1]});
+    assert.ok(validWork({rest,moved}));
+    assert.deepEqual(moveSlot(weekly,slot.date,slot.date,540),[weekly]);
+    assert.deepEqual(moveSlot(rest,'2026-03-25',slot.date,0),[{...rest,start:0,end:60,days:[0]}]);
+    const once={...slot,days:[],until:''};
+    assert.equal(moveSlot(once,slot.date,'2026-03-24',600)[0].date,'2026-03-24');
+    assert.equal(moveSlot(slot,slot.date,'2026-03-24',600)[1].until,'2026-04-07');
+});
 
 test('a break comes out of ordinary hours before premium hours',()=>{
     assert.deepEqual(paySummary([shift]),{regular:150,night:120,total:270,basePay:4500,nightPay:4800,pay:9300});

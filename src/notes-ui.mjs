@@ -3,6 +3,7 @@ import { selectedTaskGroup, treeActions } from './task-tree.mjs';
 import { renderActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
+import { dismissOutside } from './dialog.mjs';
 import { animateOrder, enter, move, swipeBounds, swipeExit } from './motion.mjs';
 
 function el(tag, name, text){
@@ -133,19 +134,10 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         };
         dialog.replaceChildren(form);
         dialog.oncancel = event => { event.preventDefault(); cancel(); };
-        function outside(event){
-            const rect = dialog.getBoundingClientRect();
-            return event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
-                event.clientY < rect.top || event.clientY > rect.bottom);
-        }
-        let startedOutside = false;
-        dialog.onpointerdown = event=>{ startedOutside = outside(event); };
-        dialog.onclick = event => {
-            if(!startedOutside || !outside(event)) return;
-            startedOutside = false;
+        dismissOutside(dialog,()=>{
             if(!valid() || (original && !input.value.trim()) || input.value === original?.text) cancel();
             else if(!save.disabled) form.requestSubmit();
-        };
+        });
         save.disabled = !valid();
         dialog.showModal();
         input.focus();

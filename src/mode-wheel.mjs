@@ -1,7 +1,9 @@
 import { icon } from './icons.mjs';
+import { trackDial, dialMomentum } from './motion.mjs';
 
 const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
 const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes'};
+export { labels as modeLabels, symbols as modeSymbols };
 
 function button(symbol,label){
     const node = document.createElement('button');
@@ -79,7 +81,10 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     const drum = document.createElement('b');
     drum.className = 'mode-drum';
     drum.setAttribute('aria-hidden','true');
-    strip.append(drum);
+    const viewport = document.createElement('b');
+    viewport.className = 'mode-viewport';
+    viewport.append(drum);
+    strip.append(viewport);
     for(let i=0;i<3;i++) drum.append(document.createElement('b'));
     let snap, verticalDrum=true;
     function preview(offset,finish=false,vertical=verticalDrum){
@@ -121,7 +126,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             item.style.setProperty('--focus',focus);
         }
     }
-    function settle(from){
+    function settle(from,gliding=false){
         cancelAnimationFrame(frame);
         if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
         const duration=180+Math.min(1.5,Math.abs(from))*220;
@@ -129,7 +134,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         function tick(now){
             const progress=Math.max(0,(now-start)/duration);
             if(progress>=1 || reduced.matches) return stopTravel();
-            const eased=progress*progress*(3-2*progress);
+            const eased=gliding ? 1-(1-progress)**3 : progress*progress*(3-2*progress);
             paint(from*(1-eased));
             frame=requestAnimationFrame(tick);
         }
@@ -232,7 +237,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         ignoreClick = false;
         if(phone()) return;
         clearTimeout(clickTimer);
-        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:current.offsetWidth};
+        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:current.offsetWidth,time:event.timeStamp};
     };
     root.onpointermove = event=>{
         if(pointer?.id!==event.pointerId) return;
@@ -247,7 +252,8 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
                 cancelAnimationFrame(frame);
                 pointer.origin=offset;
             }
-            paint(pointer.origin+dx*rtl()/pointer.step);
+            trackDial(pointer,dx*rtl()/pointer.step,event.timeStamp);
+            paint(pointer.origin+pointer.position);
             return;
         }
         if(pointer.axis!=='y' || dy>-18) return;
@@ -265,10 +271,11 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         const axis = pointer.axis;
         if(axis==='x'){
             const position=pointer.origin+dx*rtl()/pointer.step;
-            const step=Math.round(-position);
+            const drift=dialMomentum(pointer,event.timeStamp);
+            const step=Math.round(-position-drift);
             const mode=at(step);
             if(mode!==root.dataset.selectedMode) choose(mode,step);
-            settle(position+step);
+            settle(position+step,drift*(position+step)<0);
         }
         pointer=null;
         if(axis==='y' && menu.matches(':popover-open')){

@@ -1,10 +1,11 @@
 import { validWork, isWorkMode } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
+import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit } from './src/motion.mjs';
+import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
@@ -23,6 +24,7 @@ import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
+let welcomePending = firstVisit();
 const t = key => translate(key, preferences.language);
 const locale = () => languages[preferences.language];
 
@@ -2834,15 +2836,20 @@ sharePay.className = 'app-button share-pay';
 sharePay.append(icon('share'));
 const workFilter = document.createElement('div');
 workFilter.id = 'workFilter';
+const expandSchedule = document.createElement('button');
+expandSchedule.type = 'button';
+expandSchedule.className = 'expand-schedule';
 function placeWorkFilter(){
     const host = dayHabitsList.querySelector('.work-panel');
     workFilter.hidden = dayPage.classList.contains('hidden') || !host || !workFilter.childElementCount;
     const card = host?.querySelector('.pay-card');
     const showShare = card && !workFilter.hidden;
     if(!showShare) sharePay.remove();
+    const showExpand = phoneViewport.matches && host?.classList.contains('schedule') && !workFilter.hidden;
+    if(!showExpand) expandSchedule.remove();
     if(phoneViewport.matches){
-        if(showShare && sharePay.nextElementSibling!==burgerBtn) burgerBtn.before(sharePay);
-        const anchor = showShare ? sharePay : burgerBtn;
+        const anchor = showShare ? sharePay : showExpand ? expandSchedule : burgerBtn;
+        if(anchor!==burgerBtn && anchor.nextElementSibling!==burgerBtn) burgerBtn.before(anchor);
         if(workFilter.nextElementSibling!==anchor) anchor.before(workFilter);
     } else if(card){
         if(showShare && sharePay.parentElement!==card) card.append(sharePay);
@@ -3113,6 +3120,7 @@ function syncDayNavigationState(){
 }
 
 function refreshCalendarDate(){
+    workUI.updateTime();
     const current = new Date();
     const todayKey = formatDateKey(current);
     if(todayKey === renderedTodayKey) return false;
@@ -4020,6 +4028,9 @@ function updateOptions(translate = false){
 
 for(const input of modeChecks) input.onchange = () => {
     const modes = preferences.modeOrder.filter(mode=>modeChecks.some(item=>item.checked && item.value===mode));
+    setVisibleModes(modes);
+};
+function setVisibleModes(modes){
     if(!modes.length) return updateOptions();
     savePreference('modes',modes);
     const nextDay = visibleMode(mobileDayMode);
@@ -4032,7 +4043,18 @@ for(const input of modeChecks) input.onchange = () => {
     mobileDayMode = nextDay;
     expandedMonthMode = nextMonth;
     syncHomeModeControl();
+}
+const replayWelcome = document.getElementById('replayWelcome');
+replayWelcome.prepend(icon('tip'));
+replayWelcome.onclick = ()=>{
+    closeNavPanel();
+    showWelcome({preferences,t,apply:setVisibleModes,replay:true});
 };
+function startPrompts(){
+    if(!welcomePending) return goalUI.maybePrompt();
+    welcomePending=false;
+    showWelcome({preferences,t,apply:setVisibleModes});
+}
 for(const button of paletteButtons) button.onclick = () => {
     savePreference(preferences.theme === 'dark' ? 'palette' : 'lightPalette',button.dataset.palette);
     feedback(button);
@@ -4160,7 +4182,7 @@ function navigateDay(step,replace=false,dial=null){
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
     if(dial){
-        pullDay(dayHabitsList,dayTitle,step,dial);
+        pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? -step : step,dial);
     } else slideDayContent(step);
 }
 
@@ -4169,11 +4191,11 @@ function bindDial(button,modeStep=null,preview=null){
     function turn(step,replace,vertical=false){
         if(modeStep) return modeStep(step,vertical);
         const now = performance.now();
-        navigateDay(step,replace,{vertical,elapsed:now-lastTick});
+        navigateDay(step,replace,{vertical,dragged:!!press?.active,elapsed:now-lastTick});
         lastTick = now;
     }
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
-    const scrollDirection = () => preferences.reverseScroll ? -1 : 1;
+    const scrollDirection = () => !modeStep && preferences.reverseScroll ? -1 : 1;
     const stepWidth = 32;
     const pill = modeStep ? button : button.parentElement;
     button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
@@ -4190,7 +4212,7 @@ function bindDial(button,modeStep=null,preview=null){
         const format = ['notes','badging'].includes(mobileDayMode)
             ? (compact ? {month:'numeric'} : {month:'short',year:'numeric'})
             : (compact ? {day:'numeric'} : {day:'numeric',month:'short'});
-        press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,format};
+        press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,format,time:event.timeStamp};
         button.setPointerCapture(event.pointerId);
     });
     button.addEventListener('pointermove',event=>{
@@ -4205,6 +4227,7 @@ function bindDial(button,modeStep=null,preview=null){
             pill.classList.add('is-scrubbing');
         }
         const dx = (press.vertical ? vertical : horizontal)*scrollDirection();
+        trackDial(press,dx/stepWidth,event.timeStamp);
         const count = Math.round(dx/stepWidth);
         if(count !== press.count && Math.abs(dx-press.count*stepWidth) > stepWidth*.58){
             turn(count-press.count,press.moved === true,press.vertical);
@@ -4221,6 +4244,15 @@ function bindDial(button,modeStep=null,preview=null){
     function finish(event){
         if(press?.id !== event.pointerId) return;
         const active = press.active;
+        if(active && event.type==='pointerup'){
+            const drift=dialMomentum(press,event.timeStamp);
+            const distance=press.position-press.count;
+            if(distance*drift>0 && Math.abs(distance+drift)>.58){
+                const extra=Math.sign(drift);
+                turn(extra,press.moved===true,press.vertical);
+                preview?.(distance-extra,false,press.vertical);
+            }
+        }
         press = null;
         pill.classList.remove('is-scrubbing');
         delete button.dataset.preview;
@@ -4877,7 +4909,7 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
-    preferences,savePreference,workScope,workFilter,sharePay,placeWorkFilter,vertical:()=>phoneViewport.matches,
+    preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
         const bytes = value=>new Blob([JSON.stringify(value)]).size;
@@ -5147,7 +5179,7 @@ function receiveSyncedView(value){
         initialSynced = true;
         markHomeRenderDirty();
         router();
-        queueMicrotask(() => goalUI.maybePrompt());
+        queueMicrotask(startPrompts);
     } else {
         renderVisibleDataAfterFullChange();
     }
@@ -5465,7 +5497,7 @@ function initLocalPreview(){
     }, storage);
     syncClient.receive(previewServer, true);
     updateUndoButton();
-    queueMicrotask(() => goalUI.maybePrompt());
+    queueMicrotask(startPrompts);
 }
 
 (async function initApp(){

@@ -1,5 +1,6 @@
 import { stylePicker } from './picker.mjs';
 import { icon } from './icons.mjs';
+import { dismissOutside } from './dialog.mjs';
 import { shiftMonth, goalsByMonth, nextGoalPrompt, updateGoals, hasHabitPeriod } from './monthly-goals.mjs';
 
 function node(tag, label, className){
@@ -11,21 +12,11 @@ function node(tag, label, className){
 
 export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, enabled, savePlan, createId }){
     const prompted = new Set();
-    function outside(event){
-        const box = dialog.getBoundingClientRect();
-        return event.target === dialog && (event.clientX < box.left || event.clientX > box.right
-            || event.clientY < box.top || event.clientY > box.bottom);
-    }
-    let startedOutside = false;
-    dialog.addEventListener('pointerdown', event => { startedOutside = outside(event); });
-    dialog.addEventListener('click', event => {
-        if(startedOutside && outside(event)){
-            const form = dialog.querySelector('form');
-            const submit = form?.querySelector('[type=submit]');
-            if(!submit || form.dataset.edited !== 'true') dialog.close();
-            else if(!submit.disabled) form.requestSubmit(submit);
-        }
-        startedOutside = false;
+    dismissOutside(dialog,()=>{
+        const form = dialog.querySelector('form');
+        const submit = form?.querySelector('[type=submit]');
+        if(!submit || form.dataset.edited !== 'true') dialog.close();
+        else if(!submit.disabled) form.requestSubmit(submit);
     });
     const plans = () => readPlans() || {};
     const overview = () => goalsByMonth(plans(),todayMonth(),readHabits());
@@ -313,7 +304,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             setup(month && month <= todayMonth() ? month : todayMonth());
         },
         maybePrompt(){
-            if(!enabled() || dialog.open || document.querySelector('#navPanel[aria-hidden="false"],[aria-modal="true"].flex')) return;
+            if(!enabled() || document.querySelector('dialog[open],#navPanel[aria-hidden="false"],[aria-modal="true"].flex')) return;
             prompt(false);
         },
         reset(){ drafts.clear(); prompted.clear(); if(dialog.open) dialog.close(); }

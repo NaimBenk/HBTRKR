@@ -45,3 +45,32 @@ test('calendar pans both axes without a false tap and preserves native scroll, z
     drag();
     assert.deepEqual([x,y],[152,142]);
 });
+
+test('a diagonal fling decays on the same path and stops on new input or a paused release',async t=>{
+    const screen=new EventTarget();
+    let next;
+    const env={
+        window:screen, matchMedia:()=>({matches:false}),
+        requestAnimationFrame:fn=>{ next=fn; return 1; },
+        cancelAnimationFrame:()=>{ next=null; }
+    };
+    for(const [key,value] of Object.entries(env)){
+        const old=Object.getOwnPropertyDescriptor(globalThis,key);
+        t.after(()=>old ? Object.defineProperty(globalThis,key,old) : delete globalThis[key]);
+        globalThis[key]=value;
+    }
+    const {trackVelocity,glide}=await import('../src/calendar-pan.mjs?inertia');
+    const drag={vx:0,vy:0,time:0}, steps=[];
+    const start=time=>glide({isConnected:true,offsetWidth:300},drag,time,(_,x,y)=>steps.push([x,y]));
+    trackVelocity(drag,16,-8,16);
+    trackVelocity(drag,16,-8,32);
+    start(35);
+    const time=performance.now();
+    for(let i=1;i<=5;i++) next(time+i*16);
+    assert.ok(steps.every(([x,y])=>x>0 && y===-x/2));
+    assert.ok(steps[4][0]<steps[1][0]);
+    screen.dispatchEvent(new Event('pointerdown'));
+    assert.equal(next,null);
+    start(200);
+    assert.equal(next,null);
+});

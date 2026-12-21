@@ -1,6 +1,20 @@
 // Animate direct interactions only. Receiving a snapshot must never replay entrances.
 const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true};
 const playing = new WeakMap();
+
+// Measure in ticks so both the compact dial and the wide wheel settle alike.
+export function trackDial(drag,position,time){
+    const elapsed=Math.max(8,time-drag.time);
+    drag.speed=(drag.speed || 0)*.35 + (position-(drag.position || 0))/elapsed*.65;
+    drag.position=position;
+    drag.time=time;
+}
+
+export function dialMomentum(drag,time){
+    if(reduced.matches || time-drag.time>70 || !drag.speed) return 0;
+    return Math.max(-.32,Math.min(.32,drag.speed*48));
+}
+
 export function move(element, frames, duration = 190){
     if(!element?.animate || reduced.matches || document.hidden) return;
     playing.get(element)?.cancel();
