@@ -38,8 +38,9 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false})=>({name,rate,premium,from,until,doubleHoliday});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnchor,bindModeToggleSwipe}){
-    let selectedJob = '', showAll = false, plan = 0;
+export function createWorkUI({t,locale,today,id,notify,read,write,workScope,vertical,bindModeToggleSwipe}){
+    let selectedJob = '', showAll = true, plan = 0;
+    const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
     const dateLabel = (key,options={weekday:'short',day:'numeric',month:'short'}) =>
         new Date(key+'T12:00:00').toLocaleDateString(locale(),options);
@@ -51,7 +52,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
     document.body.append(dialog);
 
     function refresh(){
-        for(const section of document.querySelectorAll('.work-panel')) section.refresh();
+        for(const section of document.querySelectorAll('#dayPage:not(.hidden) .work-panel')) section.refresh();
     }
 
     async function change(key,before,after){
@@ -69,7 +70,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         return '';
     }
 
-    function editor(title,key,before){
+    function editor(title,key,before,removable=true){
         const form = el('form','work-form');
         const head = el('header','work-row');
         const heading = el('h2','',t(title));
@@ -89,7 +90,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
             else dialog.close();
             save.disabled = false;
         }
-        if(before){
+        if(before && removable){
             const remove = action(t('Supprimer'),()=>{
                 if(window.confirm(t('Supprimer cet élément ?'))) commit(null);
             },'trash','app-button work-danger');
@@ -152,6 +153,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         const start = field('Arrivée','time',timeText(old?.start ?? 540));
         const end = field('Sortie','time',stale ? '' : timeText(running ? minuteNow() : old?.end ?? 1020));
         const pause = field('Pause (min)','number',old?.pause || 0,{min:0,max:1439});
+        if(old && !running && read()[old.job]){
+            fields.append(action(t('Autre service ce jour'),()=>{ dialog.close(); editShift(old.date); },'add','app-button work-wide'));
+        }
         const preview = el('output','work-preview');
         const detail = el('p','work-wide frost-muted');
         fields.append(preview,detail);
@@ -194,7 +198,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         return card;
     }
 
-    function tabs(label,items,selected,change){
+    function tabs(label,items,selected,change,docked=false){
         const group = el('div','mobile-mode-toggle work-tabs');
         group.setAttribute('role','group');
         group.setAttribute('aria-label',t(label));
@@ -205,8 +209,63 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
             item.title = name;
             group.append(item);
         }
-        bindModeToggleSwipe(group,change);
+        bindModeToggleSwipe(group,change,docked ? vertical : ()=>false);
         return group;
+    }
+
+    function scope(label,items,selected,change){
+        workScope.replaceChildren();
+        workScope.hidden = items.length<2;
+        if(!workScope.hidden) workScope.append(tabs(label,items,selected,change,true));
+    }
+
+    function plans(){
+        const used = new Set([0,...records('slot').map(([,s])=>s.plan ?? 0),...records('plan').map(([,s])=>s.plan)]);
+        return [...used].sort().map(n=>[n,read()['plan-'+n]?.name || t('Planning')+' '+(n+1)]);
+    }
+
+    function managePlans(){
+        const box = el('div','job-manager');
+        const head = el('header','work-row');
+        const title = el('h2','',t('Mes plannings'));
+        title.id = 'workTitle';
+        head.append(title,namedButton(t('Fermer'),()=>dialog.close(),'cross'));
+        box.append(head);
+        const choices = plans();
+        function edit(n,label){
+            dialog.close();
+            const key = 'plan-'+n;
+            const before = read()[key];
+            const removable = n!==0 && !records('slot').some(([,slot])=>slot.plan===n);
+            const {field,fields,show} = editor('Planning',key,before,removable);
+            const name = field('Nom','text',label,{maxLength:40},true);
+            if(!removable && n!==0) fields.append(el('small','work-wide frost-muted',t('Vide ce planning avant de le supprimer.')));
+            show(()=>{
+                const value = name.value.trim();
+                if(!value) return t('Nom requis');
+                if(plans().some(([index,text])=>index!==n && text.toLowerCase()===value.toLowerCase())) return t('Ce nom est déjà utilisé.');
+                plan=n;
+                return {type:'plan',plan:n,name:value};
+            });
+            name.select();
+        }
+        for(const [n,label] of choices) box.append(action(label,()=>edit(n,label),'edit','app-button'));
+        const legacy = records('slot').filter(([,slot])=>slot.plan===undefined);
+        if(legacy.length){
+            const details = el('details','work-details');
+            details.append(el('summary','',t('Anciens créneaux')));
+            for(const [key,slot] of legacy){
+                details.append(action(slot.name+' · '+slot.date,()=>{
+                    dialog.close();
+                    editSlot(slot.date,key);
+                },'edit','app-button'));
+            }
+            box.append(details);
+        }
+        const free = [0,1,2].find(i=>!choices.some(([n])=>n===i));
+        if(free!==undefined) box.append(action(t('Nouveau planning'),()=>edit(free,t('Planning')+' '+(free+1)),'add'));
+        dialog.replaceChildren(box);
+        dialog.showModal();
     }
 
     function manageJobs(){
@@ -269,30 +328,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         dialog.showModal();
     }
 
-    function renderPay(section,key,month){
+    function renderPay(section,key){
         const jobs = records('job');
         const active = read().running;
         const period = key.slice(0,7);
         const rows = records('shift').filter(([,s])=>s.date.startsWith(period)).sort(sortByTime);
         const names = new Map(jobs.map(([k,v])=>[k,v.name]));
         for(const [,shift] of rows) if(!names.has(shift.job)) names.set(shift.job,shift.terms.name);
-        if(!names.has(selectedJob) && !(selectedJob==='all' && names.size>1)) selectedJob = names.keys().next().value || '';
+        if(!names.has(selectedJob)) selectedJob = names.keys().next().value || '';
         if(!jobs.length) section.append(action(t('Nouvel emploi'),()=>editJob(),'add'));
-        if(names.size){
-            const choices = [...names];
-            if(choices.length>1) choices.unshift(['all',t('Tous')]);
-            const strip = el('div','job-strip');
-            const selector = tabs('Emploi',choices,selectedJob,value=>{ selectedJob=value; refresh(); });
-            selector.style.minWidth = Math.min(choices.length,3)*4+'rem';
-            if(choices.length>3) selector.style.minWidth = choices.length*5.5+'rem';
-            strip.append(selector);
-            section.append(strip);
-            requestAnimationFrame(()=>{
-                if(!strip.isConnected || strip.scrollWidth<=strip.clientWidth) return;
-                const current = selector.querySelector('[aria-pressed=true]');
-                strip.scrollLeft = current.offsetLeft-(strip.clientWidth-current.clientWidth)/2;
-            });
-        }
+        scope('Emploi',[...names],selectedJob,value=>{ selectedJob=value; refresh(); });
+        share.hidden = true;
         if(active){
             const stop = action(t('Pointer la sortie'),()=>editShift(active.date,'running'),'clock','app-button work-danger');
             const line = el('div','work-row');
@@ -304,20 +350,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
             return;
         }
         const job = read()[selectedJob];
-        if(job?.type==='job'){
-            const controls = el('div','work-row work-actions');
-            if(!active && (month ? period===today().slice(0,7) : key===today())){
-                controls.append(action(t('Pointer l’arrivée'),async ()=>{
-                    const problem = await change('running',undefined,{type:'running',entryId:id(),date:today(),start:minuteNow(),job:selectedJob,terms:termsOf(job)});
-                    if(problem) notify(problem,'error');
-                },'clock','app-button app-button--primary'));
-            }
-            controls.append(action(t('Ajouter un pointage'),()=>editShift(key),'add'));
-            section.append(controls);
-        }
-        const filtered = rows.filter(([,s])=>selectedJob==='all' || s.job===selectedJob);
+        const filtered = rows.filter(([,s])=>s.job===selectedJob);
         const shifts = filtered.map(([,shift])=>shift);
-        section.append(payCard(shifts,t('Paye estimée')+' · '+dateLabel(key,{month:'long',year:'numeric'})));
+        section.append(payCard(shifts,t('Paye estimée')+' · '+names.get(selectedJob)));
         const days = new Map();
         const count = new Date(+period.slice(0,4),+period.slice(5),0).getDate();
         for(let i=1;i<=count;i++){
@@ -326,22 +361,20 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
             if(entries.length || showAll) days.set(date,entries);
         }
         section.append(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();}));
-        if(selectedJob!=='all'){
-            const share = action(t('Partager le relevé'),()=>report(names.get(selectedJob),period,days),'download');
-            share.disabled = !shifts.length;
-            section.append(share);
-        }
+        share.hidden = !shifts.length;
+        share.onclick = ()=>report(names.get(selectedJob),period,days);
         if(!days.size) section.append(el('p','work-empty frost-muted',t('Aucun pointage.')));
         for(const [date,entries] of days){
             if(!entries.length){
-                const empty = action(dateLabel(date)+' · —',()=>editShift(date),null,'work-entry empty-shift');
-                empty.disabled = !jobs.length || (selectedJob!=='all' && !job);
+                const empty = action(dateLabel(date),()=>editShift(date),null,'work-entry empty-shift');
+                empty.append(el('span','','—'));
+                empty.disabled = !job;
                 section.append(empty);
             }
             for(const [entry,shift] of entries){
                 const sum = paySummary([shift]);
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
-                row.append(el('strong','',dateLabel(date)+(selectedJob==='all'?' · '+shift.terms.name:'')+(payFactor(shift)===2?' · ×2':' ')),
+                row.append(el('strong','',dateLabel(date)+(payFactor(shift)===2?' · ×2':' ')),
                     el('bdi','',money(sum.pay)),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
                     (shift.pause?' · '+t('Pause (min)')+' '+shift.pause:'')),el('small','',duration(sum.total)));
                 section.append(row);
@@ -388,7 +421,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         show(()=>{
             if(!name.value.trim()) return old ? null : t('Nom requis');
             if(!chosen.size) return t('Choisis au moins un jour.');
-            const slot = {type:'slot',plan,name:name.value.trim(),date:old?.date || date,start:+start.value,end:+end.value,color,
+            const slot = {type:'slot',plan:old ? old.plan ?? 0 : plan,name:name.value.trim(),date:old?.date || date,start:+start.value,end:+end.value,color,
                 days:[...chosen].sort(),until:''};
             if(!validEntry(key,slot)) return t('Vérifie les horaires et les valeurs.');
             const clash = records('slot').find(([other,s])=>other!==key && overlaps(s,slot));
@@ -444,37 +477,20 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
     }
 
     function renderSchedule(section,state){
-        const {date,week,month} = state;
+        const {date,week} = state;
         const monday = offsetDate(date,-weekday(date));
         const dates = week ? Array.from({length:7},(_,i)=>offsetDate(monday,i)) : [date];
-        section.append(tabs('Planning',[0,1,2].map(n=>[n,t('Planning')+' '+(n+1)]),plan,value=>{plan=Number(value); refresh();}));
+        const choices = plans();
+        if(!choices.some(([n])=>n===plan)) plan=0;
+        scope('Planning',choices,plan,value=>{ plan=Number(value); refresh(); });
+        share.hidden = true;
         const slots = records('slot').filter(([,slot])=>(slot.plan ?? 0)===plan).sort(([,a],[,b])=>a.start-b.start);
-        const toolbar = el('div','work-row');
-        if(!month){
-            toolbar.append(action(t(week?'Jour':'Semaine'),()=>{
-                state.week=!week;
-                section.refresh();
-            },'calendar'));
-        }
-        toolbar.append(action(t('Ajouter un créneau'),()=>editSlot(date),'add','app-button app-button--primary'));
-        section.append(toolbar);
-        if(matchMedia('(pointer:coarse)').matches) section.append(el('small','frost-muted',t('Maintiens puis glisse pour choisir les horaires.')));
-        if(week && month && slots.some(([,slot])=>slot.plan===undefined)){
-            const navigation = el('div','work-row week-nav');
-            const move = direction=>{
-                const next = offsetDate(monday,direction*7);
-                const first = state.period+'-01';
-                state.date = next<first ? first : next;
-                setAnchor(state.date);
-                section.refresh();
-            };
-            const prev = namedButton(t('Semaine précédente'),()=>move(-1),'next');
-            const next = namedButton(t('Semaine suivante'),()=>move(1),'next');
-            prev.disabled = monday.slice(0,7)!==state.period || monday.endsWith('-01');
-            next.disabled = offsetDate(monday,7).slice(0,7)!==state.period;
-            navigation.append(prev,el('strong','',dateLabel(monday,{day:'numeric',month:'short'})+' – '+dateLabel(dates[6],{day:'numeric',month:'short'})),next);
-            section.append(navigation);
-        }
+        const layout = tabs('Planning',[['day',t('Jour')],['week',t('Semaine')]],week?'week':'day',mode=>{
+            state.week=mode==='week';
+            section.refresh();
+        });
+        layout.classList.add('schedule-layout');
+        section.append(layout);
         const columns = dates.map(key=>slots.filter(([,slot])=>occurs(slot,key)));
         const shown = columns.flat();
         const from = Math.min(4,...shown.map(([,slot])=>Math.floor(slot.start/60)));
@@ -487,12 +503,12 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         for(let h=from;h<to;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
         dates.forEach((key,i)=>{
-            const header = action(dateLabel(key,{weekday:'short',day:'numeric'}),()=>openDay('schedule',key),null,'schedule-date');
-            if(holidayName(key)){
-                header.append(icon('flag'));
-                header.title = holidayName(key);
-            }
-            if(key===now) header.setAttribute('aria-current','date');
+            const header = action(dateLabel(key,{weekday:week?'short':'long'}),()=>{
+                state.date=key;
+                state.week=!week;
+                section.refresh();
+            },null,'schedule-date');
+            if(weekday(key)===weekday(now)) header.setAttribute('aria-current','date');
             header.style.gridColumn = i+2;
             const column = el('div','schedule-column');
             column.style.gridColumn = i+2;
@@ -528,9 +544,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
         });
     }
 
-    function panel(mode,date,month){
+    function panel(mode,date){
         const section = el('section','work-panel '+mode);
-        const state = {date,week:true,month,period:date.slice(0,7)};
+        const state = {date:today(),week:true};
         section.refresh = ()=>{
             const old = section.querySelector('.schedule-scroll');
             section.replaceChildren();
@@ -539,14 +555,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,openDay,setAnc
                 const grid = section.querySelector('.schedule-scroll');
                 grid.scrollTop = old?.scrollTop || 0;
                 if(old && old.querySelector('.week') && state.week) grid.scrollLeft = old.scrollLeft;
-            } else renderPay(section,date,month);
+            } else renderPay(section,date);
         };
         section.refresh();
         return section;
     }
-    function add(mode,date){
-        if(mode==='schedule') editSlot(date);
-        else editShift(date);
-    }
-    return {panel,refresh,add,manageJobs};
+    return {panel,refresh,manageJobs,managePlans};
 }

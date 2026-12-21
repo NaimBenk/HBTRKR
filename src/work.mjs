@@ -67,6 +67,7 @@ const recordId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) 
 
 export function validEntry(id,item){
     if(!recordId(id) || !item || typeof item!=='object' || Array.isArray(item)) return false;
+    if(item.type==='plan') return number(item.plan,2) && id==='plan-'+item.plan && name(item.name);
     if(item.type==='job') return id!=='running' && terms(item);
     if(!dateKey(item.date) || !time(item.start)) return false;
     if(item.type==='slot'){

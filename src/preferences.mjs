@@ -1,6 +1,13 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Travail','Work','العمل','Trabajo'],
+    ['Application','App','التطبيق','Aplicación'],
+    ['Anciens créneaux','Previous time slots','الفترات السابقة','Franjas anteriores'],
+    ['Mes plannings','My schedules','جداولي','Mis horarios'],
+    ['Nouveau planning','New schedule','جدول جديد','Nuevo horario'],
+    ['Vide ce planning avant de le supprimer.','Clear this schedule before deleting it.','أفرغ الجدول قبل حذفه.','Vacía el horario antes de eliminarlo.'],
+    ['Autre service ce jour','Another shift that day','وردية أخرى في نفس اليوم','Otro turno ese día'],
     ['Mes emplois','My jobs','أعمالي','Mis empleos'],
     ['Paye ×2 les jours fériés','Double pay on public holidays','أجر مضاعف في العطل الرسمية','Pago doble en festivos'],
     ['Partager le relevé','Share timesheet','مشاركة كشف الساعات','Compartir registro'],

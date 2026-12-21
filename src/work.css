@@ -120,8 +120,6 @@
 .app-header-inner > #noteScope button { flex-direction:column; gap:.1rem; font-size:.62rem; }
 .app-header-inner > #noteScope button span { max-width:100%; }
 .app-header-inner > #noteScope button .line-icon { width:.85rem; height:.85rem; }
-.job-strip { min-width:0; overflow-x:auto; scrollbar-width:thin; }
-.job-strip .work-tabs { touch-action:pan-x pan-y; }
 .badging > .app-button { gap:.45rem; }
 .time-report p { text-wrap:balance; }
 #dayPage .schedule-scroll:has(.week) { max-height:clamp(14rem,calc(100dvh - 28rem),45rem); }
@@ -163,3 +161,39 @@
   .time-report table { font-size:10pt; }
   .time-report tr { break-inside:avoid; }
 }
+
+/* Work views use the day shell without its day-specific controls. */
+#dayPage:is([data-content-mode=badging],[data-content-mode=schedule]) .mobile-day-subline,
+#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack :is(#dayAdd,#mobileDayColor),
+#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack #dockCapsule:not(:has(#undoButton:enabled,#redoButton:enabled)),
+.work-links:not(:has(button:not([hidden]))) { display:none; }
+#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack #dockCapsule { --base-steps:0; }
+#workScope { pointer-events:auto; min-width:0; }
+#workScope[hidden] { display:none; }
+.app-header-inner > #workScope { grid-area:1/3; justify-self:end; margin-inline-end:3.35rem; width:min(19rem,calc(100% - 3.8rem)); overflow-x:auto; scrollbar-width:thin; }
+#workScope .work-tabs { user-select:none; -webkit-user-select:none; }
+.app-header-inner #workScope .work-tabs { min-width:calc(var(--mode-count)*4.2rem); height:2.8rem; }
+#actionDock #workScope { max-height:min(48dvh,21rem); overflow-y:auto; scrollbar-width:none; border-radius:2rem; }
+#actionDock #workScope .work-tabs {
+  width:var(--dock-size); height:min(45dvh,calc(var(--mode-count)*6.8rem));
+  min-height:calc(var(--mode-count)*3rem); grid-template-columns:1fr;
+  grid-template-rows:repeat(var(--mode-count),minmax(0,1fr)); touch-action:pan-x;
+}
+#actionDock #workScope .work-tabs::before {
+  width:auto; inset-inline:.2rem; bottom:auto; height:calc((100% - .4rem)/var(--mode-count));
+  transform:translate3d(0,calc(var(--mode-position,0)*100%),0);
+}
+#actionDock #workScope button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
+#actionDock:has(#workScope:not([hidden])) #burgerBtn { translate:0; }
+.schedule-layout { width:min(15rem,100%); justify-self:center; }
+.schedule-date { text-transform:capitalize; }
+#dayPage .schedule-scroll,#dayPage .schedule-scroll:has(.week) { max-height:clamp(16rem,calc(100dvh - 19rem),55rem); }
+.badging .empty-shift { font-size:.8rem; padding:.6rem 1rem; border-radius:.85rem; }
+.badging .empty-shift:enabled:hover { color:var(--frost-ink); }
+.work-panel.badging { gap:.45rem; }
+.pay-card small { overflow-wrap:anywhere; }
+
+.desktop-layout .schedule-grid.week { grid-template-columns:3rem repeat(7,minmax(0,1fr)); }
+.desktop-layout .schedule-slot { padding-inline:.25rem; }
+.desktop-layout .schedule-slot small { font-size:.65rem; }
+#actionDock #workScope:has(button:nth-child(5)) .work-tabs { touch-action:pan-y; }

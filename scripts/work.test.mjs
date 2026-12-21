@@ -94,3 +94,11 @@ test('permanent plans repeat before and after the edit date and stay independent
     assert.equal(validWork({template:{...template,plan:2}}),true);
     assert.equal(validWork({template:{...template,plan:3}}),false);
 });
+
+test('named weekly plans are limited to three distinct storage keys',()=>{
+    const plan = {type:'plan',plan:1,name:'Cours'};
+    assert.equal(validWork({'plan-1':plan}),true);
+    assert.equal(validWork({'plan-2':plan}),false);
+    assert.equal(validWork({'plan-3':{...plan,plan:3}}),false);
+    assert.equal(validWork({'plan-1':{...plan,name:'  '}}),false);
+});

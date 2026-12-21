@@ -1014,23 +1014,22 @@ button:active:not(:disabled) { transform: scale(.97); }
     </div>
     <section class="nav-section">
       <button type="button" id="menuCalendar" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M7 3v4m10-4v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 13h2m4 0h2m-8 4h2"/></svg><span>Calendrier</span></button>
-      <button type="button" class="nav-action" id="menuJobs"><span>Mes emplois</span></button>
       <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
         <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
         <span>Options</span>
         <svg class="line-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
     </section>
+    <section class="nav-section work-links">
+      <h3>Travail</h3>
+      <button type="button" class="nav-action" id="menuPlans"><span>Mes plannings</span></button>
+      <button type="button" class="nav-action" id="menuJobs"><span>Mes emplois</span></button>
+      <button type="button" class="nav-action" id="menuReport" hidden><span>Partager le relevé</span></button>
+    </section>
     <section class="nav-section goals-links">
+      <h3>Habitudes</h3>
       <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
       <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
-    </section>
-    <section class="nav-section">
-      <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
-      <div class="support-links">
-        <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
-        <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
-      </div>
     </section>
     <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
     </div>
@@ -1120,6 +1119,14 @@ button:active:not(:disabled) { transform: scale(.97); }
       <div class="nav-pair">
         <button type="button" id="menuImport" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
         <button type="button" id="menuExport" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Exporter</span></button>
+      </div>
+    </section>
+    <section class="nav-section">
+      <h3>Application</h3>
+      <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
+      <div class="support-links">
+        <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
+        <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
       </div>
     </section>
     </div>
