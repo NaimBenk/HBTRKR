@@ -10,6 +10,8 @@
 .wheel-menu > .aimed,.wheel-menu > button:hover,.mode-wheel > button:hover { background:var(--hover); }
 .mode-choices { grid-template-columns:1fr; }
 .mode-choices > div { display:grid; grid-template-columns:1fr 2.45rem 2.45rem; gap:.25rem; }
+#jobOrderSection { margin-block:1rem; }
+#jobOrder span { align-self:center; font-size:.84rem; padding-inline:.8rem; overflow-wrap:anywhere; }
 .mode-choices label { justify-content:flex-start; padding-inline:.8rem; gap:.65rem; }
 .mode-choices button { display:grid; place-items:center; border-radius:50%; }
 .mode-choices button:disabled,.week-nav button:disabled { opacity:.28; cursor:default; }
@@ -103,7 +105,7 @@
 #modesTitle + .tutorial-hint { color:var(--frost-muted); font-size:.8rem; line-height:1.45; }
 #dayPage:is([data-content-mode=schedule],[data-content-mode=badging]) .day-heading { margin-bottom:.85rem; }
 #dayPage:is([data-content-mode=schedule],[data-content-mode=badging]) #dayTitle {
-  font-size:clamp(1.45rem,4vw,2.1rem); line-height:1.2; padding-block:1.15rem .3rem;
+  padding-block:1.15rem .3rem;
 }
 #dayPage .schedule-scroll { max-height:clamp(15rem,calc(100dvh - 24rem),45rem); }
 .desktop-layout #dayHabitsList.work-host { max-width:min(70rem,calc(var(--workspace) - 9rem)); }
@@ -132,7 +134,7 @@
 .mode-wheel { overflow:hidden; gap:0; padding:.2rem; perspective:22rem; }
 .mode-wheel > button:not([hidden]) { flex:1; min-width:0; overflow:hidden; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; color:var(--frost-muted); }
 .mode-wheel > button[hidden] { display:none; }
-.mode-wheel > button[aria-pressed=true] { flex:1.25; background:var(--success-bg); color:var(--success-ink); border:1px solid var(--success-edge); }
+.mode-wheel > button[aria-pressed=true] { flex:1; background:var(--success-bg); color:var(--success-ink); border:1px solid var(--success-edge); }
 .mode-wheel > button:not([aria-pressed=true]) span { opacity:.84; transform:scale(.94); }
 .work-tabs { width:100%; min-width:0; }
 .work-tabs button { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:.65rem .25rem; }
@@ -181,7 +183,6 @@
 }
 #actionDock :is(#workScope,#workFilter) button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
 #actionDock:has(#workScope:not([hidden])) #burgerBtn { translate:0; }
-.schedule > #workFilter { width:min(15rem,100%); justify-self:center; }
 .schedule-date { text-transform:capitalize; }
 #dayPage .schedule-scroll,#dayPage .schedule-scroll:has(.week) { max-height:clamp(16rem,calc(100dvh - 19rem),55rem); }
 .badging .empty-shift { font-size:.8rem; padding:.6rem 1rem; border-radius:.85rem; }
@@ -199,8 +200,10 @@
 .time-report strong { display:block; margin-top:.55rem; }
 .mode-wheel { position:relative; }
 .mode-reel { display:none; position:absolute; inset:.2rem; pointer-events:none; perspective:18rem; }
-.mode-wheel.rolling .mode-reel { display:block; }
-.mode-wheel.rolling button span { visibility:hidden; }
+.mode-wheel:is(.rolling,.travelling) .mode-reel { display:block; }
+.mode-wheel:is(.rolling,.travelling) button span { visibility:hidden; }
+.mode-wheel.travelling .mode-reel span { left:0; width:var(--label-width); color:var(--frost-muted); }
+.mode-wheel.travelling .mode-reel .centered { color:var(--success-ink); }
 .mode-reel span { position:absolute; left:33.333%; width:33.333%; top:50%; translate:0 -50%; text-align:center; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; }
 .mode-reel .centered { color:var(--success-ink); }
 .work-fields label[hidden] { display:none; }

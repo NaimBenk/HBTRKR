@@ -38,7 +38,7 @@ const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,workScope,workFilter,placeWorkFilter,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,placeWorkFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = true, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -62,7 +62,39 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
         startedOutside=false;
     };
 
+    const orderGroup = document.getElementById('jobOrder');
+    function orderedJobs(){
+        const ranks = new Map(preferences.jobOrder.map((key,i)=>[key,i]));
+        return records('job').sort(([a],[b])=>(ranks.get(a) ?? ranks.size)-(ranks.get(b) ?? ranks.size));
+    }
+    function renderJobOrder(){
+        const jobs = orderedJobs();
+        orderGroup.parentElement.hidden = jobs.length<2;
+        orderGroup.replaceChildren();
+        if(jobs.length<2) return;
+        jobs.forEach(([key,job],index)=>{
+            const row = el('div');
+            row.append(el('span','',job.name));
+            for(const step of [-1,1]){
+                const target = index+step;
+                const move = namedButton(t(step<0?'Monter':'Descendre')+' · '+job.name,()=>{
+                    const order = jobs.map(([id])=>id);
+                    order.splice(index,1);
+                    order.splice(target,0,key);
+                    savePreference('jobOrder',order);
+                    refresh();
+                    const moved = orderGroup.children[target];
+                    const preferred = moved.querySelector(step<0?'button:first-of-type':'button:last-of-type');
+                    (preferred.disabled ? moved.querySelector('button:enabled') : preferred).focus({preventScroll:true});
+                },step<0?'up':'down');
+                move.disabled = target<0 || target>=jobs.length;
+                row.append(move);
+            }
+            orderGroup.append(row);
+        });
+    }
     function refresh(){
+        if(!document.getElementById('optionsPane').hidden) renderJobOrder();
         for(const section of document.querySelectorAll('#dayPage:not(.hidden) .work-panel')) section.refresh();
     }
 
@@ -173,7 +205,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
     function editShift(date,key=id()){
         const old = read()[key], running = key==='running';
         const stale = running && old.date!==today() && (offsetDate(old.date,1)!==today() || minuteNow()>=old.start);
-        const jobs = new Map(records('job'));
+        const jobs = new Map(orderedJobs());
         if(!jobs.size && !old) return editJob();
         if(old) jobs.set(old.job,old.terms);
         const {field,fields,show} = editor(running?'Pointer la sortie':old?'Modifier le pointage':'Ajouter un pointage',key,old);
@@ -297,7 +329,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
         title.id = 'workTitle';
         head.append(title,namedButton(t('Fermer'),()=>dialog.close(),'cross'));
         box.append(head);
-        for(const [key,job] of records('job')){
+        for(const [key,job] of orderedJobs()){
             const item = action(job.name,()=>{ dialog.close(); editJob(key); },'edit','work-entry');
             item.append(el('small','',job.hoursOnly?t('Horaires seuls'):money(job.rate)+'/h · '+money(job.premium)+'/h'+(job.doubleHoliday?' · ×2':'')));
             box.append(item);
@@ -321,7 +353,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
         const shifts = [];
         for(const [date,entries] of days){
             const label = dateLabel(date,{weekday:'short',day:'numeric'});
-            if(!entries.length && !salary) line([label,'—','—','—','—']);
             for(const [,s] of entries){
                 shifts.push(s);
                 line([label+(payFactor(s)===2?' ×2':''),timeText(s.start),timeText(s.end)+(s.end<s.start?' +1':''),timeText(s.pause),timeText(paySummary([s]).total)]);
@@ -362,7 +393,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
     function renderPay(section,key){
         workFilter.replaceChildren();
         workFilter.hidden=true;
-        const jobs = records('job');
+        const jobs = orderedJobs();
         const active = read().running;
         const period = key.slice(0,7);
         const rows = records('shift').filter(([,s])=>s.date.startsWith(period)).sort(sortByTime);
@@ -642,5 +673,5 @@ export function createWorkUI({t,locale,today,id,notify,read,write,workScope,work
         section.refresh();
         return section;
     }
-    return {panel,refresh,manageJobs,managePlans};
+    return {panel,refresh,manageJobs,managePlans,renderJobOrder};
 }

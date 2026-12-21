@@ -1,6 +1,6 @@
 import { icon } from './icons.mjs';
 
-const labels = {badging:'Pointage',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
+const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
 const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes'};
 
 function button(symbol,label){
@@ -71,8 +71,38 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
         }
     }
+    // Slide the whole strip across the fixed selection, including both edge labels.
+    let travel;
+    function stopTravel(){
+        travel?.cancel();
+        travel=null;
+        root.classList.remove('travelling');
+    }
+    function slideTo(step){
+        stopTravel();
+        const count = modes().length;
+        const left = count===2 ? 0 : -1;
+        const width = 100/(2-left);
+        const start = Math.min(0,-step)+left;
+        const axis = rtl();
+        for(const [i,item] of [...reel.children].entries()){
+            const index = start+i;
+            item.textContent=label(at(index));
+            const position = axis===1 ? index-left : 1-index;
+            item.style.transform='translateX('+position*100+'%)';
+            item.style.opacity='';
+            item.classList.toggle('centered',index===0);
+        }
+        root.style.setProperty('--label-width',width+'%');
+        root.classList.add('travelling');
+        travel=reel.animate([{transform:'translateX('+step*axis*width+'%)'},{transform:'none'}],
+            {duration:280+Math.abs(step)*40,easing:'cubic-bezier(.2,.75,.22,1)'});
+        travel.onfinish=stopTravel;
+    }
     root.renderMode = mode => {
-        const direction = mode===at(1) ? 1 : -1;
+        const list=modes();
+        const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
+        const direction=Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
         const changed = root.dataset.selectedMode !== mode;
         root.dataset.selectedMode = mode;
         for(const [item,key] of [[previous,at(-1)],[next,at(1)],[current,mode]]){
@@ -89,7 +119,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
                     if(node.textContent!==value) node.textContent=value;
                 }
                 if(changed && !root.classList.contains('is-scrubbing') && !reduced.matches){
-                    preview(direction);
+                    preview(Math.sign(direction));
                     preview(0,true);
                 }
                 continue;
@@ -98,10 +128,9 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             const text = document.createElement('span');
             text.textContent = label(key);
             item.replaceChildren(text);
-            if(changed && !phone() && !root.classList.contains('rolling') && !reduced.matches){
-                text.animate([{transform:'translateX('+direction*rtl()*75+'%) rotateY(45deg)',opacity:.15},{transform:'none',opacity:1}],{duration:225});
-            }
         }
+        if(phone() || reduced.matches) stopTravel();
+        else if(changed && !root.classList.contains('rolling') && root.offsetWidth) slideTo(direction);
     };
     function open(focus=false){
         const bounds = root.getBoundingClientRect();
@@ -182,6 +211,7 @@ export function bindWheel(root,preferences,t,select,phone,bindDial){
             ignoreClick = true;
         }
         if(pointer.axis==='x'){
+            stopTravel();
             root.classList.add('rolling');
             slide(dx);
             return;

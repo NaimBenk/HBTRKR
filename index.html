@@ -1088,11 +1088,15 @@ button:active:not(:disabled) { transform: scale(.97); }
       <h3 id="modesTitle">Modes visibles</h3>
       <p class="tutorial-hint">Glisse horizontalement pour tourner la molette ou vers le haut pour choisir un mode.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
-        <label><input type="checkbox" value="badging"><span>Pointage</span></label>
+        <label><input type="checkbox" value="badging"><span>Salaire</span></label>
         <label><input type="checkbox" value="schedule"><span>Planning</span></label>
         <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
         <label><input type="checkbox" value="tasks"><span>Tâches</span></label>
         <label><input type="checkbox" value="notes"><span>Notes</span></label>
+      </div>
+      <div id="jobOrderSection" hidden>
+        <h3 id="jobOrderTitle">Ordre des emplois</h3>
+        <div id="jobOrder" class="mode-choices" role="group" aria-labelledby="jobOrderTitle"></div>
       </div>
       <label class="setting-row compact-setting">
         <span>Date compacte</span>

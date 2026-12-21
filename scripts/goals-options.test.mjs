@@ -90,6 +90,8 @@ test('display preferences always leave a visible mode and unsupported gestures a
     assert.deepEqual(defaults.modes,['badging','schedule','habits','tasks','notes']);
     assert.deepEqual(prefs({modes:['habits','tasks','notes']}).modes,defaults.modes);
     assert.deepEqual(prefs({modeOrder:['notes','schedule','notes','unknown'],modes:['tasks','notes']}).modes,['notes','tasks']);
+    assert.deepEqual(defaults.jobOrder,[]);
+    assert.deepEqual(prefs({jobOrder:['second',null,'first','second',42]}).jobOrder,['second','first']);
     assert.equal(defaults.palette,'graphite');
     assert.equal(defaults.font,'system');
     for(const font of ['sans','serif']) assert.equal(prefs({font}).font,font);

@@ -842,6 +842,7 @@ function displayMenuOptions(open,animate=true){
     if(openStatusPalette){ openStatusPalette = null; renderStatusSettings(); }
     menuPane.hidden = open;
     optionsPane.hidden = !open;
+    if(open) workUI.renderJobOrder();
     menuOptions.setAttribute('aria-expanded',String(open));
     navPanel.scrollTop = 0;
     if(!animate) return;
@@ -2827,10 +2828,8 @@ function placeWorkFilter(){
     workFilter.hidden = dayPage.classList.contains('hidden') || !host || !workFilter.childElementCount;
     if(phoneViewport.matches){
         if(workFilter.nextElementSibling!==burgerBtn) burgerBtn.before(workFilter);
-    } else if(host){
-        if(host.classList.contains('schedule')) host.prepend(workFilter);
-        else host.querySelector('.pay-card')?.after(workFilter);
-    } else workFilter.remove();
+    } else if(host?.classList.contains('badging')) host.querySelector('.pay-card')?.after(workFilter);
+    else workFilter.remove();
 }
 const workScope = document.createElement('div');
 workScope.id = 'workScope';
@@ -4016,6 +4015,7 @@ function savePreference(key,value){
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
     applyPreferences(key);
     if(key !== 'language') return;
+    if(!optionsPane.hidden) workUI.renderJobOrder();
     clearTaskSelection();
     clearHabitSelection();
     notesUI.clear();
@@ -4838,7 +4838,7 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
-    workScope,workFilter,placeWorkFilter,vertical:()=>phoneViewport.matches,
+    preferences,savePreference,workScope,workFilter,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
         const bytes = value=>new Blob([JSON.stringify(value)]).size;

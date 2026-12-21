@@ -359,7 +359,7 @@
 :root[lang=ar] #dayTitle { line-height:1.35; }
 #dayPage[data-content-mode="notes"] #dayTitle { font-variant-numeric:tabular-nums; }
 #dayPage[data-permanent] + .day-bottom-stack .day-bottom-nav { display:none; }
-#dayPage[data-permanent] #dayTitle { font-size:clamp(1.95rem,8vw,2.7rem); line-height:1.08; }
+#dayPage[data-permanent][data-content-mode=notes] #dayTitle { font-size:clamp(1.95rem,8vw,2.7rem); line-height:1.08; }
 #dayPage[data-content-mode="notes"] .mobile-day-subline,
 #dayPage[data-content-mode="notes"] + .day-bottom-stack #mobileDayColor { display:none; }
 :is(#mobileDayModeToggle,#homeModeToggle) { width:16rem; max-width:100%; }
