@@ -3941,6 +3941,7 @@ function updateOptions(translate = false){
         stylePicker(select,t(select.id === 'swipeLeft' ? 'Vers la gauche' : 'Vers la droite'));
     }
     document.getElementById('gestureHelp').hidden = !swipeSettings.some(select=>select.value === 'flag');
+    document.getElementById('menuJobs').hidden = !modes.includes('badging');
     for(const id of ['menuGoals','menuAchievements','addHabitBtn']){
         document.getElementById(id).hidden = !modes.includes('habits');
     }
@@ -4790,6 +4791,7 @@ const notesUI = createNotesUI({
 });
 
 const workUI = createWorkUI({
+    bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
     openDay:(mode,key)=>{ mobileDayMode=mode; expandedMonthFocusDateKey=key; showDayPage(key); },
@@ -4805,6 +4807,10 @@ const workUI = createWorkUI({
         return persistDebounced(0);
     }
 });
+
+const menuJobs = document.getElementById('menuJobs');
+menuJobs.prepend(icon('clock'));
+menuJobs.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.manageJobs(); };
 
 const goalDialog = document.getElementById('goalDialog');
 const goalUI = createGoalUI({

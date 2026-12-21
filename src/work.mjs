@@ -1,3 +1,4 @@
+import { holidayName } from './holidays.mjs';
 // Wall-clock minutes, local ISO dates and integer euro cents. A shift belongs
 // to the month it started in, even if it ends after midnight.
 export const isWorkMode = mode => mode === 'schedule' || mode === 'badging';
@@ -19,27 +20,34 @@ export function payParts({start,end,pause,terms}){
     return {regular:total-night,night};
 }
 
+export function payFactor(shift){
+    return shift.terms.doubleHoliday && holidayName(shift.date) ? 2 : 1;
+}
+
 export function paySummary(shifts){
     let regular = 0, night = 0, regularValue = 0, nightValue = 0;
     for(const shift of shifts){
         const part = payParts(shift);
         regular += part.regular;
         night += part.night;
-        regularValue += part.regular*shift.terms.rate;
-        nightValue += part.night*shift.terms.premium;
+        const factor = payFactor(shift);
+        regularValue += part.regular*shift.terms.rate*factor;
+        nightValue += part.night*shift.terms.premium*factor;
     }
     const basePay = Math.round(regularValue/60), nightPay = Math.round(nightValue/60);
     return {regular,night,total:regular+night,basePay,nightPay,pay:basePay+nightPay};
 }
 
 export function occurs(slot,date){
+    if(slot.plan!==undefined) return slot.days.includes(weekday(date));
     if(!slot.days.length) return slot.date===date;
     return date>=slot.date && (!slot.until || date<=slot.until) && slot.days.includes(weekday(date));
 }
 
 export function overlaps(a,b){
+    if((a.plan ?? 0)!==(b.plan ?? 0)) return false;
     if(a.start>=b.end || b.start>=a.end) return false;
-    const first = a.date>b.date ? a.date : b.date;
+    const first = a.plan!==undefined ? b.date : b.plan!==undefined ? a.date : a.date>b.date ? a.date : b.date;
     // Weekly patterns either meet in their first shared week, or never.
     for(let i=0;i<7;i++){
         const key = offsetDate(first,i);
@@ -54,7 +62,7 @@ const dateKey = v => typeof v==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(v) &&
     Number.isFinite(Date.parse(v)) && offsetDate(v,0)===v;
 const name = v => typeof v==='string' && v.trim().length>0 && v.length<=100;
 const terms = v => v && name(v.name) && number(v.rate,9999999) && number(v.premium,9999999) &&
-    time(v.from) && time(v.until) && v.from>v.until;
+    (v.doubleHoliday===undefined || typeof v.doubleHoliday==='boolean') && time(v.from) && time(v.until) && v.from>v.until;
 const recordId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && !Object.hasOwn(Object.prototype,id) && !id.startsWith('__');
 
 export function validEntry(id,item){
@@ -64,7 +72,7 @@ export function validEntry(id,item){
     if(item.type==='slot'){
         return id!=='running' && name(item.name) && number(item.color,5) && item.start%15===0 &&
             number(item.end,1440) && item.end%15===0 && item.start<item.end &&
-            Array.isArray(item.days) && item.days.length<=7 && item.days.every(d=>number(d,6)) &&
+            Array.isArray(item.days) && (item.plan===undefined || (number(item.plan,2) && item.days.length>0)) && item.days.length<=7 && item.days.every(d=>number(d,6)) &&
             (!item.until || (dateKey(item.until) && item.until>=item.date));
     }
     if(!recordId(item.job) || !terms(item.terms)) return false;

@@ -1,12 +1,9 @@
 .mode-wheel[hidden],.wheel-menu:not(:popover-open),.work-fields [hidden] { display:none; }
 .mode-wheel { user-select:none; -webkit-user-select:none; touch-action:none; --target:2.4rem; pointer-events:auto; }
-.mode-wheel button { flex:none; }
-.mode-wheel > button:nth-child(2) { flex:1; min-width:0; background:var(--control); }
-.mode-wheel > button:nth-child(2) svg:last-child { width:.85rem; rotate:180deg; }
 .mode-wheel span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.mode-wheel > button:first-child svg,.week-nav > button:first-child svg { rotate:180deg; }
-[dir=rtl] :is(.mode-wheel,.week-nav) > button:first-child svg { rotate:0deg; }
-[dir=rtl] :is(.mode-wheel,.week-nav) > button:last-child svg { rotate:180deg; }
+.week-nav > button:first-child svg { rotate:180deg; }
+[dir=rtl] .week-nav > button:first-child svg { rotate:0deg; }
+[dir=rtl] .week-nav > button:last-child svg { rotate:180deg; }
 .wheel-menu { position:fixed; margin:0; inset:auto; display:grid; border-radius:1.55rem; width:min(15rem,94vw); max-height:94dvh; overflow:auto; background:var(--panel); }
 .wheel-menu > button { justify-content:flex-start; padding-inline:1rem; gap:.75rem; }
 .wheel-menu > [aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); }
@@ -118,4 +115,51 @@
   .work-panel { padding-right:2.5rem; }
   .work-row .app-button { font-size:.68rem; padding-inline:.42rem; }
   .work-row { gap:.28rem; }
+}
+
+.app-header-inner > #noteScope button { flex-direction:column; gap:.1rem; font-size:.62rem; }
+.app-header-inner > #noteScope button span { max-width:100%; }
+.app-header-inner > #noteScope button .line-icon { width:.85rem; height:.85rem; }
+.job-strip { min-width:0; overflow-x:auto; scrollbar-width:thin; }
+.job-strip .work-tabs { touch-action:pan-x pan-y; }
+.badging > .app-button { gap:.45rem; }
+.time-report p { text-wrap:balance; }
+#dayPage .schedule-scroll:has(.week) { max-height:clamp(14rem,calc(100dvh - 28rem),45rem); }
+/* Keep the note scope legible even when the header shares a row with undo. */
+.app-header-inner > #noteScope { container-type:inline-size; }
+#noteScope button { overflow:hidden; }
+#noteScope span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+@container (max-width: 12rem){
+  .app-header-inner > #noteScope button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); }
+  .app-header-inner > #noteScope button .line-icon { display:block; width:1.2rem; height:1.2rem; }
+}
+#actionDock #noteScope button { gap:.15rem; }
+#actionDock #noteScope button span { min-height:0; }
+.mode-wheel { overflow:hidden; gap:0; padding:.2rem; perspective:22rem; }
+.mode-wheel > button:not([hidden]) { flex:1; min-width:0; overflow:hidden; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; color:var(--frost-muted); }
+.mode-wheel > button[hidden] { display:none; }
+.mode-wheel > button[aria-pressed=true] { flex:1.25; background:var(--success-bg); color:var(--success-ink); border:1px solid var(--success-edge); }
+.mode-wheel > button:not([aria-pressed=true]) span { opacity:.84; transform:scale(.94); }
+.work-tabs { width:100%; min-width:0; }
+.work-tabs button { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:.65rem .25rem; }
+.job-manager { display:grid; gap:.6rem; }
+.job-manager h2,.time-report h2 { font-weight:800; font-size:1.25rem; }
+.job-manager .work-entry svg { grid-column:2; grid-row:1/3; align-self:center; }
+.empty-shift { color:var(--frost-muted); padding-block:.55rem; }
+.schedule-column { touch-action:pan-x; user-select:none; -webkit-user-select:none; }
+.range-preview { position:absolute; inset-inline:1px; border-radius:.4rem; border:1px solid var(--success-edge); background:var(--success-bg); color:var(--success-ink); font-size:.72rem; text-align:center; pointer-events:none; z-index:1; }
+.work-dialog:has(.time-report) { width:min(38rem,96vw); }
+.report-tools { position:sticky; top:0; background:var(--panel); padding:.3rem; border-radius:1.5rem; }
+.time-report { padding:1rem .15rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.time-report h3 { margin:.3rem 0 1rem; }
+.time-report table { width:100%; text-align:end; font-size:clamp(.63rem,2.6vw,.82rem); margin-block:1rem; border-collapse:collapse; }
+.time-report :is(th,td) { text-align:end; padding:.32rem .1rem; border-bottom:1px solid #8886; }
+.time-report :is(th,td):first-child { text-align:start; }
+.time-report p { font-size:.8rem; }
+@media print {
+  html:has(body > .time-report),body:has(> .time-report) { background:white!important; overflow:visible!important; height:auto!important; margin:0; padding:0; }
+  body:has(> .time-report) > :not(.time-report) { display:none!important; }
+  body > .time-report { color:black; padding:0; }
+  .time-report table { font-size:10pt; }
+  .time-report tr { break-inside:avoid; }
 }

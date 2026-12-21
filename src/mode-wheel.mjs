@@ -51,17 +51,22 @@ export function bindWheel(root,preferences,t,select){
         current.focus({preventScroll:true});
     };
     root.renderMode = mode => {
+        const direction = mode===at(1) ? 1 : -1;
         const changed = root.dataset.selectedMode !== mode;
         root.dataset.selectedMode = mode;
         for(const [item,key] of [[previous,at(-1)],[next,at(1)],[current,mode]]){
             item.setAttribute('aria-label',label(key));
             item.title = label(key);
         }
-        const text = document.createElement('span');
-        text.textContent = label(mode);
-        current.replaceChildren(icon(symbols[mode]),text,icon('chevron'));
-        if(changed && !matchMedia('(prefers-reduced-motion: reduce)').matches){
-            text.animate([{transform:'rotateX(-80deg) translateY(.5rem)',opacity:0},{transform:'none',opacity:1}],{duration:210});
+        previous.hidden = modes().length<3;
+        for(const [item,key] of [[previous,at(-1)],[current,mode],[next,at(1)]]){
+            const text = document.createElement('span');
+            text.textContent = label(key);
+            item.replaceChildren(text);
+            item.setAttribute('aria-pressed',String(item===current));
+            if(changed && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+                text.animate([{transform:'translateX('+direction*rtl()*75+'%) rotateY(45deg)',opacity:.15},{transform:'none',opacity:1}],{duration:225});
+            }
         }
     };
     function open(focus=false){

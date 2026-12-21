@@ -1,6 +1,18 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Mes emplois','My jobs','أعمالي','Mis empleos'],
+    ['Paye ×2 les jours fériés','Double pay on public holidays','أجر مضاعف في العطل الرسمية','Pago doble en festivos'],
+    ['Partager le relevé','Share timesheet','مشاركة كشف الساعات','Compartir registro'],
+    ['Relevé d’heures','Timesheet','كشف الساعات','Registro de horas'],
+    ['Imprimer / PDF','Print / PDF','طباعة / PDF','Imprimir / PDF'],
+    ['Partager','Share','مشاركة','Compartir'],
+    ['Tous','All','الكل','Todos'],
+    ['Tous les jours','All days','كل الأيام','Todos los días'],
+    ['Jours travaillés','Days worked','أيام العمل','Días trabajados'],
+    ['Pause','Break','استراحة','Pausa'],
+    ['Total','Total','المجموع','Total'],
+    ['Maintiens puis glisse pour choisir les horaires.','Hold and drag to select times.','اضغط مطولاً واسحب لاختيار الوقت.','Mantén pulsado y arrastra para elegir las horas.'],
     ["Pointage","Badging","تسجيل الدوام","Fichaje"],
     ["Planning","Schedule","الجدول","Horario"],
     ["Pointage et planning","Time and schedule","الدوام والجدول","Fichajes y horario"],

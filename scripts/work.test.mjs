@@ -72,3 +72,25 @@ test('a clock-out merges with an unrelated slot, undoes atomically and rejects a
     assert.equal(result.conflicts.length,1);
     assert.deepEqual(result.data.work,remote.work);
 });
+
+test('holiday option doubles pay, including night premiums, without changing hours',()=>{
+    const holiday = {...shift,date:'2026-12-25'};
+    const enabled = {...terms,doubleHoliday:true};
+    const normal = paySummary([holiday]);
+    const doubled = paySummary([{...holiday,terms:enabled}]);
+    assert.equal(doubled.total,normal.total);
+    assert.equal(doubled.basePay,2*normal.basePay);
+    assert.equal(doubled.nightPay,2*normal.nightPay);
+    assert.deepEqual(paySummary([{...shift,terms:enabled}]),normal);
+});
+
+test('permanent plans repeat before and after the edit date and stay independent',()=>{
+    const template = {...slot,plan:0,until:''};
+    assert.equal(occurs(template,'2026-03-16'),true);
+    assert.equal(occurs(template,'2026-04-13'),true);
+    assert.equal(occurs(template,'2026-04-14'),false);
+    assert.equal(overlaps(template,slot),true);
+    assert.equal(overlaps(template,{...template,plan:1}),false);
+    assert.equal(validWork({template:{...template,plan:2}}),true);
+    assert.equal(validWork({template:{...template,plan:3}}),false);
+});
