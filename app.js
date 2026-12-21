@@ -476,7 +476,7 @@ function backupSummary(source){
     const completedHabits = Object.values(source.completions).reduce((total, day) => total + Object.keys(day).length, 0);
     const notes = Object.values(source.monthlyNotes || {}).reduce((total,list)=>total+list.length,(source.permanentNotes?.length || 0)+(source.temporaryNotes?.length || 0));
     const counts = [['Habitudes',source.habits.length],['Tâches',tasks],['Séparateurs',separators],['Validations',completedHabits],['Notes',notes]];
-    if(source.work) counts.push(['Pointage et planning',Object.keys(source.work).length]);
+    if(source.work) counts.push(['Salaire et planning',Object.keys(source.work).length]);
     return counts.filter(([,n])=>n).map(([label,n])=>t(label)+' '+n).join(' · ');
 }
 
@@ -645,6 +645,11 @@ fileInput.addEventListener('change', async (e) => {
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
+    const question=t('Remplacer les données actuelles par cette sauvegarde ?');
+    if(!window.confirm([question,backupSummary(normalized)].filter(Boolean).join('\n\n'))){
+        fileInput.value='';
+        return;
+    }
     normalized._rev = previousRevision;
     delete normalized._lastWriteId;
     data = normalized;
@@ -1198,7 +1203,8 @@ function makeHomeMonthCard(y, m){
     mtitle.textContent=expanded ? monthNameLong(m)+' '+y : monthNameShort(m);
     mtitle.dataset.year=y;
     mtitle.dataset.month=m;
-    mtitle.setAttribute('aria-label', `${t('Voir le bilan')} · ${monthNameLong(m)} ${y}`);
+    mtitle.setAttribute('aria-label', (expanded ? mtitle.textContent : mtitle.textContent+' '+y)+' · '+t('Voir le bilan'));
+    mtitle.title=monthNameLong(m)+' '+y+' · '+t('Voir le bilan');
     mtitle.onclick=()=>openMonthModal(y,m);
 
     if(expanded){
@@ -2819,6 +2825,7 @@ const redoButton = document.getElementById('redoButton');
 const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
+const headerBrand = document.querySelector('.app-header-brand');
 const bottomModes = document.querySelector('.mobile-day-mode');
 const dayMode = document.getElementById('mobileDayModeToggle');
 const sharePay = document.createElement('button');
@@ -2888,7 +2895,7 @@ function placeControls(){
     const modeParent = !phone && day ? headerActions.parentElement : bottomModes;
     if(dayMode.parentElement !== modeParent){
         if(modeParent === bottomModes) bottomModes.prepend(dayMode);
-        else headerActions.before(dayMode);
+        else headerBrand.after(dayMode);
     }
     const scopeParent = phone ? actionDock : headerActions.parentElement;
     if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
@@ -2897,7 +2904,7 @@ function placeControls(){
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
     if(mobileMonth && homeModeControl.parentElement !== bottomModes) bottomModes.prepend(homeModeControl);
-    if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerActions.before(homeModeControl);
+    if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerBrand.after(homeModeControl);
     if(!day && docked && monthNoteAdd.parentElement !== dockCapsule) dockCapsule.append(monthNoteAdd);
     if(mobileMonth && addHabitBtn.parentElement !== dockCapsule) dockCapsule.append(addHabitBtn);
     if(!mobileMonth && addHabitBtn.parentElement !== headerActions) headerActions.prepend(addHabitBtn);
@@ -3193,15 +3200,20 @@ function syncHabitToggleButtonState(btn, h, dateKey, opts = {}){
     const prefix = btn.classList.contains('is-goal') ? t('Objectif du mois')+' · ' : '';
     const status = t(done ? 'Fait' : 'À faire');
     const record = isBestStreak ? ', '+t('Meilleure série')+' · '+currentStreak : '';
-    btn.setAttribute('aria-label', prefix+h.name+', '+status+record+'. '+t('Appuyer pour changer le statut')+'. '+t('Maintenir pour sélectionner')+'.');
+    const streakText = clamp3(currentStreak)+'/'+clamp3(bestStreak);
+    const help = t('Appuyer pour changer le statut')+'. '+t('Maintenir pour sélectionner')+'.';
+    if(isCompactMonth){
+        btn.setAttribute('aria-label',prefix+h.name+' '+streakText);
+        btn.setAttribute('aria-description',t('Série actuelle / meilleur record')+', '+status+record+'. '+help);
+    } else btn.setAttribute('aria-label',prefix+h.name+', '+status+record+'. '+help);
     const badge = btn.closest('[data-habit-row]')?.querySelector('.streak-badge');
     if(badge){
-        badge.textContent = `${clamp3(currentStreak)}/${clamp3(bestStreak)}`;
+        badge.textContent = streakText;
         badge.classList.toggle('streak-badge--best', isBestStreak);
     }
     if(isCompactMonth){
         const streak = btn.querySelector('.compact-habit-streak');
-        if(streak) streak.textContent = `${clamp3(currentStreak)}/${clamp3(bestStreak)}`;
+        if(streak) streak.textContent = streakText;
         return;
     }
     btn.classList.toggle('habit-is-done', done);
@@ -3255,7 +3267,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
         const streak = document.createElement('span');
         streak.className = 'compact-habit-streak';
         streak.title = t('Série actuelle / meilleur record');
-        btn.append(name, streak);
+        btn.append(name,' ',streak);
     } else {
         const width = isDayView ? ['w-4/5'] : ['w-auto'];
         const textSize = isDayView ? 'text-xl' : 'text-xs';
@@ -4944,19 +4956,19 @@ function repaintGoals(animate=false){
 function friendlyAuthError(code) {
   switch (code) {
     case 'auth/invalid-email':
-      return "Email invalide.";
+      return t('Email invalide.');
     case 'auth/missing-password':
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
-      return "Email ou mot de passe incorrect.";
+      return t('Email ou mot de passe incorrect.');
     case 'auth/user-not-found':
-      return "Aucun compte trouvé avec cet email.";
+      return t('Aucun compte trouvé avec cet email.');
     case 'auth/email-already-in-use':
-      return "Cet email est déjà utilisé.";
+      return t('Cet email est déjà utilisé.');
     case 'auth/weak-password':
-      return "Mot de passe trop faible (6 caractères minimum).";
+      return t('Mot de passe trop faible (6 caractères minimum).');
     default:
-      return "Une erreur est survenue. Réessaie.";
+      return t('Une erreur est survenue. Réessaie.');
   }
 }
 
@@ -4966,20 +4978,21 @@ let authSubmitBusy = false;
 authForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (authSubmitBusy) return;
+  delete authErrorEl.dataset.success;
   authErrorEl.textContent = "";
 
   const email = authEmail.value.trim();
   const pass  = authPass.value;
 
   if (!email || !pass) {
-    authErrorEl.textContent = "Entre ton email et ton mot de passe.";
+    authErrorEl.textContent = t("Entre ton email et ton mot de passe.");
     return;
   }
 
   authSubmitBusy = true;
   const authSubmitLabel = authSubmit.textContent;
   authSubmit.disabled = true;
-  authSubmit.textContent = 'Connexion…';
+  authSubmit.textContent = t('Connexion…');
   authCreate.disabled = true;
   try {
     await signInWithEmailAndPassword(auth, email, pass);
@@ -4997,13 +5010,14 @@ authForm.addEventListener('submit', async (event) => {
 
 // Bouton "Créer un compte"
 authCreate.onclick = async () => {
+  delete authErrorEl.dataset.success;
   authErrorEl.textContent = "";
 
   const email = authEmail.value.trim();
   const pass  = authPass.value;
 
   if (!email || !pass) {
-    authErrorEl.textContent = "Choisis un email et un mot de passe (6+ caractères).";
+    authErrorEl.textContent = t("Choisis un email et un mot de passe (6+ caractères).");
     return;
   }
 
@@ -5019,17 +5033,19 @@ authCreate.onclick = async () => {
 
 // Lien "Mot de passe oublié ?"
 forgotPassword.onclick = async () => {
+  delete authErrorEl.dataset.success;
   authErrorEl.textContent = "";
 
   const email = authEmail.value.trim();
   if (!email) {
-    authErrorEl.textContent = "Entre d'abord ton email, puis reclique.";
+    authErrorEl.textContent = t("Entre d'abord ton email, puis reclique.");
     return;
   }
 
   try {
     await sendPasswordResetEmail(auth, email);
-    authErrorEl.textContent = "Email de réinitialisation envoyé ✔︎";
+    authErrorEl.dataset.success = "";
+    authErrorEl.textContent = t("Email de réinitialisation envoyé.");
   } catch (err) {
     console.error("reset error:", err);
     authErrorEl.textContent = friendlyAuthError(err.code);

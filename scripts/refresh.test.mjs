@@ -283,6 +283,8 @@ test('inline streak labels and separate badges both change without replacing the
     assert.equal(button.attributes['aria-pressed'],'true');
     assert.match(button.attributes['aria-label'],/Objectif du mois · Lecture, Fait/);
     assert.doesNotMatch(compact.attributes['aria-label'],/Objectif du mois/);
+    assert.equal(compact.attributes['aria-label'],'Lecture 2/5');
+    assert.match(compact.attributes['aria-description'],/Série actuelle .* Fait/);
 });
 
 test('rapid checkboxes coalesce into one frame and invalidate all historic gold cells',()=>{

@@ -103,7 +103,6 @@
 }
 
 #modesTitle + .tutorial-hint { color:var(--frost-muted); font-size:.8rem; line-height:1.45; }
-#dayPage .schedule-scroll { max-height:clamp(15rem,calc(100dvh - 24rem),45rem); }
 .desktop-layout #dayHabitsList.work-host { max-width:min(70rem,calc(var(--workspace) - 9rem)); }
 @media(max-width:350px){
   .work-panel { padding-right:2.5rem; }
@@ -111,27 +110,19 @@
   .work-row { gap:.28rem; }
 }
 
-.app-header-inner > #noteScope button { flex-direction:column; gap:.1rem; font-size:.62rem; }
-.app-header-inner > #noteScope button span { max-width:100%; }
-.app-header-inner > #noteScope button .line-icon { width:.85rem; height:.85rem; }
 .badging > .app-button { gap:.45rem; }
 .time-report p { text-wrap:balance; }
-#dayPage .schedule-scroll:has(.week) { max-height:clamp(14rem,calc(100dvh - 28rem),45rem); }
-/* Keep the note scope legible even when the header shares a row with undo. */
-.app-header-inner > #noteScope { container-type:inline-size; }
-#noteScope button { overflow:hidden; }
-#noteScope span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-@container (max-width: 12rem){
-  .app-header-inner > #noteScope button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); }
-  .app-header-inner > #noteScope button .line-icon { display:block; width:1.2rem; height:1.2rem; }
-}
-#actionDock #noteScope button { gap:.15rem; }
+#actionDock #noteScope button { overflow:hidden; gap:.15rem; }
+#actionDock #noteScope span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 #actionDock #noteScope button span { min-height:0; }
-.mode-wheel { overflow:hidden; gap:0; padding:.2rem; perspective:22rem; }
-.mode-wheel > button:not([hidden]) { flex:1; min-width:0; overflow:hidden; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800; color:var(--frost-muted); }
+.mode-wheel { overflow:hidden; gap:0; padding:.2rem; }
+.mode-wheel > button:not([hidden]) { flex:1; min-width:0; overflow:hidden; color:var(--frost-muted); }
 .mode-wheel > button[hidden] { display:none; }
-.mode-wheel > button[aria-pressed=true] { flex:1; background:var(--success-bg); color:var(--success-ink); border:1px solid var(--success-edge); }
-.mode-wheel > button:not([aria-pressed=true]) span { opacity:.84; transform:scale(.94); }
+.mode-wheel > button[aria-pressed=true] {
+  --focus:1; background:var(--success-bg); color:var(--success-ink);
+  box-shadow:inset 0 0 0 1px var(--success-edge),inset 0 2px var(--frost-inset);
+}
+.mode-wheel > button[aria-pressed=false] { --focus:0; }
 .work-tabs { width:100%; min-width:0; }
 .work-tabs button { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:.65rem .25rem; }
 .job-manager { display:grid; gap:.6rem; }
@@ -180,7 +171,18 @@
 #actionDock :is(#workScope,#workFilter) button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
 #actionDock:has(#workScope:not([hidden])) #burgerBtn { translate:0; }
 .schedule-date { text-transform:capitalize; }
-#dayPage .schedule-scroll,#dayPage .schedule-scroll:has(.week) { max-height:clamp(16rem,calc(100dvh - 19rem),55rem); }
+.schedule-hint { color:var(--frost-muted); text-align:center; font-size:.8rem; }
+.schedule-key {
+  position:sticky; top:3rem; margin:.25rem; padding:.45rem; width:calc(100% - .5rem);
+  opacity:0; pointer-events:none; border-radius:.6rem; font-size:.8rem;
+}
+.schedule-key:focus-visible {
+  z-index:1; opacity:1; pointer-events:auto; background:var(--panel); color:var(--frost-ink);
+}
+.schedule-scroll { scroll-padding-block-start:3rem; }
+.schedule-slot:focus-visible,.schedule-date:focus-visible { outline-offset:-3px; }
+#dayPage .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 19rem),55rem); }
+:root:not(.tutorial-off) #dayPage .schedule-hint + .schedule-frame .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 22.5rem),55rem); }
 .badging .empty-shift { font-size:.8rem; padding:.6rem 1rem; border-radius:.85rem; }
 .badging .empty-shift:enabled:hover { color:var(--frost-ink); }
 .work-panel.badging { gap:.45rem; }
@@ -198,7 +200,29 @@
 #actionDock .share-pay:disabled { opacity:.45; }
 .time-report strong { display:block; margin-top:.55rem; }
 .mode-wheel { position:relative; }
-.desktop-layout .mode-wheel { cursor:grab; }
+.desktop-layout :is(#mobileDayModeToggle,#homeModeToggle) {
+  --target:2.375rem; width:clamp(13.5rem,calc(100vw - 27rem),21.25rem);
+}
+.mode-label {
+  display:flex; align-items:center; justify-content:center;
+  font-size:.83rem; line-height:1.25; letter-spacing:-.01em;
+}
+.mode-label b { font-weight:650; }
+.mode-label .line-icon {
+  width:calc(var(--focus)*1.03rem); height:1.03rem;
+  margin-inline-end:calc(var(--focus)*.36rem); opacity:var(--focus); flex:none;
+}
+.desktop-layout .mode-wheel > button[aria-pressed=false]:hover { color:var(--frost-ink); }
+.desktop-layout :is(#mobileDayModeToggle,#homeModeToggle):has(> button[hidden]) { max-width:15rem; }
+@media(max-width:755px){
+  .desktop-layout .mode-wheel > button[aria-pressed=true] { min-width:5.25rem; }
+  .mode-label { font-size:.77rem; }
+  .mode-label .line-icon { width:1.15rem; height:1.15rem; margin:0; opacity:1; }
+  .mode-label[data-central] .line-icon,.mode-label:not([data-central]) b { display:none; }
+}
+@media(min-width:756px) and (max-width:780px){
+  .mode-label { font-size:.78rem; }
+}
 .desktop-layout .mode-wheel > button { position:relative; cursor:grab; }
 .desktop-layout .mode-wheel > button[aria-pressed=false]::before {
   content:""; position:absolute; width:.38rem; height:.38rem; border:solid currentColor;
@@ -218,8 +242,7 @@
 .mode-wheel.travelling button span { visibility:hidden; }
 .mode-reel span {
   position:absolute; inset-block:0; left:0; width:var(--label-width);
-  display:grid; place-items:center; font-size:clamp(.62rem,2.7vw,.71rem); font-weight:800;
-  color:color-mix(in srgb,var(--success-ink) var(--focus),var(--frost-muted));
+  color:color-mix(in srgb,var(--success-ink) calc(var(--focus)*100%),var(--frost-muted));
 }
 .desktop-layout .mode-wheel > button[aria-pressed=true]:is(:hover,:active) { background:var(--success-bg); }
 .desktop-layout .mode-wheel > button:active:not(:disabled) { transform:none; }
@@ -240,11 +263,13 @@
 :root:not(.desktop-layout) .mode-wheel { padding:0; height:2.25rem; }
 :root:not(.desktop-layout) .mode-wheel > button:not([aria-pressed=true]) { display:none; }
 :root:not(.desktop-layout) .mode-wheel > button[aria-pressed=true] {
+  box-shadow:none;
   width:100%; height:100%; min-width:0; padding:0 .9rem; border:0; background:transparent;
   color:var(--frost-ink); cursor:ew-resize; font-size:.78rem;
 }
 .mode-drum { display:block; position:relative; width:6.25rem; max-width:100%; height:72%; }
 .mode-drum b { display:grid; place-items:center; height:100%; }
+.mode-drum:not(.moving) b:not(:nth-child(2)) { visibility:hidden; }
 .mode-drum b:first-child { position:absolute; inset:-100% 0 auto; }
 .mode-drum b:last-child { position:absolute; inset:100% 0 auto; }
 :root:not(.desktop-layout) .mode-wheel button span { height:100%; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem; mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent); }

@@ -51,16 +51,16 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         inner.append(label,text);
         box.append(icon('tip'),inner);
         const counter = node('bdi','');
+        const next = node('button','tip-next');
         let index = 0;
         function update(){
             text.textContent = items[index];
             counter.textContent = (index+1)+' / '+items.length;
+            next.setAttribute('aria-label',t('Piste suivante')+' · '+counter.textContent);
         }
         update();
         if(items.length > 1){
-            const next = node('button','tip-next');
             next.type = 'button';
-            next.setAttribute('aria-label',t('Piste suivante'));
             next.title = t('Piste suivante');
             next.append(counter,icon('next'));
             next.onclick = () => {

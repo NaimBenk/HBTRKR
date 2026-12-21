@@ -441,7 +441,12 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         sharePay.onclick = ()=>report(period,days,salary);
         share.hidden = !shifts.length;
         share.onclick = ()=>report(period,days);
-        if(!days.size) section.append(el('p','work-empty frost-muted',t('Aucun pointage.')));
+        if(!days.size){
+            const empty = el('div','work-empty frost-muted');
+            empty.append(el('p','',t('Aucun pointage.')),
+                action(t('Afficher tous les jours'),()=>{ showAll=true; refresh(); section.querySelector('.empty-shift')?.focus(); }));
+            section.append(empty);
+        }
         for(const [date,entries] of days){
             if(!entries.length){
                 const empty = action(dateLabel(date),()=>editShift(date),null,'work-entry empty-shift');
@@ -628,6 +633,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const column = el('div','schedule-column');
             column.style.gridColumn = i+1;
             bindRange(column,key,from,to);
+            const add = action(t('Ajouter un créneau'),()=>editSlot(key),null,'schedule-key');
+            add.setAttribute('aria-label',t('Ajouter un créneau')+' · '+dateLabel(key,{weekday:'long'}));
+            column.append(add);
             for(const [entry,slot] of columns[i]){
                 const range = timeText(slot.start)+' – '+timeText(slot.end);
                 const item = action('',()=>editSlot(key,entry),null,'schedule-slot');
@@ -644,6 +652,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         });
         wrap.append(grid);
         frame.append(rail,wrap);
+        if(!shown.length) section.append(el('p','schedule-hint tutorial-hint',t('Pour créer un créneau, touche une heure ou maintiens et fais glisser.')));
         section.append(frame);
         // Measure after insertion. Start near the first activity, including on a phone.
         requestAnimationFrame(()=>{
@@ -669,6 +678,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             section.querySelector('[aria-current=date]')?.scrollIntoView({block:'center',inline:'center'});
         };
         section.refresh = ()=>{
+            const active=document.activeElement;
+            const scope=[workFilter,workScope].find(node=>node.contains(active));
+            const dayIndex=[...section.querySelectorAll('.schedule-date')].indexOf(active);
             const old = section.querySelector('.schedule-scroll');
             section.replaceChildren();
             if(mode==='schedule'){
@@ -677,6 +689,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 grid.scrollTop = old?.scrollTop || 0;
                 if(old && old.querySelector('.week') && state.week) grid.scrollLeft = old.scrollLeft;
             } else renderPay(section,date);
+            if(scope) scope.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+            if(dayIndex>=0) section.querySelectorAll('.schedule-date')[state.week?weekday(state.date):0]?.focus({preventScroll:true});
         };
         section.refresh();
         return section;

@@ -53,6 +53,16 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         return list[(list.indexOf(root.dataset.selectedMode)+delta%list.length+list.length)%list.length];
     };
     const label = mode => t(labels[mode]);
+    function modeLabel(node,mode,centered){
+        if(node.dataset.key!==mode || node.textContent!==label(mode)){
+            const text=document.createElement('b');
+            text.textContent=label(mode);
+            node.className='mode-label';
+            node.dataset.key=mode;
+            node.replaceChildren(icon(symbols[mode]),text);
+        }
+        node.toggleAttribute('data-central',centered);
+    }
     function distanceTo(mode){
         const list=modes();
         const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
@@ -76,9 +86,12 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         snap?.cancel();
         if(reduced.matches) offset=0;
         const previous = drum.style.transform;
+        drum.classList.toggle('moving',offset!==0);
         drum.style.transform='translateY('+(-100*offset)+'%)';
         if(finish && previous && previous!=='translateY(0%)' && !reduced.matches){
+            drum.classList.add('moving');
             snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
+            snap.onfinish=()=>drum.classList.remove('moving');
         }
     }
     // Offset is measured in labels relative to the selected mode. A new click
@@ -101,11 +114,9 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             const index=i-2-Math.round(position);
             const distance=(index+position)*axis;
             const focus=Math.max(0,1-Math.abs(distance));
-            const text=label(at(index));
-            if(item.textContent!==text) item.textContent=text;
-            item.style.transform='translate3d('+(center+distance)*100+'%,0,0) scale('+(.94+.06*focus)+')';
-            item.style.opacity=.84+.16*focus;
-            item.style.setProperty('--focus',focus*100+'%');
+            modeLabel(item,at(index),focus>=.5);
+            item.style.transform='translate3d('+(center+distance)*100+'%,0,0)';
+            item.style.setProperty('--focus',focus);
         }
     }
     function settle(from){
@@ -130,7 +141,11 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             item.setAttribute('aria-label',label(key));
             item.title = label(key);
         }
-        if(!phone()) current.title = label(mode)+' · '+t('Clic pour revenir à aujourd’hui, double-clic pour choisir un mode');
+        if(!phone()){
+            const help=t('Clic pour revenir à aujourd’hui, double-clic pour choisir un mode');
+            current.title=label(mode)+' · '+help;
+            current.setAttribute('aria-description',help);
+        } else current.removeAttribute('aria-description');
         previous.hidden = modes().length<3;
         for(const [item,key] of [[previous,at(-1)],[current,mode],[next,at(1)]]){
             item.setAttribute('aria-pressed',String(item===current));
@@ -146,10 +161,9 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
                 }
                 continue;
             }
-            if(item.firstChild!==strip && item.textContent===label(key)) continue;
-            const text = document.createElement('span');
-            text.textContent = label(key);
-            item.replaceChildren(text);
+            const text=item.querySelector('.mode-label') || document.createElement('span');
+            modeLabel(text,key,item===current);
+            if(!text.parentNode) item.replaceChildren(text);
         }
         if(phone() || reduced.matches) stopTravel();
         else if(changed && pointer?.axis!=='x' && root.offsetWidth) settle(offset+direction);
@@ -200,7 +214,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         if(mode!==root.dataset.selectedMode) choose(mode,step);
     },preview);
     root.onwheel = event=>{
-        if(phone()) return;
+        if(phone() || event.ctrlKey || event.metaKey) return;
         event.preventDefault();
         const delta = Math.abs(event.deltaX)>Math.abs(event.deltaY) ? event.deltaX*rtl() : event.deltaY;
         if(!delta || performance.now()-lastWheel<230) return;
