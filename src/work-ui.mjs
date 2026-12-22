@@ -674,7 +674,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     }
 
     function panel(mode,date,entering){
-        if(mode==='badging' && entering) showAll = false;
+        if(mode==='badging' && entering){
+            showAll = false;
+            if(!preferences.hideSalary) savePreference('hideSalary',true);
+        }
         const section = el('section','work-panel '+mode);
         if(mode==='schedule' && preferences.scheduleExpanded) section.classList.add('expanded');
         const currentDay=today();
