@@ -89,7 +89,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const valid = () => !!original || !!input.value.trim() || (!original && input.value.includes('\n'));
         input.oninput = () => {
             if(!original){
-                format.hidden = !monthly || !input.value.trim() || !input.value.includes('\n');
+                format.hidden = !monthly || !input.value.trim();
                 describe();
             }
             message.textContent = '';

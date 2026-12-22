@@ -1,6 +1,7 @@
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { move } from './motion.mjs';
+import { prepareEpisode, renderEpisode } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -214,6 +215,7 @@ function notePages(section,build,locale){
     }
 }
 export function createPresentation({root,host,tabs,t,locale,select,exit}){
+    let episode;
     let stats, notes, pages = [], index = 0, portrait, idle, revision = 0, total = 0;
     const active = ()=>root.classList.contains('is-presenting');
     const card = root.querySelector('.summary-card');
@@ -247,6 +249,7 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             display(target,by);
             return;
         }
+        if(episode) return;
         // Public statistics can be traversed without ever exposing notes.
         const modes = publicViews.indexOf(host.dataset.slide);
         const adjacent = modes>=0 && publicViews[modes+by];
@@ -255,7 +258,7 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
     function display(target,direction=0){
         index = Math.max(0,Math.min(pages.length-1,target));
         const page = pages[index];
-        const mode = publicViews.indexOf(host.dataset.slide);
+        const mode = episode ? -1 : publicViews.indexOf(host.dataset.slide);
         prev.disabled = index===0 && mode<=0;
         next.disabled = index===pages.length-1 && (mode<0 || mode===publicViews.length-1);
         const number = index+1+Math.max(0,mode);
@@ -279,14 +282,14 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
     function render(target=0,direction=0){
         if(!active() || !stats || !host.clientWidth) return;
         const current = ++revision;
-        const mode = host.dataset.slide;
+        const mode = episode ? 'episode' : host.dataset.slide;
         portrait = host.clientWidth < host.clientHeight;
         host.querySelector('.stage-sheet')?.remove();
         pages = [];
         const lang = locale();
         const format = options=>new Intl.DateTimeFormat(lang,{timeZone:'UTC',...options});
         const period = format(stats.annual ? {year:'numeric'} : {month:'long',year:'numeric'}).format(new Date(stats.start));
-        const label = {overview:'Synthèse',regularity:'Régularité',details:'Détail',notes:'Notes'}[mode];
+        const label = {overview:'Synthèse',regularity:'Régularité',details:'Détail',notes:'Notes',episode:'Épisode'}[mode];
         const range = format({day:'numeric',month:'short'});
         const partial = stats.current ? range.format(new Date(stats.start))+' – '+range.format(new Date(stats.end)) : '';
         function build(subtitle,month){
@@ -305,14 +308,20 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             head.append(left,right);
             const content = el('div','stage-content');
             const foot = el('footer','stage-foot');
-            if(subtitle) foot.append(el('span','',t(label)));
-            foot.append(el('i',''),el('bdi','stage-number'));
+            if(subtitle) foot.append(el('span','',t(label)+(episode?' '+stats.period.slice(5):'')));
+            // Reserve the counter height before measuring long notes.
+            foot.append(el('i',''),el('bdi','stage-number','00 / 00'));
             page.append(head,content,foot);
             host.append(page);
             pages.push(page);
             return content;
         }
-        if(mode==='notes'){
+        if(episode){
+            renderEpisode({stats,data:episode,locale:lang,t,period,build,
+                sections:episode.includeNotes ? notebookSections(stats,notes,lang,t) : [],
+                notes:section=>notePages(section,build,lang)});
+            total=pages.length;
+        } else if(mode==='notes'){
             for(const section of notebookSections(stats,notes,lang,t)) notePages(section,build,lang);
             total = pages.length || 1;
         } else {
@@ -331,6 +340,11 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
         if(!pages.length) build().append(el('p','stage-empty',t(mode==='notes' ? 'Aucune note pour cette période.' : 'Aucune donnée pour cette période.')));
         for(const page of pages){
             const body = page.querySelector('.stage-content');
+            if(body.classList.contains('episode-metrics')){
+                for(let size=34;size>=18 && body.scrollHeight>body.clientHeight+1;size-=2){
+                    body.style.fontSize=size+'px';
+                }
+            }
             if(body.classList.contains('stage-copy') && body.scrollHeight<=body.clientHeight+1){
                 const height = [...body.children].reduce((n,item)=>n+item.offsetHeight,0);
                 if(height<body.clientHeight*.65){
@@ -389,6 +403,17 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
         else if(Math.hypot(dx,dy)<10) showControls(!root.classList.contains('controls-visible'));
     });
     return {
+        prepare(account,launch){
+            const period = stats.period;
+            prepareEpisode({period,account,t,locale:locale(),fromNotes:host.dataset.slide==='notes',
+                hasNotes:notes[period]?.some(note=>note.text.trim()),
+                launch(data){
+                    if(stats.period!==period || root.classList.contains('hidden')) return;
+                    episode=data;
+                    root.classList.toggle('is-episode',!!episode);
+                    launch();
+                }});
+        },
         update(data,notebook){
             stats=data;
             notes=notebook;
@@ -400,6 +425,8 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             showControls(false);
         },
         stop(){
+            episode=null;
+            root.classList.remove('is-episode');
             revision++;
             showControls(false);
             host.querySelector('.stage-sheet')?.remove();

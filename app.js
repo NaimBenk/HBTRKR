@@ -4716,7 +4716,7 @@ function bindRecap(root,host,title,prefix){
     const presentation = createPresentation({root,host,tabs,t,locale,select,exit:()=>present(false)});
     function syncLabels(){
         const presenting = root.classList.contains('is-presenting');
-        setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
+        setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : prefix==='year' && host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
         if(!downloadBtn.disabled) setActionLabel(downloadBtn,exportLabel(host));
     }
     function select(mode,last=false){
@@ -4751,7 +4751,11 @@ function bindRecap(root,host,title,prefix){
         if(active) presentation.start();
         else prettyBtn.focus({preventScroll:true});
     }
-    prettyBtn.onclick = () => present(!root.classList.contains('is-presenting'));
+    prettyBtn.onclick = () => {
+        if(root.classList.contains('is-presenting')) return present(false);
+        if(prefix==='month') return presentation.prepare(currentUser?.uid || 'preview',()=>present(true));
+        present(true);
+    };
     closeBtn.onclick = () => {
         root.classList.add('hidden');
         root.classList.remove('flex');
