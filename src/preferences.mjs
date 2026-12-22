@@ -440,6 +440,7 @@ export function readPreferences(storage){
         compactDay:value?.compactDay === true,
         reverseScroll:value?.reverseScroll === true,
         hideSalary:value?.hideSalary !== false,
+        scheduleExpanded:value?.scheduleExpanded === true,
         tutorial:value?.tutorial !== false,
         jobOrder:Array.isArray(value?.jobOrder) ? [...new Set(value.jobOrder.filter(id=>typeof id==='string' && id))] : [],
         modeOrder, modes:modes.length && !legacy ? modes : modeOrder.slice(),

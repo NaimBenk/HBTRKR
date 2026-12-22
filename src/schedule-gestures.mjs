@@ -14,7 +14,11 @@ export function positionSlot(item,start,end){
 
 // One gesture owns the pointer, from a tap through to a pan, range, move or resize.
 export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
-    let press, timer, frame, suppress=false;
+    let press, timer, frame, suppress=false, armed;
+    function disarm(){
+        armed?.classList.remove('show-grips');
+        armed=null;
+    }
     const columns=[...wrap.querySelectorAll('.schedule-column')];
     function reset(){
         clearTimeout(timer);
@@ -80,6 +84,8 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         suppress=false;
         if(!event.isPrimary || event.button!==0) return;
         const item=event.target.closest('.schedule-slot');
+        const grip=item && item===armed && event.target.dataset.edge;
+        disarm();
         const column=event.target.closest('.schedule-column');
         const slot=item && entries.get(item.dataset.key);
         const touch=event.pointerType==='touch';
@@ -94,11 +100,20 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         if(slot){
             press.edge=event.target.dataset.edge;
             press.grab=minute-slot[press.edge || 'start'];
+            if(grip){
+                press.held=true;
+                wrap.setPointerCapture(event.pointerId);
+                return;
+            }
         }
         else column.setPointerCapture(event.pointerId);
         timer=setTimeout(()=>{
             press.held=true;
             item?.classList.add(press.edge?'resizing':'lifted');
+            if(slot && item.offsetHeight<44){
+                armed=item;
+                item.classList.add('show-grips');
+            }
         },240);
     });
     wrap.addEventListener('contextmenu',event=>{
@@ -110,6 +125,7 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         if(!press.mode){
             if(Math.hypot(x-press.x0,y-press.y0)<6) return;
             clearTimeout(timer);
+            disarm();
             suppress=true;
             wrap.setPointerCapture(press.id);
             press.mode=press.canEdit && (!press.touch || press.held) ? 'edit' : 'pan';
@@ -144,7 +160,11 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         const drag=press;
         reset();
         const {mode,slot,item,column,target,start,low,high}=drag;
-        if(mode==='pan'){
+        if(armed && item===armed){
+            suppress=true;
+            item.focus({preventScroll:true});
+            item.onblur=disarm;
+        } else if(mode==='pan'){
             const dx=drag.x0-event.clientX, dy=drag.y0-event.clientY;
             if(changeDay && Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4) changeDay(Math.sign(dx));
             else glide(wrap,drag,event.timeStamp,scroll);
@@ -155,7 +175,10 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
         }
     });
     for(const type of ['pointercancel','lostpointercapture']) wrap.addEventListener(type,event=>{
-        if(press?.id===event.pointerId && (type==='pointercancel' || !wrap.hasPointerCapture(press.id))) reset();
+        if(press?.id===event.pointerId && (type==='pointercancel' || !wrap.hasPointerCapture(press.id))){
+            disarm();
+            reset();
+        }
     });
     wrap.addEventListener('click',event=>{
         if(suppress && event.detail){ event.preventDefault(); event.stopPropagation(); }

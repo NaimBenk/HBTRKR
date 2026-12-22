@@ -747,6 +747,18 @@ body .glass:not(#navPanel,.summary-card),.goal-dialog,.note-dialog,.day-color-pi
   backdrop-filter:blur(26px) saturate(130%); -webkit-backdrop-filter:blur(26px) saturate(130%);
 }
 :root { --dock-size:2.75rem; }
+#calendarContext { display:none; }
+.mobile-calendar #calendarContext:not(:empty) {
+  display:block; grid-column:-2; justify-self:end; white-space:nowrap;
+  color:var(--frost-muted); font-size:.82rem; font-weight:650;
+}
+:root:not(.desktop-layout) .mobile-habit-main {
+  max-width:calc(100vw - 2 * (var(--dock-size) + max(.45rem,env(safe-area-inset-right)) + .4rem));
+}
+:root:not(.desktop-layout) #dayPage:not(.hidden,[data-content-mode=schedule]) + .day-bottom-stack::before {
+  content:""; position:absolute; inset:-1.6rem 0 0; z-index:-1; pointer-events:none;
+  background:linear-gradient(transparent,var(--bg) 2.25rem);
+}
 #actionDock {
   position:absolute; right:max(.45rem,env(safe-area-inset-right)); bottom:max(1rem,env(safe-area-inset-bottom));
   display:flex; flex-direction:column-reverse; gap:.45rem; align-items:center;
@@ -789,7 +801,7 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
 #todayBtn { position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:ew-resize; }
 .is-scrubbing #todayBtn { background:var(--success-bg); color:var(--success-ink); }
 :root:not(.compact-date) .is-scrubbing #todayBtn :is(span,svg) { visibility:hidden; }
-:root:not(.compact-date) .is-scrubbing #todayBtn::after { content:attr(data-preview); position:absolute; inset:0; display:grid; place-content:center; font-size:.84em; white-space:nowrap; }
+:root:not(.compact-date) .is-scrubbing #todayBtn::after { content:attr(data-preview); position:absolute; inset:0; display:grid; place-content:center; font-size:.95rem; white-space:nowrap; }
 :root:not(.compact-date) .is-scrubbing #todayBtn::before { content:""; position:absolute; bottom:.18rem; inset-inline:22%; height:3px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px); background-position:var(--scrub-offset) 0; mask-image:linear-gradient(90deg,transparent,#000,transparent); }
 .goal-month-nav { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.3rem; padding:.22rem; background:var(--control); border:1px solid var(--toolbar-edge); border-radius:2rem; }
 .goal-month-nav input { min-width:0; font-size:.95rem; font-weight:700; text-align:center; background:none; color:inherit; }
@@ -934,6 +946,7 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
   font-size:.78rem; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:ew-resize;
 }
 .compact-date #todayBtn:active { scale:1; transform:none; }
+.compact-date .is-scrubbing #todayBtn { font-size:.92rem; }
 .compact-date #todayBtn span {
   position:static; clip-path:none; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem;
 }

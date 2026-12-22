@@ -161,6 +161,9 @@ test('theme palettes stay separate and local appearance settings reject invalid 
     assert.equal(saved.compactDay,true);
     assert.equal(saved.reverseScroll,false);
     assert.equal(saved.hideSalary,true);
+    assert.equal(saved.scheduleExpanded,false);
+    assert.equal(prefs({scheduleExpanded:true}).scheduleExpanded,true);
+    assert.equal(prefs({scheduleExpanded:'true'}).scheduleExpanded,false);
     assert.equal(prefs({hideSalary:false}).hideSalary,false);
     assert.equal(prefs({hideSalary:'false'}).hideSalary,true);
     assert.equal(prefs({reverseScroll:true}).reverseScroll,true);

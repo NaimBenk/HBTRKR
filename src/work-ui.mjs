@@ -572,7 +572,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const scale = el('div','schedule-scale');
         const rail = el('div','schedule-rail');
         rail.append(scale);
-        wrap.onscroll = ()=>{ scale.style.transform='translateY('+-wrap.scrollTop+'px)'; };
+        wrap.onscroll = ()=>{
+            scale.style.transform='translateY('+-wrap.scrollTop+'px)';
+            wrap.classList.toggle('fade-left',wrap.scrollLeft>1);
+            wrap.classList.toggle('fade-right',wrap.scrollLeft+wrap.clientWidth<wrap.scrollWidth-1);
+        };
         for(let h=0;h<24;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
         // Only crowded days need extra width. Other days retain their usual size.
@@ -657,7 +661,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const minute=(wrap.scrollTop+visibleHeight()/2)*1440/column.offsetHeight;
             const middle=wrap.scrollLeft+wrap.clientWidth/2;
             const day=[...grid.querySelectorAll('.schedule-column')].find(item=>middle<item.offsetLeft+item.offsetWidth);
-            section.classList.toggle('expanded');
+            savePreference('scheduleExpanded',section.classList.toggle('expanded'));
             zoomButton();
             positionGrid(day || column,minute*column.offsetHeight/1440-visibleHeight()/2);
         };
@@ -670,6 +674,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
 
     function panel(mode,date){
         const section = el('section','work-panel '+mode);
+        if(mode==='schedule' && preferences.scheduleExpanded) section.classList.add('expanded');
         const currentDay=today();
         const state = {date:currentDay,week:true,today:currentDay};
         section.centerToday = ()=>{

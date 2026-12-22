@@ -32,6 +32,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         return updateGoals(plans()[month],current,selected);
     }
     const open = (title, month, body, save = null) => {
+        dialog.returnValue = '';
         const heading = node('h2', title);
         heading.id = 'goalDialogTitle';
         const header = node('header', null, 'goal-dialog-header');
@@ -61,7 +62,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
                     const result = await save();
                     if(!form.isConnected) return;
                     if(typeof result === 'string') feedback.textContent = t(result);
-                    else if(result) dialog.close();
+                    else if(result) dialog.close('saved');
                     else feedback.textContent = t('Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
                 }
                 finally { submit.disabled = false; }

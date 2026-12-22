@@ -2828,6 +2828,22 @@ const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
 const headerActions = document.querySelector('.app-header-actions');
 const headerBrand = document.querySelector('.app-header-brand');
+const calendarContext = document.getElementById('calendarContext');
+function syncCalendarContext(){
+    if(!document.documentElement.classList.contains('mobile-calendar')) return;
+    const card = expandedMonthKey && homePage.querySelector('.is-expanded.month-task-card');
+    let label = '';
+    if(card){
+        const title = card.querySelector('.month-name-button');
+        const edge = headerBrand.parentElement.getBoundingClientRect().bottom;
+        if(title.getBoundingClientRect().bottom <= edge && card.getBoundingClientRect().bottom > edge){
+            label = title.textContent;
+        }
+    }
+    if(calendarContext.textContent !== label) calendarContext.textContent = label;
+}
+window.addEventListener('scroll',syncCalendarContext,{passive:true});
+window.addEventListener('resize',syncCalendarContext);
 const bottomModes = document.querySelector('.mobile-day-mode');
 const dayMode = document.getElementById('mobileDayModeToggle');
 const sharePay = document.createElement('button');
@@ -2893,6 +2909,7 @@ function placeControls(){
     const showNotes = day ? mobileDayMode === 'notes' : expandedMonthMode === 'notes' && !!expandedMonthKey;
     const docked = day || mobileMonth || showNotes;
     document.documentElement.classList.toggle('mobile-calendar',mobileMonth);
+    if(mobileMonth) requestAnimationFrame(syncCalendarContext);
     actionDock.hidden = !docked;
     const phone = phoneViewport.matches;
     document.documentElement.classList.toggle('desktop-layout',!phone);
@@ -4976,7 +4993,7 @@ const goalUI = createGoalUI({
     }
 });
 goalDialog.addEventListener('close', () => {
-    if(initialSynced && (currentUser || localPreviewMode)) goalUI.maybePrompt();
+    if(goalDialog.returnValue === 'saved' && initialSynced && (currentUser || localPreviewMode)) goalUI.maybePrompt();
 });
 document.getElementById('menuGoals').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.start(!dayPage.classList.contains('hidden') ? focusedDateKey?.slice(0,7) : expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)).slice(0,7) : null); };
 document.getElementById('menuAchievements').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.achievements(); };
