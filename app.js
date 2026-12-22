@@ -5,7 +5,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { dismissOutside } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
@@ -733,7 +733,7 @@ const isSmall = () => phoneViewport.matches;
 
 const formatDateKey = (d)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 let calendarDateLabel = new Intl.DateTimeFormat(locale(), { weekday:'long', day:'numeric', month:'long', year:'numeric' });
-const calendarScrollBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+const calendarScrollBehavior = () => reduced.matches ? 'instant' : 'smooth';
 let renderedTodayKey = formatDateKey(now);
 const parseDateKey = (s)=> new Date(s+'T00:00:00');
 const isValidDateKey = (value)=>{
@@ -872,7 +872,7 @@ document.getElementById('closeOptions').onclick = closeNavPanel;
 let menuMorph;
 function morphMenu(open) {
     menuMorph?.cancel();
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if(reduced.matches) return;
     const from = burgerBtn.getBoundingClientRect();
     const to = navPanel.getBoundingClientRect();
     if(!from.width || !to.width) return;
@@ -3888,6 +3888,7 @@ function previewGlass(value){
     glassLevel.value = percent;
 }
 const themeSlider = document.getElementById('themeSlider');
+const motionSlider = document.getElementById('motionSlider');
 const languageSlider = document.getElementById('languageSlider');
 const statusSettings = document.getElementById('statusSettings');
 const staticTranslations = [];
@@ -3982,6 +3983,8 @@ function applyPreferences(changed){
         document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
     }
     if(translate || changed === 'theme') syncModeToggleVisual(themeSlider, preferences.theme);
+    if(init || changed === 'motion') setMotionPreference(preferences.motion);
+    if(translate || changed === 'motion') syncModeToggleVisual(motionSlider, preferences.motion);
     if(init || ['theme','success','missed'].includes(changed)) applyStatusColors(root);
     if(translate || ['theme','success','missed'].includes(changed)) renderStatusSettings();
     if(translate || ['modes','modeOrder','theme','palette','lightPalette','swipeLeft','swipeRight'].includes(changed)) updateOptions(translate);
@@ -4140,6 +4143,7 @@ function savePreference(key,value){
 
 applyPreferences();
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
+bindModeToggleSwipe(motionSlider, mode => savePreference('motion',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 fontChoice.onchange = () => savePreference('font',fontChoice.value);
 reverseScroll.onchange = () => savePreference('reverseScroll',reverseScroll.checked);

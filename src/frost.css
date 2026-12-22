@@ -548,7 +548,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .note-actions { margin-top:1rem; justify-content:flex-end; flex-wrap:wrap; }
 .note-actions button { min-height:2.7rem; font-size:.84rem; padding-inline:1.1rem; }
 .note-error:not(:empty) { font-size:.85rem; color:var(--error); margin-top:.5rem; }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .modal-form-card, .note-format:not([hidden]), .goal-dialog[open], .selection-tools:not([hidden]), .status-palette, .day-color-picker {
     animation:surface-in .2s cubic-bezier(.2,.8,.25,1);
   }
@@ -570,7 +570,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
   width:.4rem; height:.4rem; border-radius:50%; background:var(--accent); pointer-events:none;
 }
 :is(.compact-task-row.is-task-selected,.compact-habit-row.is-habit-selected) button { background:var(--success-bg); }
-@media(prefers-reduced-motion:no-preference){
+:where(:root[data-motion=full]) {
   #appTitle .brand-mark { transform-box:fill-box; transform-origin:center; }
   #dayAdd:active, #mobileDayColor:active { scale:.94; }
   #dayAdd,#mobileDayColor,.note-add { transition:scale .18s ease, color .2s, background-color .2s, transform .2s; }
@@ -624,7 +624,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .compact-setting input:checked { background:var(--accent); }
 .compact-setting input:checked::before { background:var(--on-accent); translate:1.15rem; }
 [dir=rtl] .compact-setting input:checked::before { translate:-1.15rem; }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .compact-setting input,.compact-setting input::before { transition:background-color .2s,translate .22s cubic-bezier(.2,.8,.22,1); }
 }
 @media(prefers-reduced-transparency:reduce) {
@@ -715,7 +715,7 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 @property --menu-top { syntax:"<color>"; inherits:false; initial-value:transparent; }
 @property --menu-bottom { syntax:"<color>"; inherits:false; initial-value:transparent; }
 @property --day-tint { syntax:"<color>"; inherits:false; initial-value:transparent; }
-@media(prefers-reduced-motion:no-preference){
+:where(:root[data-motion=full]) {
   #navPanel { transition:--menu-top .24s,--menu-bottom .24s,color .24s; }
   #dayPage::before,.compact-day[data-day-color] { transition:--day-tint .32s ease,background-color .26s,border-color .2s; }
   body,.mobile-day-color,.compact-day-color,#todayBtn,.dayToggle,.brand-mark,.goal-select,.mode-choices label {
@@ -864,14 +864,14 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
   .day-bottom-stack { padding-inline:1rem; }
   #dayHabitsList { padding-bottom:calc(9rem + env(safe-area-inset-bottom)); }
 }
-@media(prefers-reduced-motion:no-preference){
+:where(:root[data-motion=full]) {
   #actionDock { transition:opacity .15s ease-out; }
   #dockCapsule { transition:height .36s cubic-bezier(.2,.85,.18,1); }
   #dockCapsule button:not(#dayAdd):enabled,#monthNoteAdd:not([hidden]) { animation:dock-rise .35s cubic-bezier(.16,.88,.22,1); }
   #dockCapsule button:active { scale:.91; }
   #dockCapsule button { transition:scale .16s,background-color .2s; }
-  #mobileDayModeToggle,.compact-date .day-bottom-nav { transition:width .32s cubic-bezier(.16,.8,.24,1); }
-  :root:not(.compact-date) .day-nav-pill.is-scrubbing { scale:1.04; }
+  #mobileDayModeToggle,&.compact-date .day-bottom-nav { transition:width .32s cubic-bezier(.16,.8,.24,1); }
+  &:not(.compact-date) .day-nav-pill.is-scrubbing { scale:1.04; }
   .day-nav-pill { transition:scale .22s cubic-bezier(.16,.88,.22,1); }
   .archived-choices[open] .goal-choice { animation:surface-in .2s ease-out; }
   .is-goal .habit-goal-badge svg { transform-origin:center; }
@@ -881,7 +881,7 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
   #dayPage:has(.is-task-selected,.is-habit-selected,.note-row.is-selected) #dayHabitsList { padding-bottom:calc(16rem + env(safe-area-inset-bottom)); }
 }
 body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toast-stack .app-toast:not(.app-toast--error) { visibility:hidden; }
-@media(prefers-reduced-motion:no-preference){
+:where(:root[data-motion=full]) {
   .habit-toggle-button.record-pulse { position:relative; isolation:isolate; overflow:hidden; }
   .habit-toggle-button.record-pulse::after {
     content:""; position:absolute; inset:-5% 0; pointer-events:none; z-index:-1;
@@ -943,7 +943,7 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 .month-choices [role=listbox] { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .month-choices .choice-item { justify-content:center; font-size:.79rem; padding-inline:.1rem; text-transform:capitalize; }
 .choice-panel button:disabled { opacity:.36; cursor:default; }
-@media(prefers-reduced-motion:no-preference){
+:where(:root[data-motion=full]) {
   .choice-panel:popover-open { animation:surface-in .2s cubic-bezier(.18,.85,.2,1); }
   .choice-trigger .line-icon:last-child { transition:transform .2s; }
   .choice-item,.choice-trigger { transition:background-color .18s,border-color .18s; }
@@ -1012,7 +1012,7 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 }
 #actionDock #burgerBtn { translate:0 var(--palette-lift,0px); }
 #burgerBtn[data-covered] { visibility:hidden; }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   #actionDock #burgerBtn { transition:translate .24s cubic-bezier(.2,.8,.25,1),background-color .2s; }
 }
 /* Desktop controls share a single centre line with the content column. */
@@ -1110,7 +1110,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 }
 #dayProgress bdi { direction:ltr; }
 @property --day-progress { syntax:"<percentage>"; initial-value:0%; inherits:true; }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   #dayProgress { transition:--day-progress .25s ease-out; }
 }
 #dayTitle { text-wrap:balance; overflow-wrap:anywhere; }
@@ -1234,7 +1234,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 @media(hover:hover) {
   .tree-toggle:hover { background:var(--hover); color:var(--accent); }
 }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .tree-toggle .line-icon { transition:rotate .21s cubic-bezier(.16,.8,.24,1); }
 }
 @media(max-width:639px),(pointer:coarse) and (orientation:landscape) and (max-height:639px) {

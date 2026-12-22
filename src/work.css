@@ -358,8 +358,8 @@
 .desktop-layout .mode-wheel.travelling > button[aria-pressed=true] {
   background:color-mix(in srgb,var(--success-bg) 22%,transparent); box-shadow:none;
 }
-@media(prefers-reduced-motion:no-preference){
-  .desktop-layout .mode-wheel > button[aria-pressed=true] { transition:background-color .12s,box-shadow .12s; }
+:where(:root[data-motion=full]) {
+  &.desktop-layout .mode-wheel > button[aria-pressed=true] { transition:background-color .12s,box-shadow .12s; }
 }
 
 .schedule-scroll { touch-action:pinch-zoom; }

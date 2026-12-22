@@ -1,5 +1,5 @@
 import { icon } from './icons.mjs';
-import { trackDial, dialMomentum } from './motion.mjs';
+import { reduced, trackDial, dialMomentum } from './motion.mjs';
 
 const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
 const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes'};
@@ -16,7 +16,6 @@ function button(symbol,label){
 
 export function createDrum(){
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const drum = document.createElement('b');
     drum.className = 'mode-drum';
     drum.setAttribute('aria-hidden','true');
@@ -104,7 +103,6 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         if(step) slideContent(step,vertical);
         current.focus({preventScroll:true});
     };
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const strip = document.createElement('span');
     const {viewport,drum,preview} = createDrum();
     strip.append(viewport);

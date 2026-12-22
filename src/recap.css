@@ -194,7 +194,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
   .summary-card.modal-card { --gutter:1rem; }
   .recap-subtitle { display:none; }
 }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .summary-card .play-chart .recap-bar { transform-origin:bottom; animation:grow-bar .32s cubic-bezier(.22,.8,.25,1) var(--delay,0ms) backwards; }
   .summary-card .play-chart .recap-meter i { transform-origin:left; animation:grow-meter .28s ease-out; }
   .recap-col:hover .recap-bar { filter:brightness(1.13); }
@@ -251,12 +251,12 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .goal-line .recap-meter { height:.28em; margin:0; grid-column:1/-1; background:var(--hover); }
 .goal-more { align-self:center; font-size:.82em; font-weight:750; color:var(--accent); padding:.6em 1em; background:var(--control); border-radius:2rem; }
 .goal-more:hover { background:var(--hover); }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .summary-card .play-chart .goal-line { animation:surface-in .31s cubic-bezier(.2,.8,.25,1) var(--line-delay,40ms) backwards; }
   .goal-line:nth-child(2) { --line-delay:85ms; }
   .goal-line:nth-child(3) { --line-delay:130ms; }
   .summary-card .play-chart .goal-line .recap-meter i { animation-duration:.55s; }
-  [dir=rtl] .summary-card .play-chart .recap-meter i { transform-origin:right; }
+  &[dir=rtl] .summary-card .play-chart .recap-meter i { transform-origin:right; }
 }
 .has-goals .recap-scores { grid-template-columns:1.22fr 1fr 1fr; }
 .has-goals .recap-score:first-child .recap-value { font-size:1.95em; color:var(--frost-ink); }
@@ -296,7 +296,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
   box-shadow:0 6px 26px var(--shadow); padding:.45rem;
 }
 .is-presenting:not(.controls-visible) .stage-controls { opacity:0; pointer-events:none; visibility:hidden; translate:0 10px; }
-@media(prefers-reduced-motion:no-preference) {
+:where(:root[data-motion=full]) {
   .is-presenting .stage-controls { transition:opacity .2s,translate .2s,visibility .2s; }
 }
 .is-presenting .summary-toolbar { padding:0; gap:.4rem; order:3; }

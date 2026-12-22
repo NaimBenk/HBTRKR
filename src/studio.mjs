@@ -6,6 +6,7 @@ import {
     readPreferences,
 } from './preferences.mjs';
 import { icon } from './icons.mjs';
+import { setMotionPreference } from './motion.mjs';
 
 const $ = (id) => document.getElementById(id),
     W = 1920,
@@ -133,6 +134,7 @@ const paletteNames = {
 };
 const names = { green: 'Vert', red: 'Rouge', blue: 'Bleu', purple: 'Violet', orange: 'Orange', gray: 'Gris' };
 const prefs = readPreferences(localStorage);
+setMotionPreference(prefs.motion);
 const settings = {
     theme: prefs.theme,
     dark: prefs.palette,

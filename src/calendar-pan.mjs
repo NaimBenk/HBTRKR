@@ -1,3 +1,5 @@
+import { reduced } from './motion.mjs';
+
 // A native nested scroller locks the gesture to either the grid or the page.
 // Track the finger over both surfaces, leaving pinch zoom and long presses intact.
 let momentum = 0;
@@ -20,7 +22,7 @@ export function trackVelocity(drag,x,y,time){
 
 export function glide(wrap,{vx,vy,time},released,apply=scroll){
     const speed=Math.hypot(vx,vy);
-    if(released-time>=75 || speed<.12 || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    if(released-time>=75 || speed<.12 || reduced.matches) return;
     stop();
     const limit=Math.min(1,2.4/speed);
     vx*=limit;

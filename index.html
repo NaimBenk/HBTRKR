@@ -744,7 +744,7 @@ button:active:not(:disabled) { transform: scale(.97); }
   .day-cell { width:100%; min-height:1.75rem; }
   .year-placeholder { min-block-size:186rem; }
 }
-@media (prefers-reduced-motion: reduce) {
+:root[data-motion=reduced] {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
@@ -1072,6 +1072,12 @@ button:active:not(:disabled) { transform: scale(.97); }
         <output for="glassRange" id="glassLevel"></output>
       </div>
       <input id="glassRange" type="range" min="0" max="100" step="1" value="52">
+      <h3 id="motionTitle">Animations</h3>
+      <div id="motionSlider" class="mobile-mode-toggle preference-slider" role="group" aria-labelledby="motionTitle">
+        <button type="button" class="mobile-mode-option" data-mode="auto" data-i18n="Auto">Auto</button>
+        <button type="button" class="mobile-mode-option" data-mode="full" data-i18n="Activées">Activées</button>
+        <button type="button" class="mobile-mode-option" data-mode="reduced" data-i18n="Réduites">Réduites</button>
+      </div>
     </section>
     <section class="nav-section preferences">
       <h3>Langue</h3>

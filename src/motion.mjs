@@ -1,5 +1,27 @@
 // Animate direct interactions only. Receiving a snapshot must never replay entrances.
-const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? {matches:true};
+const query = '(prefers-reduced-motion: reduce)';
+let systemMotion;
+export const reduced = {
+    get matches(){
+        const mode = globalThis.document?.documentElement?.dataset?.motion;
+        return mode ? mode === 'reduced' : globalThis.matchMedia?.(query).matches ?? true;
+    }
+};
+
+function followSystem(){
+    document.documentElement.dataset.motion = systemMotion.matches ? 'reduced' : 'full';
+}
+
+export function setMotionPreference(mode){
+    systemMotion ??= matchMedia(query);
+    systemMotion.removeEventListener('change',followSystem);
+    if(mode === 'auto'){
+        followSystem();
+        systemMotion.addEventListener('change',followSystem);
+    } else {
+        document.documentElement.dataset.motion = mode;
+    }
+}
 const playing = new WeakMap();
 
 // Measure in ticks so both the compact dial and the wide wheel settle alike.
