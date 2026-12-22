@@ -4272,7 +4272,7 @@ function bindDial(button,modeStep=null,preview=null){
         lastTick = now;
     }
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
-    const scrollDirection = () => !modeStep && preferences.reverseScroll ? -1 : 1;
+    const scrollDirection = () => modeStep || preferences.reverseScroll ? 1 : -1;
     const stepWidth = 32;
     const pill = modeStep ? button : button.parentElement;
     button.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight');
