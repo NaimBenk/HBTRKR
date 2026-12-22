@@ -104,7 +104,8 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         current.focus({preventScroll:true});
     };
     const strip = document.createElement('span');
-    const {viewport,drum,preview} = createDrum(130);
+    const modeSpeed = 1.8;
+    const {viewport,drum,preview} = createDrum(130 / modeSpeed);
     strip.append(viewport);
     // Offset is measured in labels relative to the selected mode. A new click
     // starts from the visible position, even while the previous move is settling.
@@ -134,7 +135,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     function settle(from,gliding=false){
         cancelAnimationFrame(frame);
         if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
-        const duration=150+Math.min(1.5,Math.abs(from))*190;
+        const duration=(150+Math.min(1.5,Math.abs(from))*190) / modeSpeed;
         const start=performance.now();
         function tick(now){
             const progress=Math.max(0,(now-start)/duration);
