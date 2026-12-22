@@ -316,8 +316,22 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             pages.push(page);
             return content;
         }
+        const perPage = portrait ? 5 : 4;
+        const sections = details(stats,t);
+        function addStatistics(view){
+            if(view!=='details'){
+                scoreboard(build(episode ? t(view==='overview'?'Synthèse':'Régularité') : undefined),host,stats,view,t);
+                return;
+            }
+            for(const section of sections){
+                for(let start=0;start<section.rows.length;start+=perPage){
+                    detailRows(build(section.title),section.rows.slice(start,start+perPage),t);
+                }
+            }
+        }
         if(episode){
             renderEpisode({stats,data:episode,locale:lang,t,period,build,
+                statistics:()=>publicViews.forEach(addStatistics),
                 sections:episode.includeNotes ? notebookSections(stats,notes,lang,t) : [],
                 notes:section=>notePages(section,build,lang)});
             total=pages.length;
@@ -326,16 +340,8 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             total = pages.length || 1;
         } else {
             // The public report is one deck. Notes have an independent page count.
-            const perPage = portrait ? 5 : 4;
-            const sections = details(stats,t);
             total = 2+Math.max(1,sections.reduce((n,section)=>n+Math.ceil(section.rows.length/perPage),0));
-            if(mode==='details'){
-                for(const section of sections){
-                    for(let start=0;start<section.rows.length;start+=perPage){
-                        detailRows(build(section.title),section.rows.slice(start,start+perPage),t);
-                    }
-                }
-            } else scoreboard(build(),host,stats,mode,t);
+            addStatistics(mode);
         }
         if(!pages.length) build().append(el('p','stage-empty',t(mode==='notes' ? 'Aucune note pour cette période.' : 'Aucune donnée pour cette période.')));
         for(const page of pages){
@@ -403,9 +409,9 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
         else if(Math.hypot(dx,dy)<10) showControls(!root.classList.contains('controls-visible'));
     });
     return {
-        prepare(account,launch){
+        prepare(account,goalUI,launch){
             const period = stats.period;
-            prepareEpisode({period,account,t,locale:locale(),fromNotes:host.dataset.slide==='notes',
+            prepareEpisode({period,account,t,locale:locale(),goalUI,
                 hasNotes:notes[period]?.some(note=>note.text.trim()),
                 launch(data){
                     if(stats.period!==period || root.classList.contains('hidden')) return;

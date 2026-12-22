@@ -5,11 +5,10 @@ import { episodeMetrics } from '../src/episode.mjs';
 
 test('episode keeps zeroes, skips blanks and averages steps over elapsed days',()=>{
     const stats={percent:0,delta:-8,end:'2028-02-20'};
-    const [mental,comparison,projection]=episodeMetrics(stats,{sport:0,steps:200,goals:'A\nB'},'fr',s=>s);
+    const [mental,comparison]=episodeMetrics(stats,{sport:0,steps:200},'fr',s=>s);
     assert.deepEqual(mental,[['Séances de sport','0']]);
-    assert.deepEqual(comparison,[['Habitudes','0%','-8 pts'],['Pas du mois','200','10 pas par jour']]);
-    assert.deepEqual(projection,[['Objectifs du mois prochain','A\nB']]);
-    assert.deepEqual(episodeMetrics({percent:null},{},'fr',s=>s),[[],[],[]]);
+    assert.deepEqual(comparison,[['Pas du mois','200','10 pas par jour']]);
+    assert.deepEqual(episodeMetrics({percent:null},{},'fr',s=>s),[[],[]]);
 });
 
 test('presentation breaks at paragraphs, then sentences, then whole words',()=>{

@@ -4753,7 +4753,7 @@ function bindRecap(root,host,title,prefix){
     }
     prettyBtn.onclick = () => {
         if(root.classList.contains('is-presenting')) return present(false);
-        if(prefix==='month') return presentation.prepare(currentUser?.uid || 'preview',()=>present(true));
+        if(prefix==='month') return presentation.prepare(currentUser?.uid || 'preview',goalUI,()=>present(true));
         present(true);
     };
     closeBtn.onclick = () => {

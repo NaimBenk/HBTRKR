@@ -320,6 +320,7 @@ const translations = new Map([
     ['Dépenses','Expenses','المصاريف','Gastos'],
     ['À améliorer','What to improve','ما أريد تحسينه','Qué mejorar'],
     ['Objectifs du mois prochain','Next month’s goals','أهداف الشهر القادم','Objetivos del próximo mes'],
+    ['Une habitude par ligne, à partir du premier jour du mois.','One habit per line, starting on the first day of the month.','عادة واحدة في كل سطر، بدءًا من أول يوم من الشهر.','Un hábito por línea, desde el primer día del mes.'],
     ['Mental','Mindset','الحالة الذهنية','Mentalidad'],
     ['Comparaisons','Comparisons','المقارنات','Comparaciones'],
     ['Anecdotes','Stories','مواقف الشهر','Anécdotas'],

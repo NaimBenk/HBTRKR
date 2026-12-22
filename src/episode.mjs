@@ -1,10 +1,12 @@
 import { dismissOutside } from './dialog.mjs';
+import { shiftMonth } from './monthly-goals.mjs';
+import { icon } from './icons.mjs';
 
 const fields = [
     ['mood','État d’esprit'],['studies','Études'],
     ['sport','Séances de sport',1],['steps','Pas du mois',1],
     ['surahs','Sourates apprises',1],['income','Revenus',.01],['expenses','Dépenses',.01],
-    ['lesson','À améliorer'],['goals','Objectifs du mois prochain']
+    ['lesson','À améliorer']
 ];
 const two = n=>String(n).padStart(2,'0');
 const drafts = new Map();
@@ -16,7 +18,7 @@ function el(tag,cls,text){
     return node;
 }
 
-export function prepareEpisode({period,account,t,locale,hasNotes,fromNotes,launch}){
+export function prepareEpisode({period,account,t,locale,hasNotes,goalUI,launch}){
     const key = account+'/'+period;
     const dialog = el('dialog','glass work-dialog episode-dialog');
     const form = el('form','work-form');
@@ -31,13 +33,16 @@ export function prepareEpisode({period,account,t,locale,hasNotes,fromNotes,launc
     close.setAttribute('aria-label',t('Fermer'));
     close.onclick = ()=>dialog.close();
     header.append(heading,close);
-    const date = new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(period+'-01'));
+    const monthFormat = new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'});
+    const date = monthFormat.format(new Date(period+'-01'));
+    const nextMonth = shiftMonth(period,1);
+    const nextLabel = monthFormat.format(new Date(nextMonth+'-01'));
     const info = el('p','episode-info',t('Épisode')+' '+period.slice(5)+' · '+date);
     const grid = el('div','work-fields');
     const draft = drafts.get(key) || {};
     for(const [name,label,step] of fields){
         const field = el('label',step ? '' : 'work-wide',t(label)+(step===.01?' (€)':''));
-        const input = el(name==='goals'?'textarea':'input','app-input');
+        const input = el('input','app-input');
         input.name = name;
         if(step){
             input.type = 'number';
@@ -46,20 +51,29 @@ export function prepareEpisode({period,account,t,locale,hasNotes,fromNotes,launc
             input.step = step;
             input.inputMode = step===1?'numeric':'decimal';
         } else {
-            input.maxLength = name==='goals'?140:46;
-            if(name==='goals') input.rows=2;
+            input.maxLength = 46;
         }
         input.value = draft[name] ?? '';
         field.append(input);
         grid.append(field);
     }
+    const goals = el('button','app-button work-wide episode-goals');
+    goals.type='button';
+    function refreshGoals(){
+        const titles = goalUI.titles(nextMonth);
+        goals.replaceChildren(el('span','',t('Objectifs du mois')+' · '+nextLabel),icon('edit'));
+        if(titles.length) goals.append(el('small','',titles.join(' · ')));
+    }
+    goals.onclick=()=>goalUI.editForEpisode(nextMonth,refreshGoals);
+    refreshGoals();
+    grid.prepend(goals);
     const include = el('input','');
     include.type='checkbox';
-    include.checked=hasNotes && fromNotes;
+    include.checked=!!hasNotes;
     if(hasNotes){
         const label = el('label','work-wide');
         label.append(include,t('Inclure mes notes et réflexions du mois'));
-        grid.append(label);
+        grid.prepend(label);
     }
     const actions = el('div','episode-toolbar');
     const skip = el('button','app-button',t('Passer'));
@@ -76,7 +90,7 @@ export function prepareEpisode({period,account,t,locale,hasNotes,fromNotes,launc
     dialog.onclose=()=>dialog.remove();
     function start(data){
         dialog.close();
-        launch(data);
+        launch(data && {...data,nextLabel,goals:goalUI.titles(nextMonth)});
     }
     classic.onclick=()=>start(null);
     skip.onclick=()=>start({includeNotes:include.checked});
@@ -103,8 +117,6 @@ export function episodeMetrics(stats,data,locale,t){
         const value = step ? (step===1?number:money).format(data[name]) : data[name].replace(/\n+/g,'\n');
         rows[name] = [t(label),value];
     }
-    const habits = stats.percent==null ? null : [t('Habitudes'),stats.percent+'%',
-        stats.delta==null ? '' : (stats.delta>0?'+':'')+stats.delta+' '+t('pts')];
     const steps = rows.steps;
     if(steps){
         const days = Number(stats.end.slice(-2));
@@ -112,12 +124,11 @@ export function episodeMetrics(stats,data,locale,t){
     }
     return [
         [rows.mood,rows.sport,rows.income,rows.expenses,rows.studies],
-        [habits,steps,rows.surahs],
-        [rows.lesson,rows.goals]
+        [steps,rows.surahs]
     ].map(group=>group.filter(Boolean));
 }
 
-export function renderEpisode({stats,data,locale,t,period,build,sections,notes}){
+export function renderEpisode({stats,data,locale,t,period,build,sections,notes,statistics}){
     const number = stats.period.slice(5);
     const episode = t('Épisode')+' '+number;
     const cover = build('',episode);
@@ -126,34 +137,30 @@ export function renderEpisode({stats,data,locale,t,period,build,sections,notes})
     strip.setAttribute('aria-hidden','true');
     for(let i=1;i<=12;i++) strip.append(el('i',i<=Number(number)?'elapsed':''));
     cover.append(el('strong','',episode),el('h2','',period),strip);
-    const [mental,comparisons,projection] = episodeMetrics(stats,data,locale,t);
-    function chapter(n,title,items,prompt){
-        const name = two(n)+' · '+t(title);
-        if(n===3 || n===4){
-            const group = sections.filter(section=>section.reflection===(n===4));
-            if(group.length){
-                for(const section of group) notes({...section,title:name});
-                return;
-            }
-        }
-        const body = build(name);
-        if(!items.length){
-            body.append(el('p','episode-prompt',t(prompt)));
-            return;
-        }
+    const [mental,comparisons] = episodeMetrics(stats,data,locale,t);
+    function chapter(title,items){
+        if(!items.length) return;
+        const body = build(t(title));
         body.classList.add('episode-metrics');
         for(const [label,value,detail] of items){
             const row = el('div','episode-metric');
-            const strong = el('strong','',String(value).split('\n').length>8 ? value.replaceAll('\n',' · ') : value);
+            const strong = el('strong','',value);
             strong.dir='auto';
             row.append(el('span','',label),strong);
-            if(detail) row.append(el('small',detail.startsWith('-')?'negative':'',detail));
+            if(detail) row.append(el('small','',detail));
             body.append(row);
         }
     }
-    chapter(1,'Mental',mental,'Comment je me sens ce mois-ci ?');
-    chapter(2,'Comparaisons',comparisons,'Qu’est-ce qui a changé ce mois-ci ?');
-    chapter(3,'Anecdotes',[],'Quels moments ai-je envie de retenir ?');
-    chapter(4,'Réflexions',[],'Qu’est-ce que ce mois m’a appris ?');
-    chapter(5,'Projection',projection,'Que vais-je faire différemment le mois prochain ?');
+    chapter('Mental',mental);
+    statistics();
+    chapter('Comparaisons',comparisons);
+    for(const section of sections) notes({...section,title:section.title || t('Notes')});
+    const rows = [];
+    if(data.lesson) rows.push({heading:true,text:t('À améliorer')},{text:data.lesson});
+    if(data.goals.length){
+        rows.push({heading:true,gap:rows.length>0,text:t('Objectifs du mois')+' · '+data.nextLabel});
+        data.goals.forEach((text,i)=>rows.push({text,index:two(i+1)}));
+    }
+    if(rows.length) notes({title:t('Projection'),period,rows});
+    else build(t('Projection')).append(el('p','episode-prompt',t('Que vais-je faire différemment le mois prochain ?')));
 }

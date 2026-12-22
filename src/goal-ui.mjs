@@ -80,7 +80,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
     };
 
     const drafts = new Map();
-    function setup(month = todayMonth()){
+    function setup(month = todayMonth(), fixedMonth = false){
         const plan = plans()[month];
         const current = goalsFor(month);
         const previous = JSON.stringify(current);
@@ -113,7 +113,8 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         const initialText = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
         input.value = draft?.text ?? initialText;
         const label = node('label', t('Nouvelles habitudes quotidiennes'), 'goal-input-label');
-        input.placeholder = t(past ? 'Une par ligne, uniquement pour ce mois.' : 'Une habitude par ligne, à partir d’aujourd’hui.');
+        input.placeholder = t(past ? 'Une par ligne, uniquement pour ce mois.' : month > todayMonth()
+            ? 'Une habitude par ligne, à partir du premier jour du mois.' : 'Une habitude par ligne, à partir d’aujourd’hui.');
         label.append(input);
         body.append(label);
         function navigate(target){
@@ -141,20 +142,22 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             return button;
         }
         nav.append(arrow(-1),picker,arrow(1));
-        stylePicker(picker,t('Mois des objectifs'),{t,label:monthLabel,month:monthName});
-        body.prepend(nav);
-        if(past && current.length){
+        if(!fixedMonth){
+            stylePicker(picker,t('Mois des objectifs'),{t,label:monthLabel,month:monthName});
+            body.prepend(nav);
+        }
+        if(!fixedMonth && past && current.length){
             const reviewButton = node('button',t('Bilan des objectifs'),'app-button app-button--compact');
             reviewButton.type = 'button';
             reviewButton.onclick = ()=>review(month);
             body.append(reviewButton);
         }
-        open(t('Objectifs du mois'), null, body, async () => {
+        open(t('Objectifs du mois'), fixedMonth ? month : null, body, async () => {
             if(JSON.stringify(goalsFor(month)) !== previous) return 'Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.';
             const selected = current.filter(item => item.habitId && !findHabit(item));
             const additions = [];
             const add = (id,name,known) => additions.push({id,name,frequency:'daily',
-                startDate:past ? month+'-01' : today(),...(past ? {deletedAt:shiftMonth(month,1)+'-01'} : {}),
+                startDate:month===todayMonth() ? today() : month+'-01',...(past ? {deletedAt:shiftMonth(month,1)+'-01'} : {}),
                 ...(known ? {resumeAt:known.deletedAt ?? null} : {})});
             for(const {check,habit,goal,resume} of options){
                 if(!check.checked) continue;
@@ -285,6 +288,12 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
 
     return {
         panel, overview, toggle,
+        titles(month){ return goalsFor(month).map(titleFor); },
+        editForEpisode(month,onClose){
+            drafts.clear();
+            dialog.addEventListener('close',onClose,{once:true});
+            setup(month,true);
+        },
         featured(month){
             return new Set(goalsFor(month).map(goal=>findHabit(goal)?.id).filter(Boolean));
         },
