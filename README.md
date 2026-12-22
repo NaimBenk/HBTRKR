@@ -112,6 +112,17 @@ Le nouveau système enregistre immédiatement chaque modification dans un journa
 - Le menu de sélection peut dupliquer les tâches au lendemain. Les copies commencent au statut « À faire » et les sous-tâches suivent leur tâche parente lorsque celle-ci est sélectionnée.
 - Les simples confirmations de sauvegarde ne reconstruisent pas toute la vue.
 
+### Stockage et synchronisation
+
+Le calendrier reste dans `fourpill-v3` avec le contrat d’écriture v4. Aucune réimportation ni publication de règles supplémentaire n’est nécessaire pour un compte déjà en v4. La première modification effective compacte les tâches et les habitudes. Les sauvegardes JSON et le journal hors ligne conservent le format complet.
+
+- `src/firestore-storage.mjs` retire les valeurs par défaut que les lecteurs v4 savent rétablir. Il garde les périodes historiques et les liens imbriqués dans les champs de compatibilité. Les identifiants de report existants restent explicites.
+- `src/sync-model.mjs` lit le calendrier et le reçu en parallèle dans la même transaction. Il envoie la révision et les champs modifiés. Une coche met à jour la journée, une note mensuelle son mois, un pointage son enregistrement. Les listes de tâches et d’habitudes restent des tableaux, donc une modification de leur contenu réécrit le tableau concerné. Les suppressions du dernier élément vident explicitement le champ. Un remplacement complet du champ est utilisé pour les clés complexes et les modifications de plus de 64 entrées.
+- `src/sync-client.mjs` vérifie la taille avant d’ajouter une opération au journal. Le seuil prudent de 1 000 000 octets s’appuie sur le [calcul de taille Firestore](https://firebase.google.com/docs/firestore/storage-size). Réduire les données reste possible au-dessus du seuil. Si un autre appareil a rempli le document entre-temps, la transaction conserve la version serveur et le lot refusé est récupérable via « À vérifier ».
+- Le reçu et le calendrier restent atomiques. Le retour de transaction et l’écoute temps réel peuvent confirmer la même révision dans les deux ordres. Une révision v4 déjà confirmée ne déclenche pas une seconde écriture du cache.
+
+Le test `node --test scripts/sync.test.mjs` fournit une mesure reproductible sur 2 000 tâches synthétiques. Il compare la taille estimée des champs avant et après compactage et la taille JSON du correctif transmis au SDK. Ces chiffres excluent les index, le protocole réseau et le reçu. Les lectures continuent à charger le document entier et le nombre d’opérations facturables par transaction reste inchangé.
+
 ### Emplacements Firestore et droits d'accès
 
 Tous les documents restent sous `users/{uid}/data/` et ne doivent être accessibles qu'à l'utilisateur authentifié dont `request.auth.uid == uid` :

@@ -4,6 +4,8 @@ import { holidayName } from '../src/holidays.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SyncClient } from '../src/sync-client.mjs';
+import { documentPatch, encodeDocument, storageBytes } from '../src/firestore-storage.mjs';
+import { equal } from '../src/sync-model.mjs';
 import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
 import { readFileSync } from 'node:fs';
@@ -75,6 +77,37 @@ const habit = { id:'h1', name:'Lecture', startDate:'2026-09-01', mode:'weekly', 
 const base = () => ({ habits:[clone(habit)], tasks:[task('one'),task('two')], completions:{}, dayColors:{}, taskRolloverSkips:{}, _rev:1, _syncVersion:SYNC_VERSION });
 const edit = (state, action) => { const result=clone(state); action(result); return result; };
 const merge = (remote, before, after) => applyChanges(remote, changesBetween(before,after));
+
+test('compact storage round-trips through v4, preserving rollovers, nested items and backups',()=>{
+    const source=base();
+    source.tasks.push(task('child',{parentId:'one'}),task('grand',{parentId:'child',important:true}),
+        task('split',{kind:'separator',name:''}),task('copy',{date:'2026-09-08',rolloverFromId:'one',rolloverRootId:'one'}));
+    source.permanentNotes=[{id:'p',text:'p'},{id:'c',text:'c',parentId:'p'},{id:'g',text:'g',parentId:'c'}];
+    const original=normalize(source);
+    const wire=encodeDocument(original);
+    assert.deepEqual(normalize(wire),original);
+    assert.equal(wire.tasks.find(row=>row.id==='copy').rolloverRootId,'one');
+    assert.equal(wire.nestedParents['permanent/g'],'c');
+    assert.equal(wire.nestedParents['tasks/grand'],'child');
+    assert.deepEqual(normalize(appModel.exportableData(wire)),normalize(appModel.exportableData(original)));
+    assert.deepEqual(original,normalize(source));
+});
+
+test('a habit check sends one day and revision on a large compact calendar',t=>{
+    const source=base();
+    source.tasks=Array.from({length:2000},(_,i)=>task('task-'+i,{name:'Révision '+i,status:i%2?'done':'pending'}));
+    const original={...normalize(source),_syncVersion:3,_writerVersion:4};
+    const wire=encodeDocument(original);
+    const next={...wire,_rev:2,completions:{'2026-09-07':{'Lecture.📖':'done'}}};
+    const patch=documentPatch(wire,next,equal);
+    assert.deepEqual(patch,{'completions.2026-09-07':{'Lecture.📖':'done'},_rev:2});
+    const bytes=value=>Buffer.byteLength(JSON.stringify(value));
+    t.diagnostic(JSON.stringify({expanded:storageBytes(original),compact:storageBytes(wire),fullJSON:bytes(original),patchJSON:bytes(patch)}));
+    assert.ok(storageBytes(wire)<storageBytes(original)*.7);
+    assert.ok(bytes(patch)<100);
+    assert.deepEqual(documentPatch(next,wire,equal),{completions:{},_rev:1});
+    assert.deepEqual(documentPatch({work:{}},{work:{'a.b':1}},equal),{work:{'a.b':1}});
+});
 
 test('subtasks group with their parent and survive backup and replay', () => {
     const before = normalize(base());
@@ -250,7 +283,16 @@ class Server {
             const reads=new Map(), writes=new Map();
             const result=await callback({
                 get:async key=>{reads.set(key,this.versions.get(key)||0); await Promise.resolve(); return this.snapshot(key);},
-                set:(key,value)=>writes.set(key,clone(value))
+                set:(key,value)=>writes.set(key,clone(value)),
+                update:(key,patch)=>{
+                    const data=clone(this.docs.get(key));
+                    for(const [path,value] of Object.entries(patch)){
+                        const [field,bucket]=path.split('.');
+                        if(bucket) data[field][bucket]=clone(value);
+                        else data[field]=clone(value);
+                    }
+                    writes.set(key,data);
+                }
             });
             if([...reads].some(([key,version])=>(this.versions.get(key)||0)!==version)){this.retries++;continue;}
             for(const [key,value] of writes){this.docs.set(key,value);this.versions.set(key,(this.versions.get(key)||0)+1);}
@@ -258,7 +300,8 @@ class Server {
         }
         throw new Error('contention');
     };
-    send=batch=>commitBatch({run:this.run,target:SYNC_DOCUMENT,receipt:'receipt:'+batch.stream,batch,normalize:clone});
+    // Synthetic clients use identity normalization, including non-app statuses.
+    send=batch=>commitBatch({run:this.run,target:SYNC_DOCUMENT,receipt:'receipt:'+batch.stream,batch,normalize:clone,encode:clone});
     get value(){return this.docs.get(SYNC_DOCUMENT);}
 }
 function client(server, {storage=new Storage(),uid='alice',online=()=>true,send=server.send}={}){
@@ -268,6 +311,34 @@ function client(server, {storage=new Storage(),uid='alice',online=()=>true,send=
     result.receive(server.value,true);
     return Object.assign(result,{states,conflicts,views});
 }
+
+test('oversized changes never enter the outbox, shrinking a full calendar remains possible',()=>{
+    const server=new Server(), tab=client(server);
+    const large=edit(tab.view,d=>d.tasks[0].name='é'.repeat(510000));
+    assert.throws(()=>tab.record(large),/calendar-full/);
+    assert.equal(tab.batches().length,0);
+    tab.receive({...large,_rev:2});
+    assert.equal(tab.record(edit(tab.view,d=>d.tasks[0].name='é'.repeat(505000))),true);
+    tab.stop();
+});
+
+test('a storage race keeps the complete batch recoverable, acknowledges once and allows subsequent changes',async()=>{
+    const server=new Server(), tab=client(server);
+    tab.record(edit(tab.view,d=>d.tasks[0].name='x'.repeat(20000)));
+    const batch=tab.batches()[0];
+    server.value.tasks[1].name='y'.repeat(990000);
+    server.value._rev++;
+    await tab.flush();
+    assert.equal(tab.batches().length,0);
+    assert.equal(tab.savedConflicts()[0].conflicts[0].reason,'calendar-full');
+    assert.deepEqual(tab.savedConflicts()[0].batch,batch);
+    assert.equal(server.value.tasks[0].name,'one');
+    assert.equal((await server.send(batch)).conflicts[0].reason,'calendar-full');
+    tab.record(edit(tab.view,d=>d.tasks[1].name='short'));
+    await tab.flush();
+    assert.equal(server.value.tasks[1].name,'short');
+    tab.stop();
+});
 
 test('reproduces old full-document loss; targeted transaction preserves PC + stale phone changes',async()=>{
     const server=new Server(), pc=client(server), phone=client(server);
@@ -300,6 +371,33 @@ test('offline queue survives browser shutdown and merges into the latest server'
     assert.equal(server.value.tasks.find(t=>t.id==='two').status,'later');
     assert.equal(reopened.batches().length,0);pc.stop();reopened.stop();
 });
+test('duplicate confirmed revisions save one cache write without skipping an outbox acknowledgement',async()=>{
+    const server=new Server(), storage=new Storage();
+    const tab=client(server,{storage});
+    const remote={...server.value,_writerVersion:4,_rev:2};
+    tab.record(edit(tab.view,d=>d.tasks[0].status='done'));
+    const batch=tab.batches()[0];
+    remote.tasks[0].status='done';
+    let writes=0;
+    const write=storage.setItem.bind(storage);
+    storage.setItem=(key,value)=>{ if(key.endsWith('cache-v4')) writes++; write(key,value); };
+    tab.receive(remote,true);
+    tab.receive(remote,true,batch.storageKey);
+    tab.receive(remote,true);
+    assert.equal(writes,1);
+    assert.equal(tab.batches().length,0);
+    assert.equal(tab.view.tasks[0].status,'done');
+    tab.receive({...remote,_rev:3},false);
+    tab.receive({...remote,_rev:3},true);
+    assert.equal(writes,2);
+    storage.fail=true;
+    tab.receive({...remote,_rev:4},true);
+    storage.fail=false;
+    tab.receive({...remote,_rev:4},true);
+    assert.equal(tab.read('cache-v4')._rev,4);
+    tab.stop();
+});
+
 test('remote snapshots during a local pending write are rebased, never ignored',async()=>{
     const server=new Server(), a=client(server), b=client(server);
     a.record(edit(a.view,d=>d.tasks[0].important=true));

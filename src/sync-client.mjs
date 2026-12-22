@@ -1,4 +1,5 @@
 import { WRITER_VERSION, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
+import { checkStorage } from './firestore-storage.mjs';
 
 // Every unacknowledged batch has its own immutable localStorage key. Two tabs
 // cannot overwrite one another's queue; only the server acknowledgement removes it.
@@ -77,6 +78,16 @@ export class SyncClient {
     receive(remote, confirmed = true, acknowledgedKey = null){
         if(this.stopped) return;
         if(confirmed) this.readError = null;
+        // The listener and the transaction can deliver the same revision in
+        // either order. Never deduplicate against an unverified local cache.
+        if(confirmed && this.verifiedRevision != null && remote._rev === this.verifiedRevision
+            && remote._writerVersion === WRITER_VERSION){
+            if(acknowledgedKey){
+                this.storage.removeItem(acknowledgedKey);
+                this.rebase();
+            } else this.status();
+            return;
+        }
         if(this.remote && (remote._rev || 0) < (this.remote._rev || 0)){
             // The acknowledgement can arrive after a newer live snapshot. The
             // queue may have shrunk meanwhile; remove its optimistic overlay.
@@ -117,11 +128,13 @@ export class SyncClient {
             }
         }
         this.remote = incoming;
+        this.verifiedRevision = null;
         this.serverConfirmed ||= confirmed;
         if(confirmed){
             // Cache is disposable; failure to cache must not lose a pending operation.
             try {
                 if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) this.write('cache-v4', this.remote);
+                if(remote._writerVersion === WRITER_VERSION) this.verifiedRevision = remote._rev;
             } catch { this.onStatus('error', 'Le stockage local est plein. Exporte une sauvegarde.'); }
         }
         // Publish the confirmed state before dropping the shared optimistic
@@ -143,6 +156,7 @@ export class SyncClient {
         const normalized = this.normalize(after);
         const changes = changesBetween(this.view, normalized);
         if(!changes.length) return false;
+        checkStorage(this.view,normalized);
         if(restoring) changes.forEach(change => { if(change.kind === 'add') change.restore = true; });
         const batch = { id:this.id(), stream:this.stream, sequence:++this.sequence, createdAt:Date.now(), changes };
         // Synchronous durability BEFORE advancing the baseline or starting network I/O.

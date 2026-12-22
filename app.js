@@ -31,7 +31,7 @@ const t = key => translate(key, preferences.language);
 const locale = () => languages[preferences.language];
 
 let initializeApp;
-let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer;
+let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer, deleteField;
 let getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence;
 let signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail;
 
@@ -42,7 +42,7 @@ async function loadFirebaseSdk(){
         import('https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js')
     ]);
     ({ initializeApp } = appModule);
-    ({ initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer } = firestoreModule);
+    ({ initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer, deleteField } = firestoreModule);
     ({
         getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence,
         signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -1646,7 +1646,7 @@ async function renameTask(task){
     task.name = nextName;
     if(isTitle) rerenderTaskViews(task.date);
     else syncRenderedTaskState(task);
-    persistDebounced(0);
+    if(!await persistDebounced(0)) return false;
     showToast(t(isTitle ? 'Titre renommé.' : 'Tâche renommée.'));
     return true;
 }
@@ -2111,7 +2111,7 @@ async function deleteTaskDirect(task){
     }
     rerenderTaskViews(taskDate,true);
     if(taskSelection) refreshTaskSelection();
-    persistDebounced();
+    if(!await persistDebounced()) return;
     showToast(t(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.'));
 }
 
@@ -2438,7 +2438,7 @@ async function addCompactTask(dateKey){
     const messages = [];
     if(count){
         rerenderTaskViews(dateKey,true);
-        persistDebounced();
+        if(!await persistDebounced()) return;
         const tasks = added.task + added.child;
         messages.push(tasks > 1 ? t('Tâches ajoutées')+' · '+tasks : t(tasks ? 'Tâche ajoutée' : 'Liste mise à jour'));
     }
@@ -3066,6 +3066,10 @@ function persistDebounced(delay = 120, options = {}){
             clearAllCaches();
             renderVisibleDataAfterFullChange();
         }
+        if(error.message==='calendar-full'){
+            showToast(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'),'error');
+            return Promise.resolve(false);
+        }
         setSyncStatus('error', 'Le changement n’a pas pu être conservé localement. Libère de l’espace puis réessaie.');
         showToast('Modification non enregistrée : stockage local indisponible.', 'error');
         return Promise.resolve(false);
@@ -3085,6 +3089,10 @@ function changeHistory(action){
         }
     } catch(error){
         console.error('history error',error);
+        if(error.message==='calendar-full'){
+            showToast(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'),'error');
+            return;
+        }
         setSyncStatus('error',t('Enregistrement impossible. Garde une copie du texte et réessaie.'));
     }
 }
@@ -3412,7 +3420,7 @@ async function renameHabit(habit, onChanged, dateKey){
     clearHabitCaches(newName);
     if(typeof onChanged === 'function') onChanged();
     else renderYears();
-    persistDebounced(0);
+    if(!await persistDebounced(0)) return false;
     showToast(t('Habitude renommée.'));
     return true;
 }
@@ -3421,7 +3429,7 @@ function deleteHabitFromDate(habit,dateKey,onChanged){
     return deleteHabitsFromDate([habit],dateKey,onChanged);
 }
 
-function deleteHabitsFromDate(habits, dateKey, onChanged){
+async function deleteHabitsFromDate(habits, dateKey, onChanged){
     const cut = isValidDateKey(dateKey) ? dateKey : formatDateKey(new Date());
     for(const habit of habits){
         if(data.monthlyGoals) data.monthlyGoals = unstarFrom(data.monthlyGoals,habit,cut.slice(0,7));
@@ -3438,7 +3446,7 @@ function deleteHabitsFromDate(habits, dateKey, onChanged){
     syncHomeModeControl();
     syncMobileDayMode();
     refreshOpenSummaries();
-    persistDebounced(0);
+    if(!await persistDebounced(0)) return;
     showToast(t(habits.length === 1 ? 'Habitude supprimée à partir de cette date.' : 'Habitudes supprimées à partir de cette date.'));
 }
 
@@ -5017,11 +5025,6 @@ const notesUI = createNotesUI({
             if(list.length) change.monthlyNotes[month] = list;
             else delete change.monthlyNotes[month];
         }
-        // Keep a margin on the shared Firestore document and allow shortening/removal.
-        const bytes = value => new Blob([JSON.stringify(value)]).size;
-        if(bytes(list) > bytes(readNotes(month)) && bytes({...data,...change}) > 1000000){
-            throw new RangeError(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'));
-        }
         Object.assign(data,change);
         if(!await persistDebounced(0)) return false;
         refreshNotes(month,focusId,action);
@@ -5036,11 +5039,6 @@ const workUI = createWorkUI({
     preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
-        const bytes = value=>new Blob([JSON.stringify(value)]).size;
-        if(bytes(work)>bytes(data.work || {}) && bytes({...data,work})>1000000){
-            showToast(t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.'),'error');
-            return false;
-        }
         data.work = work;
         return persistDebounced(0);
     }
@@ -5387,7 +5385,9 @@ function createSyncClient(uid, send, storage = window.localStorage){
                 'task-parent-missing':'La tâche parente a été supprimée sur un autre appareil.',
                 'task-parent-invalid':'La tâche parente a changé de jour ou est devenue une sous-tâche.'
             };
-            const detail = reasons[placement?.reason] || 'Une modification concurrente a été détectée.';
+            const detail = conflicts.some(change=>change.reason==='calendar-full')
+                ? t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.')
+                : reasons[placement?.reason] || 'Une modification concurrente a été détectée.';
             showToast(`${detail} Clique sur « À vérifier » pour exporter le conflit.`, 'error');
         }
     });
@@ -5510,7 +5510,7 @@ async function initFirebaseAll(){
             syncClient = createSyncClient(uid, batch => commitBatch({
                 run:callback => runTransaction(db, callback),
                 target, receipt:doc(db, 'users', uid, 'data', 'sync-v3-' + batch.stream),
-                batch, normalize:normalizeData
+                batch, normalize:normalizeData, deleteField
             }));
             updateUndoButton();
             ensureRealtimeSubscription();
@@ -5646,7 +5646,7 @@ function initLocalPreview(){
     router();
     initialSynced = true;
     // In-memory adapter for preview only; production always uses transactions.
-    let previewServer = { ...data, _rev:1 };
+    let previewServer = { ...structuredClone(data), _rev:1 };
     const values = new Map();
     const storage = { get length(){return values.size;}, key:i => [...values.keys()][i],
         getItem:key => values.get(key) ?? null, setItem:(key,value) => values.set(key,value), removeItem:key => values.delete(key) };

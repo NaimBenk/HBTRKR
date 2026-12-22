@@ -1,4 +1,5 @@
-import { encodeNestedParents, repairTaskParents, taskParent } from './task-tree.mjs';
+import { repairTaskParents, taskParent } from './task-tree.mjs';
+import { documentPatch, encodeDocument, exceedsBudget, storageBytes } from './firestore-storage.mjs';
 
 // Pure, replayable changes. A missing item in a stale device is never a deletion.
 export const SYNC_DOCUMENT = 'fourpill-v3';
@@ -357,7 +358,7 @@ export async function initializeDocument({ run, target, legacy, marker, normaliz
         if(migratedBefore.exists()) throw new Error('sync-document-missing');
         // Never migrate an offline cache. The original document is retained.
         const source = await transaction.get(legacy);
-        const migrated = { ...normalize(source.exists() ? source.data() : {}), _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:1 };
+        const migrated = encodeDocument({ ...normalize(source.exists() ? source.data() : {}), _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:1 });
         transaction.set(target, migrated);
         transaction.set(marker, { version:SYNC_VERSION });
         return migrated;
@@ -366,10 +367,9 @@ export async function initializeDocument({ run, target, legacy, marker, normaliz
 
 // Both reads and both writes share ONE Firestore transaction. Receipt high-water
 // marks make a retry after a lost acknowledgement harmless, even weeks later.
-export async function commitBatch({ run, target, receipt, batch, normalize }){
+export async function commitBatch({ run, target, receipt, batch, normalize, encode = encodeDocument, deleteField }){
     return run(async transaction => {
-        const snapshot = await transaction.get(target);
-        const acknowledgement = await transaction.get(receipt);
+        const [snapshot,acknowledgement] = await Promise.all([transaction.get(target),transaction.get(receipt)]);
         if(!snapshot.exists()) throw new Error('sync-document-missing');
         const remote = snapshot.data();
         if(!supportsDocument(remote)) throw new Error('unsupported-sync-version');
@@ -378,18 +378,16 @@ export async function commitBatch({ run, target, receipt, batch, normalize }){
         const baseline = normalize(remote);
         const result = applyChanges(baseline, batch.changes);
         const changed = !equal(baseline, result.data);
-        const data = changed ? { ...remote, ...result.data, _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:(remote._rev || 0) + 1 } : remote;
-        // Older v4 clients rebuild every habit using their known fields, but
-        // preserve top-level fields. Keep closed periods there on the wire.
-        if(changed && (remote.habitPeriods || data.habits.some(h=>h.periods?.length))){
-            data.habitPeriods = Object.fromEntries(data.habits.filter(h=>h.periods?.length).map(h=>[habitId(h),h.periods]));
-            data.habits = data.habits.map(({periods,...habit})=>habit);
-        }
-        if(changed){
-            encodeNestedParents(data);
-            transaction.set(target, data);
-        }
-        transaction.set(receipt, { sequence:batch.sequence, conflicts:result.conflicts });
-        return { data, conflicts:result.conflicts };
+        let data = changed ? encode({ ...remote, ...result.data, _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:(remote._rev || 0) + 1 }) : remote;
+        let conflicts = result.conflicts;
+        if(changed && exceedsBudget(data,remote)){
+            // A second device may have filled the document since local admission.
+            // Keep the entire batch in the client's exportable conflict journal.
+            data = remote;
+            conflicts = [{reason:'calendar-full'}];
+        } else if(changed) transaction.update(target,documentPatch(remote,data,equal,deleteField));
+        if(storageBytes(conflicts)>1_000_000) conflicts = [{reason:'large-conflict'}];
+        transaction.set(receipt, { sequence:batch.sequence, conflicts });
+        return { data, conflicts };
     });
 }

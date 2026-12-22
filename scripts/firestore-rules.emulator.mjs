@@ -75,6 +75,7 @@ async function read(uid, key, transaction){
         throw error;
     }
 }
+const removed = Symbol('deleteField');
 function run(uid){
     return async callback => {
         for(let attempt=0;attempt<5;attempt++){
@@ -82,6 +83,19 @@ function run(uid){
             const writes = [];
             try {
                 const result = await callback({get:key => read(uid,key,transaction),
+                    update:(key,patch)=>{
+                        const data={}, fieldPaths=[];
+                        for(const [path,value] of Object.entries(patch)){
+                            const [field,bucket]=path.split('.');
+                            if(value!==removed){
+                                if(bucket) (data[field] ??= {})[bucket]=value;
+                                else data[field]=value;
+                            }
+                            fieldPaths.push(bucket ? field+'.`'+bucket+'`' : field);
+                        }
+                        writes.push({update:{name:`${documents}/${key}`,fields:encode(data).mapValue.fields},
+                            updateMask:{fieldPaths},currentDocument:{exists:true}});
+                    },
                     set:(key,value) => writes.push({update:{name:`${documents}/${key}`,fields:encode(value).mapValue.fields}})});
                 await request(`/v1/${documents}:commit`, {uid,method:'POST',body:{transaction,writes}});
                 return result;
@@ -130,7 +144,7 @@ test('deployed rule contract and production sync functions against Firestore emu
     });
 
     await t.test('PC changes survive a stale phone write and a lost acknowledgement retry', async()=>{
-        const pc = clone(migrated), phone = clone(migrated);
+        const pc = normalize(migrated), phone = normalize(migrated);
         pc.tasks.push({...pc.tasks[0],id:'pc-addition',name:'Ajout PC'});
         phone.tasks[0].status = 'done';
         phone.completions['2026-09-10'] = {Lecture:'done'};
@@ -139,8 +153,8 @@ test('deployed rule contract and production sync functions against Firestore emu
             const batch = {stream,sequence:1,changes:changesBetween(before,after)};
             return {result:await commitBatch({run:run(uid),target,receipt,batch,normalize}),receipt,batch};
         };
-        await send(migrated,pc);
-        const {result,receipt,batch} = await send(migrated,phone);
+        await send(normalize(migrated),pc);
+        const {result,receipt,batch} = await send(normalize(migrated),phone);
         assert.equal(result.conflicts.length,0);
         assert.ok(result.data.tasks.some(task=>task.id === 'pc-addition'));
         assert.equal(result.data.tasks.find(task=>task.id === 'original').status,'done');
@@ -148,6 +162,23 @@ test('deployed rule contract and production sync functions against Firestore emu
         const replay = await commitBatch({run:run(uid),target,receipt,batch,normalize});
         assert.deepEqual(replay,result);
         assert.deepEqual((await migrate()),result.data); // Reconnection must not reimport fourpill.
+    });
+
+    await t.test('a masked update deletes only the selected date and preserves literal punctuation',async()=>{
+        const user='masked-'+randomUUID(), key=path(user,SYNC_DOCUMENT);
+        const start={...normalize(legacyData),_syncVersion:3,_writerVersion:4,_rev:1,
+            dayColors:{'2026-09-10':'blue','2026-09-11':'red'},
+            monthlyNotes:{'2026-09':[{id:'old',text:'unchanged'}]}};
+        await write('owner',key,start);
+        const next=clone(start);
+        delete next.dayColors['2026-09-10'];
+        next.monthlyNotes['2026-10']=[{id:'new',text:'a.b / c'}];
+        const batch={sequence:1,changes:changesBetween(start,next)};
+        const result=await commitBatch({run:run(user),target:key,receipt:path(user,'sync-v3-'+randomUUID()),
+            batch,normalize,deleteField:()=>removed});
+        assert.deepEqual((await read(user,key)).data(),result.data);
+        assert.deepEqual(result.data.dayColors,next.dayColors);
+        assert.deepEqual(result.data.monthlyNotes,next.monthlyNotes);
     });
 
     await t.test('another user and an anonymous visitor cannot read or overwrite private documents', async()=>{
@@ -206,7 +237,9 @@ test('deployed rule contract and production sync functions against Firestore emu
             {id:'c',text:'',kind:'separator'},{id:'d',text:'un\n\ndeux',kind:'reflection'}]};
         const commit = batch=>commitBatch({run:run(user),target:key,receipt,batch,normalize});
         const added = await commit({sequence:1,changes:changesBetween(old,{...old,monthlyNotes})});
-        assert.deepEqual(added.data,{...old,monthlyNotes,_writerVersion:4,_rev:90});
+        assert.deepEqual(normalize(added.data),normalize({...old,monthlyNotes,_rev:90}));
+        assert.equal(added.data.unknown,old.unknown);
+        assert.equal(added.data._writerVersion,4);
         await denied(write(user,key,{...old,_rev:91}));
         await denied(write(user,key,{...old,_writerVersion:4,_rev:91}));
         const phone = {...old,tasks:old.tasks.map(item=>({...item,status:'done'}))};
