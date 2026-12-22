@@ -230,7 +230,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const item = build();
             if(typeof item==='string'){ preview.textContent='—'; detail.textContent=item; return; }
             const result = paySummary([item]);
-            if(item.terms.hoursOnly){
+            if(item.terms.hoursOnly || preferences.hideSalary){
                 preview.textContent = duration(result.total);
                 detail.textContent = item.end<item.start ? t('Sortie le lendemain') : '';
                 return;
@@ -419,7 +419,29 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const salary = shifts.length ? paid.length>0 : !job?.hoursOnly;
         const card = el('div','pay-card');
         const total = paySummary(shifts);
-        if(salary) card.append(el('small','',t('Salaire')),el('strong','',money(total.pay)),el('bdi','',duration(total.total)));
+        const amounts=[];
+        const formatAmount=value=>preferences.hideSalary?'••••':money(value);
+        function amount(tag,value){
+            const node=el(tag,'',formatAmount(value));
+            amounts.push([node,value]);
+            return node;
+        }
+        if(salary){
+            const toggle=action(t('Salaire'),null,null,'pay-visibility');
+            function syncVisibility(){
+                const hidden=preferences.hideSalary;
+                toggle.title=t(hidden?'Afficher les montants':'Masquer les montants');
+                toggle.setAttribute('aria-label',toggle.title);
+                toggle.replaceChildren(t('Salaire'),icon(hidden?'eyeOff':'eye'));
+            }
+            toggle.onclick=()=>{
+                savePreference('hideSalary',!preferences.hideSalary);
+                for(const [node,value] of amounts) node.textContent=formatAmount(value);
+                syncVisibility();
+            };
+            syncVisibility();
+            card.append(toggle,amount('strong',total.pay),el('bdi','',duration(total.total)));
+        }
         else card.append(el('small','',t('Horaires seuls')),el('strong','',duration(total.total)));
         if(salary && paid.length!==shifts.length) card.append(el('small','',t('Les heures sans tarif sont exclues de la paye.')));
         section.append(card);
@@ -455,7 +477,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const sum = paySummary([shift]);
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
                 row.append(el('strong','',dateLabel(date)+(payFactor(shift)===2?' · ×2':' ')),
-                    el('bdi','',shift.terms.hoursOnly?'':money(sum.pay)),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
+                    shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
                     (shift.pause?' · '+t('Pause (min)')+' '+shift.pause:'')),el('small','',duration(sum.total)));
                 section.append(row);
             }

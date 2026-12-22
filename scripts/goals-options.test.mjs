@@ -160,6 +160,9 @@ test('theme palettes stay separate and local appearance settings reject invalid 
     assert.equal(saved.transparency,80);
     assert.equal(saved.compactDay,true);
     assert.equal(saved.reverseScroll,false);
+    assert.equal(saved.hideSalary,true);
+    assert.equal(prefs({hideSalary:false}).hideSalary,false);
+    assert.equal(prefs({hideSalary:'false'}).hideSalary,true);
     assert.equal(prefs({reverseScroll:true}).reverseScroll,true);
     assert.equal(prefs({reverseScroll:'false'}).reverseScroll,false);
     for(const font of ['cairo','atkinson','nunito']) assert.equal(prefs({font}).font,font);

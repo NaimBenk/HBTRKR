@@ -2,6 +2,8 @@ export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
     ['Partager le salaire','Share pay','مشاركة الراتب','Compartir sueldo'],
+    ['Afficher les montants','Show amounts','إظهار المبالغ','Mostrar importes'],
+    ['Masquer les montants','Hide amounts','إخفاء المبالغ','Ocultar importes'],
     ['Partager les horaires','Share hours','مشاركة الساعات','Compartir horarios'],
     ['Facultatif','Optional','اختياري','Opcional'],
     ['Horaires seuls','Hours only','الساعات فقط','Solo horas'],
@@ -437,6 +439,7 @@ export function readPreferences(storage){
         noteScope:['temporary','permanent'].includes(value?.noteScope) ? value.noteScope : 'monthly',
         compactDay:value?.compactDay === true,
         reverseScroll:value?.reverseScroll === true,
+        hideSalary:value?.hideSalary !== false,
         tutorial:value?.tutorial !== false,
         jobOrder:Array.isArray(value?.jobOrder) ? [...new Set(value.jobOrder.filter(id=>typeof id==='string' && id))] : [],
         modeOrder, modes:modes.length && !legacy ? modes : modeOrder.slice(),

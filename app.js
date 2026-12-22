@@ -4185,7 +4185,7 @@ function navigateDay(step,replace=false,dial=null){
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
     if(dial){
-        pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? -step : step,dial);
+        pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? step : -step,dial);
     } else slideDayContent(step);
 }
 
@@ -4242,7 +4242,7 @@ function bindDial(button,modeStep=null,preview=null){
             button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
         }
         preview?.(dx/stepWidth-press.count,false,press.vertical);
-        pill.style.setProperty('--scrub-offset',(modeStep ? dx : dx % stepWidth)*direction()+'px');
+        pill.style.setProperty('--scrub-offset',(modeStep ? dx : -dx)*direction()+'px');
     });
     function finish(event){
         if(press?.id !== event.pointerId) return;
