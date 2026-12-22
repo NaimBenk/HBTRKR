@@ -177,6 +177,5 @@ export function planTreeStep(rows, ids, direction, drop = planTaskDrop){
 
 export function treeActions(step){
     const actions = [['up','Monter'],['down','Descendre'],['indent','Indenter'],['outdent','Désindenter']];
-    return actions.map(([name,label])=>[name,label,step(name)])
-        .filter(([name,,plan])=>plan || (name !== 'indent' && name !== 'outdent'));
+    return actions.map(([name,label])=>[name,label,step(name)]);
 }

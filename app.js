@@ -1987,7 +1987,7 @@ function toggleHabitSelection(habit,date){
         if(current) fn(current);
     };
     const actions = [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
-    if(single) actions.unshift(['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date))]);
+    actions.unshift(['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date)),!single]);
     const starred = selected.every(item=>featured.has(item.id));
     actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',()=>{
         clearHabitSelection();
@@ -4461,7 +4461,8 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     if(notes) dayHabitsList.replaceChildren(notesUI.panel(permanent ? preferences.noteScope : dateKey.slice(0,7)));
     else if(isWorkMode(mobileDayMode)){
         dayHabitsList.classList.add('work-host');
-        dayHabitsList.replaceChildren(workUI.panel(mobileDayMode,dateKey));
+        const entering = fromCalendar || !dayHabitsList.querySelector('.work-panel.'+mobileDayMode);
+        dayHabitsList.replaceChildren(workUI.panel(mobileDayMode,dateKey,entering));
     }
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList, true);

@@ -51,10 +51,11 @@ export function selectionActions(rows,ids,field,commit,t,notify){
     ];
 }
 
-// Each mode supplies only the actions that make sense for its current selection.
+// Merge takes the edit slot so the remaining controls never shift.
+const slots = ['edit','copy','star','up','down','indent','outdent','flag','duplicate','trash'];
+const slot = name => slots.indexOf(name === 'merge' ? 'edit' : name);
 export function renderActions(bar, translate, actions){
-    const trash = actions.findIndex(([name])=>name === 'trash');
-    if(trash >= 0 && trash !== actions.length-1) actions.push(...actions.splice(trash,1));
+    actions.sort(([a],[b])=>slot(a)-slot(b));
     bar.setAttribute('aria-label',translate('Actions sur la sélection'));
     // Keep focus and in-progress animations when a second row is selected.
     const reuse = actions.length === bar.children.length &&

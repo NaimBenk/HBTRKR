@@ -42,7 +42,7 @@ const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
 
 export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe}){
-    let selectedJob = '', showAll = true, plan = 0;
+    let selectedJob = '', showAll = false, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
     const dateLabel = (key,options={weekday:'short',day:'numeric',month:'short'}) =>
@@ -434,7 +434,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 toggle.setAttribute('aria-label',toggle.title);
                 toggle.replaceChildren(t('Salaire'),icon(hidden?'eyeOff':'eye'));
             }
-            toggle.onclick=()=>{
+            card.onclick=event=>{
+                if(sharePay.contains(event.target)) return;
                 savePreference('hideSalary',!preferences.hideSalary);
                 for(const [node,value] of amounts) node.textContent=formatAmount(value);
                 syncVisibility();
@@ -672,7 +673,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         });
     }
 
-    function panel(mode,date){
+    function panel(mode,date,entering){
+        if(mode==='badging' && entering) showAll = false;
         const section = el('section','work-panel '+mode);
         if(mode==='schedule' && preferences.scheduleExpanded) section.classList.add('expanded');
         const currentDay=today();

@@ -48,7 +48,8 @@
   font-size:.8rem; font-weight:650; color:var(--frost-muted);
 }
 .pay-visibility .line-icon { width:1.13rem; height:1.13rem; }
-.pay-visibility:hover { color:var(--frost-ink); background:var(--hover); }
+.pay-card:has(.pay-visibility) { cursor:pointer; }
+.pay-card:hover:not(:has(.share-pay:hover)) .pay-visibility { color:var(--frost-ink); background:var(--hover); }
 .pay-card > small,.work-entry small { color:var(--frost-muted); font-size:.78rem; }
 .pay-card > strong { font-size:clamp(1.35rem,6vw,2rem); font-weight:800; letter-spacing:-.03em; overflow-wrap:anywhere; }
 .pay-card > bdi,.work-entry > bdi { font-weight:750; color:var(--frost-ink); }
