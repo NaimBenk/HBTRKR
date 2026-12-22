@@ -4205,7 +4205,8 @@ if(mobileDayColor){
 function navigateDay(step,replace=false,dial=null){
     if(!focusedDateKey || dayPage.classList.contains('hidden') || dayPage.hasAttribute('data-permanent')) return;
     const next = parseDateKey(focusedDateKey);
-    if(['notes','badging'].includes(mobileDayMode)){
+    const monthly = ['notes','badging'].includes(mobileDayMode);
+    if(monthly){
         const day = preferredNoteDay ?? next.getDate();
         next.setMonth(next.getMonth()+step,1);
         next.setDate(Math.min(new Date(next.getFullYear(),next.getMonth()+1,0).getDate(),day));
@@ -4213,7 +4214,10 @@ function navigateDay(step,replace=false,dial=null){
     const key = formatDateKey(next);
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
-    if(dial){
+    if(!monthly){
+        // The date determines the entry side, independent of the dial gesture.
+        pullDay(dayHabitsList,dayTitle,step,{daily:true,elapsed:dial?.elapsed});
+    } else if(dial){
         pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? -step : step,dial);
     } else slideDayContent(step);
 }

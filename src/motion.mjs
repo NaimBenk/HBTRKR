@@ -50,19 +50,20 @@ function dayRows(list){
 
 // Keep the list legible when the next tick arrives before the previous one settles.
 // A short, capped offset between rows suggests momentum without trailing the dial.
-export function pullDay(list,title,step,{vertical,elapsed}){
+export function pullDay(list,title,step,{daily=false,vertical=false,elapsed=Infinity}){
     if(reduced.matches || document.hidden) return;
-    const sign = Math.sign(step) * (!vertical && document.documentElement.dir === 'rtl' ? -1 : 1);
+    if(daily) vertical = false;
+    const sign = Math.sign(step) * (!daily && !vertical && document.documentElement.dir === 'rtl' ? -1 : 1);
     const speed = Math.abs(step)>1 ? 1 : Math.max(0,1-elapsed/210);
     const distance = (vertical ? 22 : 32) + speed*(vertical ? 12 : 18);
     const translate = n=>vertical ? 'translate3d(0,'+sign*n+'px,0)' : 'translate3d('+sign*n+'px,0,0)';
-    move(title,[{transform:translate(9)},{transform:'none'}],145);
+    move(title,[{transform:translate(9),opacity:daily ? .4 : 1},{transform:'none',opacity:1}],145);
     const rows = dayRows(list);
     const stagger = Math.min(5,32/Math.max(1,rows.length-1));
     const stretch = vertical ? ' scaleY(1.015)' : ' scaleX(1.025)';
     const frames = [
-        {transform:translate(distance)+stretch,opacity:.88},
-        {transform:translate(-1.25),opacity:1,offset:.9},
+        {transform:translate(distance)+stretch,opacity:daily ? .25 : .88},
+        {transform:translate(daily ? 0 : -1.25),opacity:1,offset:.9},
         {transform:'none',opacity:1}
     ];
     for(let i=0;i<rows.length;i++){

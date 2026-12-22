@@ -54,7 +54,7 @@ test('date dial follows the selected axis, gains speed and respects reduced moti
     const {motion:{pullDay},reduced} = await motionFixture(t);
     const calls = [];
     function animate(frames,{duration}){
-        const record = {start:frames[0].transform,duration};
+        const record = {start:frames[0].transform,opacity:frames[0].opacity,duration};
         calls.push(record);
         return {cancel(){},effect:{updateTiming:timing=>Object.assign(record,timing)}};
     }
@@ -76,6 +76,15 @@ test('date dial follows the selected axis, gains speed and respects reduced moti
     assert.match(turn(false,400).start,/translate3d\(-\d+px,0,0\)/);
     assert.match(turn(true,400).start,/translate3d\(0,\d+px,0\)/);
     assert.match(turn(true,400,-1).start,/translate3d\(0,-\d+px,0\)/);
+    for(const step of [1,-1,3,-3]){
+        calls.length = 0;
+        pullDay(list,title,step,{daily:true,vertical:true,elapsed:100});
+        for(const frame of calls){
+            const x = parseFloat(frame.start.split('(')[1]);
+            assert.equal(Math.sign(x),Math.sign(step));
+            assert.ok(frame.opacity<1);
+        }
+    }
     reduced.matches = true;
     turn(false,25);
     assert.equal(calls.length,0);
