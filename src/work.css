@@ -235,10 +235,12 @@
 .time-report :is(th,td) { text-align:end; padding:.32rem .1rem; border-bottom:1px solid #8886; }
 .time-report :is(th,td):first-child { text-align:start; }
 .time-report p { font-size:.8rem; }
+body > .time-report { display:none; }
 @media print {
   html:has(body > .time-report),body:has(> .time-report) { background:white!important; overflow:visible!important; height:auto!important; margin:0; padding:0; }
   body:has(> .time-report) > :not(.time-report) { display:none!important; }
-  body > .time-report { color:black; padding:0; }
+  .work-dialog:has(.time-report)::backdrop { display:none; }
+  body > .time-report { display:block; color:black; padding:0; }
   .report-summary { margin-top:1rem; background:none; border-color:#ccc; }
   .report-summary span { color:#444; }
   .time-report table { font-size:10pt; }

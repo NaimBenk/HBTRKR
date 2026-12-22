@@ -378,15 +378,18 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         }
         sheet.append(table);
         const reportText=()=>[...lines,'',table.innerText].join('\n');
+        // Mobile browsers can build the preview after print() has returned.
+        // Keep a printable copy outside the scrolling modal until it closes.
+        let printSheet;
         tools.append(namedButton(t('Imprimer / PDF'),()=>{
-                const copy = sheet.cloneNode(true);
-                copy.prepend(el('h2','',title.textContent));
-                document.body.append(copy);
-                dialog.close();
-                window.print();
-                copy.remove();
-                dialog.showModal();
-            },'printer'));
+            if(!printSheet){
+                printSheet = sheet.cloneNode(true);
+                printSheet.prepend(el('h2','',title.textContent));
+                document.body.append(printSheet);
+                dialog.addEventListener('close',()=>printSheet.remove(),{once:true});
+            }
+            window.print();
+        },'printer'));
         if(navigator.share) tools.append(namedButton(t('Partager'),async ()=>{
             try { await navigator.share({title:title.textContent,text:reportText()}); }
             catch(err){ if(err.name!=='AbortError') notify(err.message,'error'); }
