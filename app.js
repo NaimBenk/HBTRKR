@@ -1723,7 +1723,7 @@ function refreshTaskSelection(){
         const single = ids.size === 1 ? first : null;
         const actions = single ? [['edit','Renommer',async ()=>{
             if(await renameTask(single)) clearTaskSelection();
-        }]] : selectionActions(tasks,ids,'name',next=>{
+        }],copyAction(single.name,t,showToast)] : selectionActions(tasks,ids,'name',next=>{
             const updated = new Map(next.map(row=>[row.id,row]));
             const merged = updated.get(first.id);
             if(merged && merged.name !== first.name && findTaskNameConflict(merged.name,date,merged.parentId,first)){
@@ -1986,8 +1986,8 @@ function toggleHabitSelection(habit,date){
         clearHabitSelection();
         if(current) fn(current);
     };
-    const actions = single ? [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date))]]
-        : [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
+    const actions = [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
+    if(single) actions.unshift(['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date))]);
     const starred = selected.every(item=>featured.has(item.id));
     actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',()=>{
         clearHabitSelection();

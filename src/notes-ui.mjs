@@ -1,6 +1,6 @@
 import { treeRows, revealParent } from './disclosure.mjs';
 import { selectedTaskGroup, treeActions } from './task-tree.mjs';
-import { renderActions, selectionActions } from './selection.mjs';
+import { copyAction, renderActions, selectionActions } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
@@ -227,7 +227,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(!ids.size) return;
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
-            const actions = single ? [['edit','Modifier la note',()=>edit(month,note)]] :
+            const actions = single ? [['edit','Modifier la note',()=>edit(month,note)],copyAction(note.text,t,notify)] :
                 selectionActions(rows,ids,'text',save,t,notify);
             for(const [name,key,plan] of treeActions(direction=>noteStep(rows,ids,direction))){
                 actions.push([name,key,()=>save(plan.list,note.id),!plan]);
