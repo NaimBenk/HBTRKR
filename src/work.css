@@ -49,7 +49,10 @@
 }
 .pay-visibility .line-icon { width:1.13rem; height:1.13rem; }
 .pay-card:has(.pay-visibility) { cursor:pointer; }
-.pay-card:hover:not(:has(.share-pay:hover)) .pay-visibility { color:var(--frost-ink); background:var(--hover); }
+.pay-visibility { text-decoration:none; -webkit-tap-highlight-color:transparent; }
+@media(hover:hover) and (pointer:fine){
+  .pay-card:hover:not(:has(.share-pay:hover)) .pay-visibility { color:var(--frost-ink); background:var(--hover); }
+}
 .pay-card > small,.work-entry small { color:var(--frost-muted); font-size:.78rem; }
 .pay-card > strong { font-size:clamp(1.35rem,6vw,2rem); font-weight:800; letter-spacing:-.03em; overflow-wrap:anywhere; }
 .pay-card > bdi,.work-entry > bdi { font-weight:750; color:var(--frost-ink); }
@@ -211,10 +214,23 @@
 .empty-shift { color:var(--frost-muted); padding-block:.55rem; }
 .schedule-column { user-select:none; -webkit-user-select:none; }
 .range-preview { position:absolute; inset-inline:1px; border-radius:.4rem; border:1px solid var(--success-edge); background:var(--success-bg); color:var(--success-ink); font-size:.72rem; text-align:center; pointer-events:none; z-index:1; white-space:pre-line; overflow:hidden; line-height:1.2; box-shadow:0 3px 12px #0003; }
-.work-dialog:has(.time-report) { width:min(38rem,96vw); }
-.report-tools { position:sticky; top:0; background:var(--panel); padding:.3rem; border-radius:1.5rem; }
-.time-report { padding:1rem .15rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.report-tools .close-button { margin-inline-start:auto; }
+.work-dialog:has(.time-report) { width:min(38rem,96vw); padding:0; --report-pad:clamp(.75rem,4vw,1.35rem); }
+.report-tools {
+  display:flex; align-items:center; gap:.3rem; position:sticky; top:0; z-index:1;
+  padding:.85rem var(--report-pad); background:var(--panel); backdrop-filter:blur(20px);
+}
+.report-tools h2 { margin-inline-end:auto; font-size:clamp(1rem,4.6vw,1.28rem); font-weight:800; line-height:1.2; }
+.report-tools h2::first-letter,.time-report h2::first-letter { text-transform:uppercase; }
+.report-tools button { flex:none; width:2.5rem; height:2.5rem; }
+.report-tools .note-action { background:var(--glass-control); border:1px solid var(--frost-edge); }
+.report-tools .note-action svg { width:1.1rem; height:1.1rem; }
+.time-report { padding:.85rem var(--report-pad) .4rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.report-summary { display:flex; padding:.9rem 0; background:var(--glass-control); border:1px solid var(--frost-edge); border-radius:1rem; }
+.report-summary > div { flex:1; min-width:0; padding-inline:clamp(.6rem,3vw,1rem); }
+.report-summary > div + div { border-inline-start:1px solid var(--frost-edge); text-align:end; }
+.report-summary span { font-size:.8rem; color:var(--frost-muted); }
+.report-summary strong { display:block; font-size:clamp(1rem,4vw,1.35rem); font-weight:800; }
+.report-summary + p { margin-top:.6rem; }
 .time-report table { width:100%; text-align:end; font-size:clamp(.63rem,2.6vw,.82rem); margin-block:1rem; border-collapse:collapse; }
 .time-report :is(th,td) { text-align:end; padding:.32rem .1rem; border-bottom:1px solid #8886; }
 .time-report :is(th,td):first-child { text-align:start; }
@@ -223,6 +239,8 @@
   html:has(body > .time-report),body:has(> .time-report) { background:white!important; overflow:visible!important; height:auto!important; margin:0; padding:0; }
   body:has(> .time-report) > :not(.time-report) { display:none!important; }
   body > .time-report { color:black; padding:0; }
+  .report-summary { margin-top:1rem; background:none; border-color:#ccc; }
+  .report-summary span { color:#444; }
   .time-report table { font-size:10pt; }
   .time-report tr { break-inside:avoid; }
 }
@@ -296,7 +314,6 @@
 #actionDock .erase-notes { margin:0; padding:0; color:var(--missed-ink); }
 #actionDock .erase-notes span { display:none; }
 #actionDock .share-pay:disabled { opacity:.45; }
-.time-report strong { display:block; margin-top:.55rem; }
 .mode-wheel { position:relative; }
 .desktop-layout :is(#mobileDayModeToggle,#homeModeToggle) {
   --target:2.375rem; width:clamp(13.5rem,calc(100vw - 27rem),23.75rem);

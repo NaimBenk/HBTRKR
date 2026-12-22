@@ -341,7 +341,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const sheet = el('article','time-report');
         const title = el('h2','',dateLabel(period+'-01',{month:'long',year:'numeric'}));
         title.id = 'workTitle';
-        sheet.append(title);
+        const tools = el('header','report-tools');
+        tools.append(title);
         const table = el('table');
         const line = (values,tag='td')=>{
             const row = table.insertRow();
@@ -357,32 +358,43 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             }
         }
         const total = paySummary(shifts);
-        sheet.append(el('strong','',t('Total')+' · '+duration(total.total)));
+        const summary = el('div','report-summary');
+        const lines = [title.textContent];
+        function metric(label,value){
+            const cell = el('div');
+            cell.append(el('span','',label),el('strong','',value));
+            summary.append(cell);
+            lines.push(label+' · '+value);
+        }
+        sheet.append(summary);
+        metric(t('Total'),duration(total.total));
         if(salary){
-            sheet.append(el('strong','',t('Salaire')+' · '+money(total.pay)));
-            if(shifts.some(s=>s.terms.hoursOnly)) sheet.append(el('p','',t('Les heures sans tarif sont exclues de la paye.')));
+            metric(t('Salaire'),money(total.pay));
+            if(shifts.some(s=>s.terms.hoursOnly)){
+                const note=t('Les heures sans tarif sont exclues de la paye.');
+                sheet.append(el('p','',note));
+                lines.push(note);
+            }
         }
         sheet.append(table);
-        const tools = el('div','work-row report-tools');
-        tools.append(action(t('Imprimer / PDF'),()=>{
+        const reportText=()=>[...lines,'',table.innerText].join('\n');
+        tools.append(namedButton(t('Imprimer / PDF'),()=>{
                 const copy = sheet.cloneNode(true);
-                copy.removeAttribute('id');
-                copy.querySelector('h2').removeAttribute('id');
+                copy.prepend(el('h2','',title.textContent));
                 document.body.append(copy);
                 dialog.close();
                 window.print();
                 copy.remove();
                 dialog.showModal();
-            }));
-        if(navigator.share) tools.append(action(t('Partager'),async ()=>{
-            try { await navigator.share({title:title.textContent,text:sheet.innerText}); }
+            },'printer'));
+        if(navigator.share) tools.append(namedButton(t('Partager'),async ()=>{
+            try { await navigator.share({title:title.textContent,text:reportText()}); }
             catch(err){ if(err.name!=='AbortError') notify(err.message,'error'); }
-        }));
-        else tools.append(action(t('Copier'),async event=>{
-            const copyButton = event.currentTarget;
-            try { await navigator.clipboard.writeText(sheet.innerText); copyButton.textContent=t('Copié'); }
-            catch { window.getSelection().selectAllChildren(sheet); }
-        }));
+        },'share'));
+        else tools.append(namedButton(t('Copier'),async ()=>{
+            try { await navigator.clipboard.writeText(reportText()); notify(t('Copié')); }
+            catch { window.getSelection().selectAllChildren(dialog); }
+        },'copy'));
         tools.append(namedButton(t('Fermer'),()=>dialog.close(),'cross'));
         dialog.replaceChildren(tools,sheet);
         dialog.showModal();
