@@ -4210,7 +4210,7 @@ function navigateDay(step,replace=false,dial=null){
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
     if(dial){
-        pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? step : -step,dial);
+        pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? -step : step,dial);
     } else slideDayContent(step);
 }
 
@@ -4230,8 +4230,10 @@ function bindDateDial(button){
         const formatter=new Intl.DateTimeFormat(locale(),format);
         for(const [i,node] of [...drum.children].entries()){
             const date=parseDateKey(key);
-            if(monthly) date.setMonth(date.getMonth()+i-1,1);
-            else date.setDate(date.getDate()+i-1);
+            // Mirror the neighbouring labels with the animation, independently of navigation.
+            const offset=1-i;
+            if(monthly) date.setMonth(date.getMonth()+offset,1);
+            else date.setDate(date.getDate()+offset);
             node.textContent=formatter.format(date);
         }
     }
@@ -4243,7 +4245,7 @@ function bindDateDial(button){
             dateKey=focusedDateKey;
         }
         button.classList.add('rolling');
-        preview(offset,finish,vertical);
+        preview(-offset,finish,vertical);
         if(finish) timer=setTimeout(()=>button.classList.remove('rolling'),preferences.compactDay ? 160 : 450);
     }
     button.syncDrum=(key,monthly)=>{
@@ -4308,7 +4310,7 @@ function bindDial(button,modeStep=null,preview=null){
             press.count = count;
         }
         preview?.(dx/stepWidth-press.count,false,press.vertical);
-        pill.style.setProperty('--scrub-offset',(modeStep ? dx : -dx)*direction()+'px');
+        pill.style.setProperty('--scrub-offset',dx*direction()+'px');
     });
     function finish(event){
         if(press?.id !== event.pointerId) return;
