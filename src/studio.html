@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Studio OBS</title>
+        <link rel="stylesheet" href="frost.css" />
+        <link rel="stylesheet" href="studio.css" />
+        <script type="module" src="studio.mjs"></script>
+    </head>
+    <body>
+        <section class="row">
+            <label>Titre<input id="titleInput" maxlength="26" value="Le récap" dir="auto" /></label
+            ><label>Mois<select id="month"></select></label
+            ><label>Année<input type="number" id="year" min="1900" max="2099" /></label
+            ><label>Saison (facultatif)<input type="number" id="season" min="1" max="99" placeholder="—" /></label
+            ><label
+                >Langue<select id="language">
+                    <option value="fr">Français</option>
+                    <option value="en">English</option>
+                    <option value="ar">العربية</option>
+                    <option value="es">Español</option>
+                </select></label
+            ><label>Police<select id="font"></select></label>
+        </section>
+        <div class="layout">
+            <aside>
+                <h2>Apparence HBTRK</h2>
+                <div id="themes" class="pair" role="group" aria-label="Thème"></div>
+                <h3>Palettes</h3>
+                <div id="palettes" class="pair palette-grid" role="group" aria-label="Palettes"></div>
+                <h3>Réussi · accent</h3>
+                <div id="success" class="swatches" role="group" aria-label="Réussi"></div>
+                <h3>Raté · aperçu du graphique</h3>
+                <div id="missed" class="swatches" role="group" aria-label="Raté"></div>
+                <label class="custom"
+                    ><input type="checkbox" id="free" />Accent personnalisé
+                    <input type="color" id="accent" value="#81e9bb" aria-label="Couleur libre"
+                /></label>
+            </aside>
+            <main>
+                <nav>
+                    <button id="solo">Pleine caméra</button><button id="duo">HBTRK + caméra</button
+                    ><button id="save">Exporter le PNG</button>
+                </nav>
+                <canvas id="screen" dir="ltr" width="1920" height="1080"></canvas>
+                <p>
+                    Le graphique et la caméra sont des exemples. Leurs emplacements sont transparents dans les PNG.
+                    Exporte chaque scène après avoir choisi le mois.
+                </p>
+                <details>
+                    <summary>Placement dans OBS</summary>
+                    <p>
+                        Ajoute le PNG en source <b>Image</b>, au-dessus des captures. Les dimensions ci-dessous
+                        sont en pixels avec un ancrage en haut à gauche.
+                    </p>
+                    <p>
+                        <b>Pleine caméra</b> — Caméra en 1920 × 1080, position (0, 0).<br />
+                        <b>HBTRK + caméra</b> — Présentation en 1472 × 828, position (40, 126). Caméra en 344 ×
+                        612, position (1536, 126). Recadre la caméra autour de ton visage avant de la
+                        redimensionner. Pour une source 1920 × 1080, retire 656 px de chaque côté, puis ajuste
+                        selon ton cadrage.
+                    </p>
+                </details>
+            </main>
+        </div>
+    </body>
+</html>

@@ -14,6 +14,34 @@ function button(symbol,label){
     return node;
 }
 
+export function createDrum(){
+    const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const drum = document.createElement('b');
+    drum.className = 'mode-drum';
+    drum.setAttribute('aria-hidden','true');
+    const viewport = document.createElement('b');
+    viewport.className = 'mode-viewport';
+    viewport.append(drum);
+    for(let i=0;i<3;i++) drum.append(document.createElement('b'));
+    let snap, verticalDrum=true;
+    function preview(offset,finish=false,vertical=verticalDrum){
+        snap?.cancel();
+        verticalDrum=vertical;
+        drum.classList.toggle('horizontal',!vertical);
+        if(reduced.matches) offset=0;
+        const previous = drum.style.transform;
+        drum.classList.toggle('moving',offset!==0);
+        drum.style.transform=vertical ? 'translateY('+(-100*offset)+'%)' : 'translateX('+(100*offset*rtl())+'%)';
+        if(finish && previous && previous!==drum.style.transform && !reduced.matches){
+            drum.classList.add('moving');
+            snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
+            snap.onfinish=()=>drum.classList.remove('moving');
+        }
+    }
+    return {viewport,drum,preview};
+}
+
 export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,slideContent}){
     const reel = document.createElement('div');
     reel.className = 'mode-reel';
@@ -78,29 +106,8 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     };
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const strip = document.createElement('span');
-    const drum = document.createElement('b');
-    drum.className = 'mode-drum';
-    drum.setAttribute('aria-hidden','true');
-    const viewport = document.createElement('b');
-    viewport.className = 'mode-viewport';
-    viewport.append(drum);
+    const {viewport,drum,preview} = createDrum();
     strip.append(viewport);
-    for(let i=0;i<3;i++) drum.append(document.createElement('b'));
-    let snap, verticalDrum=true;
-    function preview(offset,finish=false,vertical=verticalDrum){
-        snap?.cancel();
-        verticalDrum=vertical;
-        drum.classList.toggle('horizontal',!vertical);
-        if(reduced.matches) offset=0;
-        const previous = drum.style.transform;
-        drum.classList.toggle('moving',offset!==0);
-        drum.style.transform=vertical ? 'translateY('+(-100*offset)+'%)' : 'translateX('+(100*offset*rtl())+'%)';
-        if(finish && previous && previous!==drum.style.transform && !reduced.matches){
-            drum.classList.add('moving');
-            snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
-            snap.onfinish=()=>drum.classList.remove('moving');
-        }
-    }
     // Offset is measured in labels relative to the selected mode. A new click
     // starts from the visible position, even while the previous move is settling.
     let frame, offset=0;

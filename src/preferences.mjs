@@ -304,6 +304,7 @@ const translations = new Map([
     ['Seuls les jours planifiés comptent. Les progressions et reculs mis en avant exigent trois occasions par période.','Only scheduled days count. Highlights require at least three scheduled occurrences in each period.','نحتسب الأيام المجدولة فقط. لعرض التغيّر يجب أن تتكرّر العادة ثلاث مرات على الأقل في كل فترة.','Solo cuentan los días programados. Se destacan cambios con al menos tres ocasiones por período.'],
     ['Bilan mensuel','Monthly recap','ملخص الشهر','Resumen mensual'],
     ['Préparer l’émission','Prepare episode','تحضير الحلقة','Preparar el episodio'],
+    ['Studio OBS','OBS Studio','استوديو OBS','Estudio OBS'],
     ['Champs facultatifs · Enregistrement automatique','Optional fields · Autosave','حقول اختيارية · حفظ تلقائي','Campos opcionales · Guardado automático'],
     ['Enregistré','Saved','تم الحفظ','Guardado'],
     ['vs','vs','مقارنةً بـ','vs'],
@@ -446,7 +447,7 @@ export const colorPalettes = {
 export const contentModes = ['badging','schedule','habits','tasks','notes'];
 export const darkPalettes = ['graphite','navy','dracula','black','pine','merlot'];
 export const lightPalettes = ['snow','mist','sand','lilac','sage','rose'];
-export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo',dm:'DM Sans',mono:'JetBrains Mono'};
+export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',playfair:'Playfair Display',garamond:'EB Garamond',sourceSerif:'Source Serif 4',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo',dm:'DM Sans',mono:'JetBrains Mono'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;

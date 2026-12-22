@@ -1,0 +1,417 @@
+import {
+    colorPalettes as colors,
+    fontNames as fonts,
+    languages as locales,
+    translate,
+    readPreferences,
+} from './preferences.mjs';
+import { icon } from './icons.mjs';
+
+const $ = (id) => document.getElementById(id),
+    W = 1920,
+    H = 1080;
+const dict = {
+    Année: ['Year', 'Año', 'السنة'],
+    Thème: ['Theme', 'Tema', 'المظهر'],
+    Palettes: ['Palettes', 'Paletas', 'لوحات الألوان'],
+    Orange: ['Orange', 'Naranja', 'برتقالي'],
+    Rose: ['Rose', 'Rosa', 'وردي'],
+    'Le récap': ['The recap', 'El resumen', 'الحصيلة'],
+    'Saison (facultatif)': ['Season (optional)', 'Temporada (opcional)', 'الموسم (اختياري)'],
+    'Apparence HBTRK': ['HBTRK appearance', 'Aspecto de HBTRK', 'مظهر HBTRK'],
+    'Réussi · accent': ['Done · accent', 'Hecho · acento', 'تمّ · اللون الرئيسي'],
+    'Raté · aperçu du graphique': ['Missed · chart preview', 'No hecho · gráfico', 'لم يتم · معاينة الرسم'],
+    'Accent personnalisé': ['Custom accent', 'Acento personalizado', 'لون مخصص'],
+    'Couleur libre': ['Custom color', 'Color personalizado', 'لون مخصص'],
+    'Pleine caméra': ['Full camera', 'Cámara completa', 'الكاميرا كاملة'],
+    Caméra: ['Camera', 'Cámara', 'الكاميرا'],
+    'HBTRK + caméra': ['HBTRK + camera', 'HBTRK + cámara', 'HBTRK + الكاميرا'],
+    'Exporter le PNG': ['Export PNG', 'Exportar PNG', 'تصدير PNG'],
+    'Placement dans OBS': ['OBS layout', 'Posición en OBS', 'المواضع في OBS'],
+    'ÉP.': ['EP.', 'EP.', 'الحلقة'],
+    S: ['S', 'T', 'م'],
+    'Ajoute le PNG en source': ['Add the PNG as an', 'Añade el PNG como fuente', 'أضف ملف PNG كمصدر'],
+    Image: ['Image', 'Imagen', 'صورة'],
+    ', au-dessus des captures. Les dimensions ci-dessous sont en pixels avec un ancrage en haut à gauche.': [
+        ' source above the captures. Positions are in pixels from the top left.',
+        ' por encima de las capturas. Las posiciones se miden en píxeles desde la esquina superior izquierda.',
+        ' فوق اللقطات. المواضع بالبكسل من الزاوية العلوية اليسرى.',
+    ],
+    '— Caméra en 1920 × 1080, position (0, 0).': [
+        '— Camera at 1920 × 1080, position (0, 0).',
+        '— Cámara de 1920 × 1080, posición (0, 0).',
+        '— الكاميرا 1920 × 1080 في (0, 0).',
+    ],
+    '— Présentation en 1472 × 828, position (40, 126). Caméra en 344 × 612, position (1536, 126). Recadre la caméra autour de ton visage avant de la redimensionner. Pour une source 1920 × 1080, retire 656 px de chaque côté, puis ajuste selon ton cadrage.':
+        [
+            '— Presentation at 1472 × 828, position (40, 126). Camera at 344 × 612, position (1536, 126). Crop before resizing. For 1920 × 1080, crop 656 px on each side and adjust around your face.',
+            '— Presentación de 1472 × 828 en (40, 126). Cámara de 344 × 612 en (1536, 126). Recorta antes de cambiar el tamaño. Para 1920 × 1080, quita 656 px de cada lado y ajusta el encuadre.',
+            '— العرض 1472 × 828 في (40, 126). الكاميرا 344 × 612 في (1536, 126). قصّ الصورة قبل تغيير حجمها. لدقة 1920 × 1080 قصّ 656 بكسل من كل جانب ثم اضبط الإطار.',
+        ],
+    'Le graphique et la caméra sont des exemples. Leurs emplacements sont transparents dans les PNG. Exporte chaque scène après avoir choisi le mois.':
+        [
+            'The chart and camera are placeholders. Both areas are transparent in the PNG. Select a month, then export each scene.',
+            'El gráfico y la cámara son ejemplos. Ambas zonas quedan transparentes en los PNG. Elige el mes y exporta cada escena.',
+            'الرسم والكاميرا للمعاينة فقط. مساحتاهما شفافتان في ملفات PNG. اختر الشهر ثم صدّر كل مشهد.',
+        ],
+};
+let lang = 'fr',
+    family = 'DM',
+    face = '',
+    months = [],
+    lastLayout = '',
+    lastForm = '';
+const tr = (k) => dict[k]?.[['en', 'es', 'ar'].indexOf(lang)] ?? translate(k, lang);
+const texts = [];
+const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while (walk.nextNode()) {
+    const node = walk.currentNode;
+    const key = node.data.replace(/\s+/g,' ').trim();
+    if (key && (Object.hasOwn(dict, key) || translate(key, 'ar') !== key))
+        texts.push([node, node.data.replace(node.data.trim(),key)]);
+}
+const labels = Array.from(document.querySelectorAll('[aria-label]'), (el) => [el, el.getAttribute('aria-label')]);
+for (const [id, title] of Object.entries(fonts)) {
+    $('font').add(new Option(title, id));
+}
+
+function language() {
+    const original = tr('Le récap');
+    lang = $('language').value;
+    root.lang = lang;
+    root.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    if ($('titleInput').value === original) $('titleInput').value = tr('Le récap');
+    document.title = tr('Studio OBS');
+    for (const [node, str] of texts)
+        node.data = str.replace(
+            str.trim(),
+            lang === 'ar'
+                ? tr(str.trim()).replace(/\d+ × \d+|\(\d+, \d+\)/g, (s) => '\u2066' + s + '\u2069')
+                : tr(str.trim()),
+        );
+    for (const [node, key] of labels) node.setAttribute('aria-label', tr(key));
+    $('font').options[0].text = tr('Système');
+    let n = $('month').value || String(date.getMonth() + 1);
+    $('month').replaceChildren();
+    const fmt = new Intl.DateTimeFormat(locales[lang], { month: 'long' });
+    months = Array.from({ length: 12 }, (_, i) => {
+        let m = fmt.format(new Date(2026, i, 1));
+        return m.charAt(0).toUpperCase() + m.slice(1);
+    });
+    months.forEach((s, i) => $('month').add(new Option(s, i + 1)));
+    $('month').value = n;
+    options('themes', { dark: 'Sombre', light: 'Clair' }, 'theme');
+    options('palettes', paletteNames[settings.theme], settings.theme);
+    for (let k of ['success', 'missed']) options(k, names, k);
+}
+function updateStyle() {
+    if (lastLayout !== $('language').value + '-' + $('font').value) {
+        lastLayout = $('language').value + '-' + $('font').value;
+        language();
+        root.dataset.font = $('font').value;
+        family = getComputedStyle(document.body).fontFamily;
+        face = document.fonts.load('700 36px ' + family, 'HBTRK ملخص').then(() => document.fonts.ready);
+        face.then(render, render);
+    }
+    v.direction = c.direction = lang === 'ar' ? 'rtl' : 'ltr';
+}
+const layer = document.createElement('canvas');
+layer.width = W;
+layer.height = H;
+const c = layer.getContext('2d'),
+    v = $('screen').getContext('2d');
+const paletteNames = {
+    dark: {
+        graphite: 'Graphite',
+        navy: 'Navy',
+        dracula: 'Dracula',
+        black: 'Jet Black',
+        pine: 'Pin',
+        merlot: 'Merlot',
+    },
+    light: { snow: 'Neige', mist: 'Brume', sand: 'Sable', lilac: 'Lilas', sage: 'Sauge', rose: 'Rose' },
+};
+const names = { green: 'Vert', red: 'Rouge', blue: 'Bleu', purple: 'Violet', orange: 'Orange', gray: 'Gris' };
+const prefs = readPreferences(localStorage);
+const settings = {
+    theme: prefs.theme,
+    dark: prefs.palette,
+    light: prefs.lightPalette,
+    success: prefs.success,
+    missed: prefs.missed,
+};
+const root = document.documentElement;
+let white, muted, dark, panel, edge, negative;
+const pad = (n) => String(n).padStart(2, '0');
+$('language').value = prefs.language;
+$('font').value = prefs.font;
+const period = new URLSearchParams(location.search).get('month');
+const date = /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? new Date(period + '-01T12:00:00') : new Date();
+$('year').value = date.getFullYear();
+$('save').prepend(icon('download'));
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && window.frameElement) window.frameElement.closest('dialog')?.close();
+});
+function options(id, values, key) {
+    const box = $(id);
+    box.replaceChildren();
+    for (const [value, name] of Object.entries(values)) {
+        const b = document.createElement('button');
+        b.title = tr(name);
+        b.setAttribute('aria-label', tr(name));
+        b.dataset.value = value;
+        if (id === 'palettes') b.dataset.palette = value;
+        if (id === 'themes' || id === 'palettes') b.append(tr(name));
+        b.onclick = () => {
+            settings[key] = value;
+            if (key === 'success') $('free').checked = false;
+            if (key === 'theme') options('palettes', paletteNames[value], value);
+            render();
+        };
+        box.append(b);
+    }
+}
+function styleScene() {
+    const theme = settings.theme;
+    root.dataset.theme = theme;
+    root.dataset.palette = settings[theme];
+    for (const [id, key] of Object.entries({
+        themes: 'theme',
+        palettes: theme,
+        success: 'success',
+        missed: 'missed',
+    })) {
+        for (const b of $(id).children) {
+            const val = b.dataset.value;
+            b.setAttribute('aria-pressed', String(settings[key] === val));
+            if (id === 'success' || id === 'missed') b.style.background = colors[val][theme][2];
+        }
+    }
+    for (const key of ['success', 'missed'])
+        ['bg', 'ink', 'edge'].forEach((part, i) =>
+            root.style.setProperty('--' + key + '-' + part, colors[settings[key]][theme][i]),
+        );
+    const read = (prop) =>
+        getComputedStyle(root)
+            .getPropertyValue('--' + prop)
+            .trim()
+            .replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i, '#$1$1$2$2$3$3');
+    white = read('frost-ink');
+    muted = read('frost-muted');
+    dark = read('bg');
+    panel = read('panel');
+    edge = read('frost-edge');
+    negative = read('negative');
+    accent = $('free').checked ? $('accent').value : read('accent');
+}
+$('accent').addEventListener('input', () => {
+    $('free').checked = true;
+});
+let duo = true,
+    accent;
+function box(x, y, w, h, r, color, border) {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fillStyle = color;
+    c.fill();
+    if (border) {
+        c.strokeStyle = border;
+        c.lineWidth = 2;
+        c.stroke();
+    }
+}
+function txt(str, x, y, size, weight, color, max = 1800, align = 'left', spacing = 0) {
+    c.font = weight + ' ' + size + 'px ' + family;
+    c.textAlign = align;
+    c.textBaseline = 'middle';
+    c.fillStyle = color;
+    c.letterSpacing = (lang === 'ar' ? 0 : spacing) + 'px';
+    c.fillText(str, x, y, max);
+    c.letterSpacing = '0px';
+}
+function brand(x, y) {
+    c.save();
+    c.translate(x, y);
+    c.lineCap = 'round';
+    c.lineWidth = 9;
+    for (let i = 0; i < 3; i++) {
+        c.strokeStyle = accent;
+        c.globalAlpha = [0.42, 1, 0.72][i];
+        c.beginPath();
+        c.moveTo(i * 15, 12);
+        c.lineTo(13 + i * 15, -12);
+        c.stroke();
+    }
+    c.restore();
+}
+function cut(x, y, w, h) {
+    box(x - 1, y - 1, w + 2, h + 2, 24, panel, edge);
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    box(x, y, w, h, 23, '#000');
+    c.restore();
+}
+function render() {
+    updateStyle();
+    styleScene();
+    lastForm = formState();
+    let n = +$('month').value,
+        year = $('year').value || new Date().getFullYear(),
+        m = months[n - 1],
+        s = +$('season').value;
+    let title = $('titleInput').value.trim() || tr('Le récap'),
+        ep = (s ? tr('S') + pad(s) + '  /  ' : '') + tr('ÉP.') + ' ' + pad(n);
+    c.clearRect(0, 0, W, H);
+    if (!duo) {
+        box(48, 44, 410, 96, 23, dark + 'f4', edge);
+        brand(72, 92);
+        txt(title, 140, 75, 29, 850, white, 285);
+        txt(m + ' ' + year + '   /   ' + ep, 140, 111, 20, 650, accent, 293);
+    } else {
+        c.fillStyle = dark;
+        c.fillRect(0, 0, W, H);
+        let g = c.createRadialGradient(1700, 720, 20, 1700, 720, 950);
+        g.addColorStop(0, accent + '14');
+        g.addColorStop(1, accent + '00');
+        c.fillStyle = g;
+        c.fillRect(0, 0, W, H);
+        brand(49, 65);
+        txt(title, 118, 65, 41, 850, white, 980, 'left', -1);
+        txt(m + ' ' + year, 1878, 65, 32, 650, white, 580, 'right');
+        cut(40, 126, 1472, 828);
+        cut(1536, 126, 344, 612);
+        box(1536, 762, 344, 192, 24, panel, edge);
+        c.save();
+        c.clip();
+        c.translate(1853, 863);
+        for (let i = 0; i < 38; i++) {
+            c.rotate(0.085);
+            c.beginPath();
+            c.ellipse(0, 0, 120, 49, 0, 0, 2 * Math.PI);
+            c.strokeStyle = accent + '64';
+            c.lineWidth = 1.6;
+            c.stroke();
+        }
+        c.restore();
+        txt(
+            (s ? tr('S') + pad(s) + '  /  ' : '') + tr('Épisode').toUpperCase(),
+            1564,
+            807,
+            19,
+            800,
+            accent,
+            162,
+            'left',
+            2,
+        );
+        txt(pad(n), 1560, 886, 99, 850, white, 160, 'left', -4);
+        for (let i = 1; i <= 12; i++) {
+            let x = 40 + (i - 1) * 155,
+                active = i === n;
+            box(x, 1005, 135, active ? 6 : 4, 3, active ? accent : i < n ? accent + '62' : edge);
+            txt(pad(i), x, 1036, 18, active ? 850 : 600, active ? accent : muted);
+        }
+    }
+    $('solo').setAttribute('aria-pressed', !duo);
+    $('duo').setAttribute('aria-pressed', duo);
+    preview();
+}
+function preview() {
+    v.fillStyle = '#252a34';
+    v.fillRect(0, 0, W, H);
+    function demo(x, y, w, h, title) {
+        v.save();
+        v.beginPath();
+        v.rect(x, y, w, h);
+        v.clip();
+        let bg = v.createLinearGradient(x, y, x + w, y + h);
+        bg.addColorStop(0, '#425166');
+        bg.addColorStop(1, '#1b2432');
+        v.fillStyle = bg;
+        v.fillRect(x, y, w, h);
+        v.fillStyle = '#ffffff25';
+        v.beginPath();
+        v.arc(x + w / 2, y + h * 0.39, h * 0.145, 0, 2 * Math.PI);
+        v.fill();
+        v.beginPath();
+        v.arc(x + w / 2, y + h * 0.94, h * 0.345, Math.PI, 0);
+        v.fill();
+        v.fillStyle = '#f0f3fa';
+        v.font = '700 ' + (duo ? 24 : 36) + 'px ' + family;
+        v.textAlign = 'center';
+        v.fillText(tr(title), x + w / 2, y + h * 0.81);
+        v.restore();
+    }
+    if (duo) {
+        demo(1536, 126, 344, 612, 'Caméra');
+        v.fillStyle = dark;
+        v.fillRect(40, 126, 1472, 828);
+        const label = (s, x, y, sz, col) => {
+            v.fillStyle = col;
+            v.font = '720 ' + sz + 'px ' + family;
+            v.textAlign = 'left';
+            v.fillText(
+                /^\d/.test(s) ? '\u2066' + s + '\u2069' : tr(s),
+                x,
+                y,
+                sz === 26 ? 320 : sz === 32 ? 200 : 1060,
+            );
+        };
+        label('HBTRK    /    ' + tr('Bilan mensuel'), 107, 217, 26, muted);
+        label(months[$('month').value - 1] + ' ' + $('year').value, 107, 300, 65, white);
+        label('Synthèse', 1245, 296, 32, accent);
+        const data = [
+            ['Habitudes réalisées', '78 %'],
+            ['Jours complets', '11 / 22'],
+            ['Tâches terminées', '5 / 19'],
+            ['Objectifs réussis', '2 / 3'],
+        ];
+        data.forEach(([a, b], i) => {
+            label(a, 108 + i * 343, 410, 26, muted);
+            label(b, 108 + i * 343, 486, 58, i ? white : accent);
+        });
+        v.fillStyle = panel;
+        v.beginPath();
+        v.roundRect(104, 546, 1332, 324, 26);
+        v.fill();
+        label('Habitudes par jour', 142, 603, 27, white);
+        const count = new Date(+$('year').value, +$('month').value, 0).getDate();
+        for (let i = 0; i < count; i++) {
+            const h = [150, 134, 168, 0, 180, 90, 90, 140, 102, 0, 159, 118, 167, 134, 155, 130, 114][i % 17];
+            v.fillStyle = h ? accent : negative;
+            v.beginPath();
+            v.roundRect(142 + i * (1250 / count), 824 - h, 940 / count, h + 7, 5);
+            v.fill();
+        }
+    } else demo(0, 0, W, H, 'Caméra');
+    v.drawImage(layer, 0, 0);
+}
+function choose(mode) {
+    duo = mode;
+    render();
+}
+$('solo').onclick = () => choose(false);
+$('duo').onclick = () => choose(true);
+const controls = Array.from(document.querySelectorAll('input,select'));
+function formState() {
+    return JSON.stringify(controls.map((el) => (el.type === 'checkbox' ? el.checked : el.value)));
+}
+function refresh() {
+    if (formState() !== lastForm) render();
+}
+for (const event of ['input', 'change']) document.addEventListener(event, refresh);
+window.addEventListener('pageshow', render);
+window.addEventListener('focus', render);
+setInterval(() => {
+    if (!document.hidden) refresh();
+}, 250);
+$('save').onclick = async () => {
+    refresh();
+    await face;
+    render();
+    let a = document.createElement('a');
+    a.href = layer.toDataURL();
+    a.download = (duo ? '02-HBTRK' : '01-Camera') + '-' + $('year').value + '-' + pad($('month').value) + '.png';
+    a.click();
+};
+render();

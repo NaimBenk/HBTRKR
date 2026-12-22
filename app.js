@@ -1,12 +1,13 @@
 import { validWork, isWorkMode } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
-import { bindWheel, modeOrderControls } from './src/mode-wheel.mjs';
+import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { renderActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
+import { dismissOutside } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
@@ -2934,7 +2935,7 @@ function placeControls(){
     const erase = notes?.eraseButton;
     const previous = actionDock.querySelector('.erase-notes');
     if(previous && previous!==erase) previous.remove();
-    if(erase && phone && erase.nextElementSibling!==noteScope) noteScope.before(erase);
+    if(erase && phone && noteScope.nextElementSibling!==erase) noteScope.after(erase);
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
     placeWorkFilter();
@@ -3129,6 +3130,7 @@ function syncDayNavigationState(){
         ? (monthMode ? label : date.toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'}))
         : resetLabel;
     todayButton.querySelector('span').textContent = stamp;
+    todayButton.syncDrum?.(focusedDateKey,monthMode);
     todayButton.setAttribute('aria-label',preferences.compactDay ? stamp+' · '+resetLabel : resetLabel+' · '+label);
     dayPage.classList.toggle('is-current-day', selected);
     todayButton.classList.toggle('is-selected-day', selected);
@@ -4212,12 +4214,61 @@ function navigateDay(step,replace=false,dial=null){
     } else slideDayContent(step);
 }
 
+function bindDateDial(button){
+    const {viewport,drum,preview} = createDrum();
+    button.append(viewport);
+    let lastDate, timer, stampKey, dateKey;
+    function labels(key,monthly){
+        const compact=preferences.compactDay;
+        const narrow=button.clientWidth<66;
+        const id=[key,monthly,compact,narrow,locale()].join('/');
+        if(stampKey===id) return;
+        stampKey=id;
+        const format=monthly
+            ? (compact ? {month:'long',year:'numeric'} : narrow ? {month:'numeric'} : {month:'short',year:'numeric'})
+            : (compact ? {weekday:'short',day:'numeric',month:'short'} : narrow ? {day:'numeric'} : {day:'numeric',month:'short'});
+        const formatter=new Intl.DateTimeFormat(locale(),format);
+        for(const [i,node] of [...drum.children].entries()){
+            const date=parseDateKey(key);
+            if(monthly) date.setMonth(date.getMonth()+i-1,1);
+            else date.setDate(date.getDate()+i-1);
+            node.textContent=formatter.format(date);
+        }
+    }
+    function roll(offset,finish,vertical){
+        clearTimeout(timer);
+        if(!focusedDateKey) return;
+        if(dateKey!==focusedDateKey || !button.classList.contains('rolling')){
+            labels(focusedDateKey,['notes','badging'].includes(mobileDayMode));
+            dateKey=focusedDateKey;
+        }
+        button.classList.add('rolling');
+        preview(offset,finish,vertical);
+        if(finish) timer=setTimeout(()=>button.classList.remove('rolling'),preferences.compactDay ? 160 : 450);
+    }
+    button.syncDrum=(key,monthly)=>{
+        const old=lastDate;
+        lastDate=key;
+        if(!old || key===old || button.parentElement.classList.contains('is-scrubbing')) return;
+        if(preferences.compactDay && (!monthly || key.slice(0,7)!==old.slice(0,7))){
+            roll(key>old?-1:1,false,true);
+            roll(0,true,true);
+        }
+    };
+    bindDial(button,null,roll);
+}
+
 function bindDial(button,modeStep=null,preview=null){
     let press, blockClick = false, wheel = 0, reset, lastTick = -Infinity;
     function turn(step,replace,vertical=false){
         if(modeStep) return modeStep(step,vertical);
         const now = performance.now();
+        const before=focusedDateKey;
         navigateDay(step,replace,{vertical,dragged:!!press?.active,elapsed:now-lastTick});
+        if(!press?.active && before!==focusedDateKey){
+            preview(-Math.sign(step),false,vertical);
+            preview(0,true,vertical);
+        }
         lastTick = now;
     }
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
@@ -4234,11 +4285,7 @@ function bindDial(button,modeStep=null,preview=null){
         if(!event.isPrimary || event.button !== 0) return;
         blockClick = false;
         if(modeStep && !isSmall()) return;
-        const compact = button.clientWidth < 66;
-        const format = ['notes','badging'].includes(mobileDayMode)
-            ? (compact ? {month:'numeric'} : {month:'short',year:'numeric'})
-            : (compact ? {day:'numeric'} : {day:'numeric',month:'short'});
-        press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,format,time:event.timeStamp};
+        press = {id:event.pointerId,x:event.clientX,y:event.clientY,count:0,active:false,time:event.timeStamp};
         button.setPointerCapture(event.pointerId);
     });
     button.addEventListener('pointermove',event=>{
@@ -4260,10 +4307,6 @@ function bindDial(button,modeStep=null,preview=null){
             press.moved = true;
             press.count = count;
         }
-        if(!modeStep && !preferences.compactDay && press.preview !== focusedDateKey){
-            press.preview = focusedDateKey;
-            button.dataset.preview = parseDateKey(focusedDateKey).toLocaleDateString(locale(),press.format);
-        }
         preview?.(dx/stepWidth-press.count,false,press.vertical);
         pill.style.setProperty('--scrub-offset',(modeStep ? dx : -dx)*direction()+'px');
     });
@@ -4281,9 +4324,7 @@ function bindDial(button,modeStep=null,preview=null){
         }
         press = null;
         pill.classList.remove('is-scrubbing');
-        delete button.dataset.preview;
-        if(active && modeStep) preview(0,true);
-        else if(active) feedback(button);
+        if(active) preview(0,true);
     }
     for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,finish);
     button.addEventListener('click',event=>{
@@ -4307,7 +4348,7 @@ function bindDial(button,modeStep=null,preview=null){
         wheel = 0;
     },{passive:false});
 }
-bindDial(document.getElementById('todayBtn'));
+bindDateDial(document.getElementById('todayBtn'));
 
 // Observe only the current list so history, remote patches and local edits all
 // update the same count without scanning the calendar or rebuilding the view.
@@ -4969,6 +5010,24 @@ const menuReport = document.getElementById('menuReport');
 menuReport.prepend(icon('download'));
 menuReport.addEventListener('click',closeNavPanel);
 const menuPlans = document.getElementById('menuPlans');
+const menuStudio = document.getElementById('menuStudio');
+const studioDialog = document.getElementById('studioDialog');
+menuStudio.prepend(icon('studio'));
+studioDialog.querySelector('header').prepend(icon('studio'));
+studioDialog.querySelector('.close-button').onclick=()=>studioDialog.close();
+dismissOutside(studioDialog);
+menuStudio.onclick=()=>{
+    closeNavPanel();
+    const month = !dayPage.classList.contains('hidden') ? focusedDateKey?.slice(0,7)
+        : expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)).slice(0,7) : null;
+    const frame=document.createElement('iframe');
+    frame.title=t('Studio OBS');
+    frame.src='./src/studio.html?month='+(month || formatDateKey(new Date()).slice(0,7));
+    studioDialog.append(frame);
+    studioDialog.onclose=()=>frame.remove();
+    studioDialog.showModal();
+    enter(studioDialog);
+};
 menuPlans.prepend(icon('calendar'));
 menuPlans.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.managePlans(); };
 const menuJobs = document.getElementById('menuJobs');
