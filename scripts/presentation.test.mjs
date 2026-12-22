@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import { splitCopy } from '../src/presentation.mjs';
 import { episodeMetrics } from '../src/episode.mjs';
 
+test('episode uses the last available earlier month per metric and never assumes a missing value is zero',()=>{
+    const history={'2026-11':{steps:50,sport:8},'2026-12':{sport:0,income:10.1},'2027-01':{steps:75},'2027-02':{steps:120}};
+    const [mental,comparison]=episodeMetrics({period:'2027-01',end:'2027-01-31'},
+        {steps:75,sport:3,income:9.9,surahs:0,history},'en-GB',s=>s);
+    assert.match(mental[0][2],/\+3 .*Dec 2026/);
+    assert.match(mental[1][2],/-€0.2 .*Dec 2026/);
+    assert.match(comparison[0][3],/\+25 .*Nov 2026/);
+    assert.equal(comparison[1].length,2);
+});
+
 test('episode keeps zeroes, skips blanks and averages steps over elapsed days',()=>{
     const stats={percent:0,delta:-8,end:'2028-02-20'};
     const [mental,comparison]=episodeMetrics(stats,{sport:0,steps:200},'fr',s=>s);

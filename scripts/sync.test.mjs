@@ -1,4 +1,5 @@
 import { validWork } from '../src/work.mjs';
+import { validEpisodes } from '../src/episode.mjs';
 import { holidayName } from '../src/holidays.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,8 +16,23 @@ const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork, validEpisodes });
 const normalize = raw => clone(appModel.normalizeData(raw));
+
+test('monthly episode drafts survive backup, sync across months, clearing and undo',()=>{
+    const episodes={'2026-11':{income:0,steps:320,includeNotes:false,mood:'Bien'}};
+    const backup=clone(appModel.exportableData({episodes}));
+    assert.equal(appModel.validateBackupData(backup),true);
+    assert.deepEqual(normalize(backup).episodes,episodes);
+    const other={'2026-12':{sport:4}};
+    const merged=applyChanges({episodes:other},changesBetween({},backup)).data;
+    assert.deepEqual(merged.episodes,{...episodes,...other});
+    const clear=changesBetween(merged,{...merged,episodes:other});
+    const result=applyChanges(merged,clear).data;
+    assert.deepEqual(result.episodes,other);
+    assert.deepEqual(applyChanges(result,inverseChanges(clear)).data.episodes,merged.episodes);
+    assert.equal(appModel.validateBackupData({...backup,episodes:{'2026-12':{steps:-10}}}),false);
+});
 
 test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {
     const goal = { id:'goal-1',title:'Préparer le podcast' };

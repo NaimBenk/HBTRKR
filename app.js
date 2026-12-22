@@ -19,6 +19,7 @@ import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { createPresentation } from './src/presentation.mjs';
+import { validEpisodes } from './src/episode.mjs';
 import { renderRecap } from './src/recap-ui.mjs';
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
@@ -201,6 +202,7 @@ function normalizeHabitCompletions(rawCompletions, habits){
 function normalizeData(raw){
     const safe = raw && typeof raw === 'object' ? raw : {};
     if(safe.work !== undefined && !validWork(safe.work)) throw new Error('invalid-work');
+    if(safe.episodes !== undefined && !validEpisodes(safe.episodes)) throw new Error('invalid-episodes');
     const sourceHabits = Array.isArray(safe.habits) ? safe.habits.filter(Boolean) : [];
     const seenHabitNames = new Set();
     const recurringHabits = sourceHabits.filter(habit => habit.mode !== 'once').map(habit=>{
@@ -335,6 +337,7 @@ function normalizeData(raw){
         ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes,'permanent',safe.nestedParents) } : {}),
         ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes,safe.nestedParents) } : {}),
         ...(safe.work !== undefined ? {work:safe.work} : {}),
+        ...(safe.episodes !== undefined ? {episodes:safe.episodes} : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
         _rev: Number.isFinite(Number(safe._rev)) ? Number(safe._rev) : 0,
         ...(typeof safe._lastWriteId === 'string' ? { _lastWriteId:safe._lastWriteId } : {})
@@ -408,6 +411,7 @@ function exportableData(source = data){
         ...(normalized.permanentNotes ? { permanentNotes:normalized.permanentNotes } : {}),
         ...(normalized.monthlyNotes ? { monthlyNotes:normalized.monthlyNotes } : {}),
         ...(normalized.work ? {work:normalized.work} : {}),
+        ...(normalized.episodes ? {episodes:normalized.episodes} : {}),
         ...(normalized.monthlyGoals ? { monthlyGoals:normalized.monthlyGoals } : {})
     };
 }
@@ -447,6 +451,7 @@ function validateBackupData(payload){
         try { normalizeNotes(payload.monthlyNotes); } catch { return false; }
     }
     if(payload.work !== undefined && !validWork(payload.work)) return false;
+    if(payload.episodes !== undefined && !validEpisodes(payload.episodes)) return false;
     if(payload.monthlyGoals !== undefined && (!payload.monthlyGoals || typeof payload.monthlyGoals !== 'object' || Array.isArray(payload.monthlyGoals))) return false;
     const habitsValid = payload.habits.every(habit => {
         if(habit?.mode === 'once') return Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate);
@@ -644,6 +649,7 @@ fileInput.addEventListener('change', async (e) => {
     if(imported.permanentNotes === undefined && data.permanentNotes) normalized.permanentNotes = data.permanentNotes;
     if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.work === undefined && data.work) normalized.work = data.work;
+    if(imported.episodes === undefined && data.episodes) normalized.episodes = data.episodes;
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
@@ -4753,7 +4759,20 @@ function bindRecap(root,host,title,prefix){
     }
     prettyBtn.onclick = () => {
         if(root.classList.contains('is-presenting')) return present(false);
-        if(prefix==='month') return presentation.prepare(currentUser?.uid || 'preview',goalUI,()=>present(true));
+        if(prefix==='month'){
+            const owner = currentUser?.uid;
+            return presentation.prepare({
+                goalUI, read:()=>data.episodes || {},
+                save(month,values,previous){
+                    if(!initialSynced || owner!==currentUser?.uid || !equal(data.episodes?.[month] || {},previous)) return false;
+                    const episodes = {...data.episodes};
+                    if(Object.keys(values).length) episodes[month]=values;
+                    else delete episodes[month];
+                    data.episodes=episodes;
+                    return persistDebounced(350);
+                }
+            },()=>present(true));
+        }
         present(true);
     };
     closeBtn.onclick = () => {
@@ -5172,7 +5191,7 @@ function receiveSyncedView(value){
     const monthlyChanged = !equal(data.monthlyNotes,next.monthlyNotes);
     const notesChanged = monthlyChanged || !equal(data.temporaryNotes,next.temporaryNotes) || !equal(data.permanentNotes,next.permanentNotes);
     const workChanged = !equal(data.work,next.work);
-    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || checksChanged || colorsChanged || goalsChanged || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
+    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || checksChanged || colorsChanged || goalsChanged || !equal(data.episodes,next.episodes) || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){
         const previous = data;

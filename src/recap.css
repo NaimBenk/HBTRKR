@@ -378,7 +378,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .episode-metric + .episode-metric { border-top:1px solid var(--frost-edge); }
 .episode-metric span { flex:none; width:32%; font-size:24px; font-weight:650; color:var(--frost-muted); }
 .episode-metric strong { overflow-wrap:anywhere; white-space:pre-line; line-height:1.25; font-weight:750; }
-.episode-metric small { color:var(--accent); font-weight:650; font-size:.7em; }
+.episode-metric small { color:var(--accent); font-weight:650; font-size:.7em; white-space:pre-line; }
 .episode-dialog .episode-goals {
   display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem; padding:.75rem;
   white-space:normal; text-align:start; border-radius:.85rem;

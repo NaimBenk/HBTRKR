@@ -409,9 +409,9 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
         else if(Math.hypot(dx,dy)<10) showControls(!root.classList.contains('controls-visible'));
     });
     return {
-        prepare(account,goalUI,launch){
+        prepare(store,launch){
             const period = stats.period;
-            prepareEpisode({period,account,t,locale:locale(),goalUI,
+            prepareEpisode({period,...store,t,locale:locale(),
                 hasNotes:notes[period]?.some(note=>note.text.trim()),
                 launch(data){
                     if(stats.period!==period || root.classList.contains('hidden')) return;

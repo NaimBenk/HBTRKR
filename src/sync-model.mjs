@@ -55,7 +55,7 @@ function model(data){
         });
     }
     return { notes, noteOrder, habits, tasks:records((data.tasks || []).map(t => [t.id, t])),
-        completions, skips, dayColors:data.dayColors || {}, monthlyGoals:data.monthlyGoals || {}, work:data.work || {},
+        completions, skips, dayColors:data.dayColors || {}, monthlyGoals:data.monthlyGoals || {}, work:data.work || {}, episodes:data.episodes || {},
         habitOrder:Object.keys(habits), taskOrder };
 }
 
@@ -88,7 +88,7 @@ export function changesBetween(beforeData, afterData){
             }
         }
     }
-    for(const table of ['completions', 'skips', 'dayColors', 'monthlyGoals', 'work']){
+    for(const table of ['completions', 'skips', 'dayColors', 'monthlyGoals', 'work', 'episodes']){
         for(const id of new Set([...Object.keys(before[table]), ...Object.keys(after[table])])){
             if(!equal(before[table][id], after[table][id])) changes.push({ kind:'value', table, id, before:before[table][id] ?? null, after:after[table][id] ?? null });
         }
@@ -341,6 +341,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
     // Stopping a timer removes it and creates a shift together.
     if(conflicts.some(change=>change.table==='work')) return {data:clone(source),conflicts};
     if(source.work || Object.keys(next.work).length) data.work = next.work;
+    if(source.episodes || Object.keys(next.episodes).length) data.episodes = next.episodes;
     if(source.monthlyGoals || Object.keys(next.monthlyGoals).length) data.monthlyGoals = next.monthlyGoals;
     return { data, conflicts };
 }
