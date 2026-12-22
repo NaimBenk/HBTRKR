@@ -96,10 +96,10 @@ function scoreboard(body,source,stats,mode,t){
     if(takeaway?.children.length) body.append(takeaway.cloneNode(true));
 }
 
-function details(stats,t){
+function details(stats,t,habitsOnly){
     const {goal,task,rows,annual} = stats;
     const sections = [];
-    if(goal.rows.length){
+    if(!habitsOnly && goal.rows.length){
         sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({
             title:row.title, value:pct(row.percent), rate:row.percent, caption:ratio(row)+' '+t('validations')
         }))});
@@ -110,7 +110,7 @@ function details(stats,t){
             caption:ratio(row)+'   ·   '+t('Série de validations')+' '+row.best, delta:row.delta
         }))});
     }
-    if(task.planned){
+    if(!habitsOnly && task.planned){
         const counts = [['Fait',task.done],['Non fait',task.missed]];
         const items = counts.map(([key,n])=>({
             title:t(key), caption:n+' / '+task.planned, value:pct(Math.round(100*n/task.planned)),
@@ -317,7 +317,7 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             return content;
         }
         const perPage = portrait ? 5 : 4;
-        const sections = details(stats,t);
+        const sections = details(stats,t,!!episode);
         function addStatistics(view){
             if(view!=='details'){
                 scoreboard(build(episode ? t(view==='overview'?'Synthèse':'Régularité') : undefined),host,stats,view,t);
