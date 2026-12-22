@@ -1,7 +1,60 @@
 import { icon } from './icons.mjs';
 
+export function copyAction(text,t,notify){
+    return ['copy','Copier le texte',async ()=>{
+        try {
+            await navigator.clipboard.writeText(text);
+            notify(t('Copié'));
+        } catch {
+            notify(t('Copie impossible.'),'error');
+        }
+    },!text.trim()];
+}
+
+// Only explicitly selected rows are removed. Promote their remaining children
+// to the nearest surviving ancestor, even for nested selections.
+export function selectionActions(rows,ids,field,commit,t,notify){
+    const selected = rows.filter(row=>ids.has(row.id));
+    const first = selected[0];
+    const text = selected.map(row=>row[field]).join('\n');
+    const flaggable = selected.filter(row=>row.kind !== 'separator');
+    const marked = flaggable.length > 0 && flaggable.every(row=>row.important);
+    function remove(merge){
+        const removed = new Map(selected.slice(merge ? 1 : 0).map(row=>[row.id,row.parentId]));
+        const next = rows.filter(row=>!removed.has(row.id)).map(row=>{
+            if(merge && row === first){
+                const merged = {...row,[field]:text};
+                if(flaggable.some(item=>item.important)) merged.important = true;
+                return merged;
+            }
+            if(!removed.has(row.parentId)) return row;
+            const child = {...row};
+            while(removed.has(child.parentId)) child.parentId = removed.get(child.parentId);
+            if(!child.parentId) delete child.parentId;
+            return child;
+        });
+        return commit(next,merge ? first.id : next[rows.indexOf(first)]?.id ?? next.at(-1)?.id ?? null);
+    }
+    return [
+        ['merge','Fusionner',()=>remove(true),selected.length<2 || flaggable.length!==selected.length],
+        copyAction(text,t,notify),
+        ['flag',marked ? 'Retirer le drapeau' : 'Marquer comme important',()=>{
+            const next = rows.map(row=>{
+                if(!ids.has(row.id) || row.kind === 'separator') return row;
+                const item = {...row,important:true};
+                if(marked) delete item.important;
+                return item;
+            });
+            return commit(next,first.id);
+        },!flaggable.length,marked],
+        ['trash','Supprimer la sélection',()=>remove(false)]
+    ];
+}
+
 // Each mode supplies only the actions that make sense for its current selection.
 export function renderActions(bar, translate, actions){
+    const trash = actions.findIndex(([name])=>name === 'trash');
+    if(trash >= 0 && trash !== actions.length-1) actions.push(...actions.splice(trash,1));
     bar.setAttribute('aria-label',translate('Actions sur la sélection'));
     // Keep focus and in-progress animations when a second row is selected.
     const reuse = actions.length === bar.children.length &&

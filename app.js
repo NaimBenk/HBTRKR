@@ -3,7 +3,7 @@ import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
-import { renderActions, shiftSelection } from './src/selection.mjs';
+import { copyAction, renderActions, selectionActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
@@ -228,7 +228,7 @@ function normalizeData(raw){
     const seenTasks = new Set();
     const tasks = [...storedTasks, ...migratedOneOffTasks].map((task, index) => ({
         id: String(task.id || `task-${task.date || task.dateKey || task.startDate || 'unknown'}-${index}`),
-        name: String(task.name || '').trim().replace(/\s+/g, ' '),
+        name: String(task.name || '').trim().replace(/\r\n?/g,'\n').replace(/[^\S\n]+/g,' '),
         date: String(task.date || task.dateKey || task.startDate || ''),
         kind: task.kind === 'separator' ? 'separator' : 'task',
         status: normalizeTaskStatus(task.status),
@@ -560,7 +560,8 @@ function closeTextInputModal(value = null){
 function requestTextInput({ title, description = '', value = '', placeholder = 'Nom', confirmLabel = 'Ajouter', multiline = false }){
     if(textInputResolver) closeTextInputModal(null);
     textInputUsesMultiline = multiline;
-    textInputForm.dataset.list = String(multiline);
+    const listInput = multiline && !value;
+    textInputForm.dataset.list = String(listInput);
     textInputTitle.textContent = title;
     textInputDescription.textContent = description;
     const activeInput = multiline ? textInputMultiline : textInputValue;
@@ -569,7 +570,8 @@ function requestTextInput({ title, description = '', value = '', placeholder = '
     activeInput.placeholder = placeholder;
     activeInput.classList.remove('hidden');
     inactiveInput.classList.add('hidden');
-    textInputMultilineHint.classList.toggle('hidden', !multiline);
+    textInputMultilineHint.classList.toggle('hidden', !listInput);
+    if(multiline) textInputMultiline.setAttribute('aria-label',listInput ? t('Liste de tâches') : title);
     textInputConfirm.textContent = confirmLabel;
     textInputModal.classList.remove('hidden');
     textInputModal.classList.add('flex');
@@ -1623,6 +1625,7 @@ async function renameTask(task){
         title:t(isTitle ? 'Renommer le titre' : 'Renommer la tâche'),
         description:isTitle ? '' : t('Le nom doit rester unique dans cette liste.'),
         value:task.name,
+        multiline:task.name.includes('\n'),
         placeholder:t(isTitle ? 'Titre' : 'Nom de la tâche'),
         confirmLabel:t('Enregistrer')
     });
@@ -1630,7 +1633,7 @@ async function renameTask(task){
     task = data.tasks.find(current => current.id === task.id);
     if(!task){ showToast(t('Cette tâche a été supprimée sur un autre appareil.'), 'error'); return false; }
     if(task.name !== originalName){ showToast(t('Nom modifié sur un autre appareil.'),'error'); return false; }
-    const nextName = proposed.trim().replace(/\s+/g, ' ');
+    const nextName = proposed.trim().replace(/[^\S\n]+/g, ' ');
     if(nextName === task.name) return false;
     if(!nextName && !isTitle){
         await deleteTaskDirect(task);
@@ -1718,21 +1721,33 @@ function refreshTaskSelection(){
         const tasks = tasksForDate(date);
         const first = tasks.find(task => ids.has(task.id));
         const single = ids.size === 1 ? first : null;
-        const actions = [['edit','Renommer',async ()=>{
+        const actions = single ? [['edit','Renommer',async ()=>{
             if(await renameTask(single)) clearTaskSelection();
-        },!single]];
+        }]] : selectionActions(tasks,ids,'name',next=>{
+            const updated = new Map(next.map(row=>[row.id,row]));
+            const merged = updated.get(first.id);
+            if(merged && merged.name !== first.name && findTaskNameConflict(merged.name,date,merged.parentId,first)){
+                showToast(t('Cette tâche existe déjà dans cette liste.'),'error');
+                return;
+            }
+            clearTaskSelection();
+            data.tasks = data.tasks.filter(row=>!ids.has(row.id) || updated.has(row.id))
+                .map(row=>updated.get(row.id) ?? row);
+            rerenderTaskViews(date,true);
+            persistDebounced(0);
+        },t,showToast);
         for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
             actions.push([name,label,()=>{
                 commitTaskDrop(date,{...plan,date},true);
                 for(const row of renderedTaskRows(first.id)) feedback(row.querySelector('button'));
             },!plan]);
         }
-        actions.push(['flag',single?.important ? 'Retirer le drapeau' : 'Marquer comme important',()=>{
+        if(single) actions.push(['flag',single.important ? 'Retirer le drapeau' : 'Marquer comme important',()=>{
             clearTaskSelection();
             setTaskImportant(single,!single.important);
-        },single?.kind !== 'task',!!single?.important],
-        ['duplicate','Dupliquer au lendemain',duplicateSelectedTasksTomorrow],
-        ['trash','Supprimer',()=>deleteTaskDirect(single),!single]);
+        },single.kind !== 'task',!!single.important]);
+        actions.push(['duplicate','Dupliquer au lendemain',duplicateSelectedTasksTomorrow]);
+        if(single) actions.push(['trash','Supprimer',()=>deleteTaskDirect(single)]);
         renderActions(taskSelectionBar,t,actions);
     }
     document.querySelectorAll('[data-task-id]').forEach(row => {
@@ -1971,13 +1986,17 @@ function toggleHabitSelection(habit,date){
         clearHabitSelection();
         if(current) fn(current);
     };
-    const actions = [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date)),!single]];
-    const starred = !!single && featured.has(single.id);
-    actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',withSingle(item=>{
-        data.monthlyGoals = {...data.monthlyGoals,[month]:goalUI.toggle(month,item)};
+    const actions = single ? [['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date))]]
+        : [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
+    const starred = selected.every(item=>featured.has(item.id));
+    actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',()=>{
+        clearHabitSelection();
+        for(const item of selected){
+            if(featured.has(item.id) === starred) data.monthlyGoals = {...data.monthlyGoals,[month]:goalUI.toggle(month,item)};
+        }
         persistDebounced(0);
         repaintGoals(true);
-    }),!single,starred]);
+    },false,starred]);
     const peers = rows.filter(item => featured.has(item.id) === featured.has(habit.id));
     for(const direction of ['up','down']){
         const next = selected.every(item=>featured.has(item.id) === featured.has(habit.id)) && shiftSelection(peers,ids,direction);
@@ -1989,7 +2008,11 @@ function toggleHabitSelection(habit,date){
             }
         },!next]);
     }
-    actions.push(['trash','Supprimer à partir de cette date',withSingle(item => deleteHabitFromDate(item,date,refresh)),!single]);
+    actions.push(['trash','Supprimer à partir de cette date',()=>{
+        if(!single && !window.confirm(t('Supprimer ces habitudes à partir de cette date ?'))) return;
+        clearHabitSelection();
+        deleteHabitsFromDate(selected,date,refresh);
+    }]);
     renderActions(habitSelectionBar,t,actions);
 }
 
@@ -3394,23 +3417,29 @@ async function renameHabit(habit, onChanged, dateKey){
     return true;
 }
 
-async function deleteHabitFromDate(habit, dateKey, onChanged){
+function deleteHabitFromDate(habit,dateKey,onChanged){
+    return deleteHabitsFromDate([habit],dateKey,onChanged);
+}
+
+function deleteHabitsFromDate(habits, dateKey, onChanged){
     const cut = isValidDateKey(dateKey) ? dateKey : formatDateKey(new Date());
-    if(data.monthlyGoals) data.monthlyGoals = unstarFrom(data.monthlyGoals,habit,cut.slice(0,7));
-    if(!habit.deletedAt || cmpDateStr(cut, habit.deletedAt) < 0) habit.deletedAt = cut;
+    for(const habit of habits){
+        if(data.monthlyGoals) data.monthlyGoals = unstarFrom(data.monthlyGoals,habit,cut.slice(0,7));
+        if(!habit.deletedAt || cmpDateStr(cut, habit.deletedAt) < 0) habit.deletedAt = cut;
+        clearHabitCaches(habit.name);
+    }
     for(const completionDate of Object.keys(data.completions)){
-        if(cmpDateStr(completionDate, cut) < 0 || !data.completions[completionDate]?.[habit.name]) continue;
-        delete data.completions[completionDate][habit.name];
+        if(cmpDateStr(completionDate, cut) < 0) continue;
+        for(const habit of habits) delete data.completions[completionDate][habit.name];
         if(Object.keys(data.completions[completionDate]).length === 0) delete data.completions[completionDate];
     }
-    clearHabitCaches(habit.name);
     if(typeof onChanged === 'function') onChanged();
     else renderYears();
     syncHomeModeControl();
     syncMobileDayMode();
     refreshOpenSummaries();
     persistDebounced(0);
-    showToast(t('Habitude supprimée à partir de cette date.'));
+    showToast(t(habits.length === 1 ? 'Habitude supprimée à partir de cette date.' : 'Habitudes supprimées à partir de cette date.'));
 }
 
 function applyHabitOrder(orderedNames){

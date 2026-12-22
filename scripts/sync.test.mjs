@@ -19,6 +19,12 @@ const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseD
 const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork, validEpisodes });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
+test('merged tasks retain their line breaks in backups and on reload',()=>{
+    const name='First\nSecond\nThird';
+    const data=normalize({tasks:[{id:'merged',date:'2026-12-25',name}]});
+    assert.equal(normalize(appModel.exportableData(data)).tasks[0].name,name);
+});
+
 test('monthly episode drafts survive backup, sync across months, clearing and undo',()=>{
     const episodes={'2026-11':{income:0,steps:320,includeNotes:false,mood:'Bien'}};
     const backup=clone(appModel.exportableData({episodes}));

@@ -1,10 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftSelection } from '../src/selection.mjs';
+import { selectionActions, shiftSelection } from '../src/selection.mjs';
 import { groupTaskRows, planTreeStep } from '../src/task-tree.mjs';
 
 const rows = ['a','b','c','d','e'].map(id=>({id,kind:'task',date:'2026-12-17'}));
 const ids = items => items.map(item=>item.id);
+
+test('multi-select merges in display order, preserves the first status and promotes surviving children',()=>{
+    const list = [
+        {id:'a',name:'First',status:'done'},
+        {id:'b',name:'Second',parentId:'a',important:true},
+        {id:'c',name:'Child',parentId:'b'},
+        {id:'d',name:'Last'}
+    ];
+    const actions = selectionActions(list,new Set(['b','a']),'name',next=>next);
+    const run = name=>actions.find(([key])=>key===name)[2]();
+    assert.deepEqual(run('merge'),[
+        {...list[0],name:'First\nSecond',important:true},
+        {...list[2],parentId:'a'},list[3]
+    ]);
+    assert.deepEqual(run('trash'),[{id:'c',name:'Child'},list[3]]);
+    assert.equal(list[2].parentId,'b');
+    assert.equal(list[0].name,'First');
+});
+
+test('flags apply uniformly to notes, skipping separators and unselected rows',()=>{
+    const list = [{id:'a',text:'A',important:true},{id:'s',kind:'separator',text:''},{id:'b',text:'B'},{id:'c',text:'C'}];
+    const actions = rows=>selectionActions(rows,new Set(['a','s','b']),'text',next=>next);
+    const flag = rows=>actions(rows).find(([name])=>name==='flag')[2]();
+    assert.equal(actions(list).find(([name])=>name==='merge')[3],true);
+    const marked = flag(list);
+    assert.deepEqual(marked.map(row=>!!row.important),[true,false,true,false]);
+    assert.ok(flag(marked).every(row=>!row.important));
+});
 
 test('habit selection keeps relative order and never wraps past the edge',()=>{
     const chosen = new Set(['c','b']);

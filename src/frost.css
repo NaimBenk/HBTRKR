@@ -526,7 +526,9 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
 .note-action:enabled:hover { background:var(--hover); color:var(--frost-ink); }
 .note-add { background:var(--accent); color:var(--on-accent); }
 .note-add:enabled:hover { background:var(--accent); color:var(--on-accent); filter:brightness(1.08); }
+.task-name { white-space:pre-wrap; overflow-wrap:anywhere; }
 .selection-tools { max-width:calc(100vw - 1rem); --target:clamp(2.4rem,12vw,2.75rem); }
+.selection-tools:has(> :nth-child(9)) { --target:min(2.75rem,calc((100vw - 4rem) / 9)); }
 .selection-tools button { width:var(--target); }
 .selection-tools [data-action=trash] { color:var(--missed-ink); }
 [dir=rtl] .selection-tools :is([data-action=indent],[data-action=outdent]) svg { transform:scaleX(-1); }
@@ -857,6 +859,9 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
   }
   .day-bottom-stack:has(#actionDock:not([hidden])) .selection-tools:has(> :nth-child(8)) {
     --target:clamp(1.75rem,calc((100vw - 5.6rem) / 8),2.75rem);
+  }
+  .day-bottom-stack:has(#actionDock:not([hidden])) .selection-tools:has(> :nth-child(9)) {
+    --target:min(2.75rem,calc((100vw - 5.6rem) / 9));
   }
   .day-bottom-stack .selection-tools button { min-width:var(--target); }
 }
