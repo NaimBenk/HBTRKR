@@ -286,9 +286,11 @@
 .desktop-layout .schedule-slot small { font-size:.65rem; }
 #actionDock #workScope:has(button:nth-child(5)) .work-tabs { touch-action:pan-y; }
 
-.pay-card:has(.share-pay) { grid-template-columns:minmax(0,1fr) auto auto; }
-.pay-card:has(.share-pay) > :is(small,.pay-visibility) { grid-column:1/3; }
-.pay-card .share-pay { grid-area:1/3/3/4; align-self:center; width:2.5rem; height:2.5rem; min-height:0; border-radius:50%; padding:0; }
+.pay-card:has(.share-pay) > :first-child { grid-area:1/1; align-self:center; }
+.pay-card .share-pay {
+  grid-area:1/2; place-self:center end; margin-block:-.4rem;
+  width:2.5rem; height:2.5rem; min-height:0; border-radius:50%; padding:0;
+}
 .share-pay .line-icon { width:1.15rem; height:1.15rem; }
 #actionDock .erase-notes { margin:0; padding:0; color:var(--missed-ink); }
 #actionDock .erase-notes span { display:none; }
