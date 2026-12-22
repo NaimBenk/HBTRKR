@@ -14,7 +14,7 @@ function button(symbol,label){
     return node;
 }
 
-export function createDrum(){
+export function createDrum(duration=150){
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const drum = document.createElement('b');
     drum.className = 'mode-drum';
@@ -34,7 +34,7 @@ export function createDrum(){
         drum.style.transform=vertical ? 'translateY('+(-100*offset)+'%)' : 'translateX('+(100*offset*rtl())+'%)';
         if(finish && previous && previous!==drum.style.transform && !reduced.matches){
             drum.classList.add('moving');
-            snap=drum.animate([{transform:previous},{transform:'none'}],{duration:150,easing:'ease-out'});
+            snap=drum.animate([{transform:previous},{transform:'none'}],{duration,easing:'ease-out'});
             snap.onfinish=()=>drum.classList.remove('moving');
         }
     }
@@ -104,7 +104,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         current.focus({preventScroll:true});
     };
     const strip = document.createElement('span');
-    const {viewport,drum,preview} = createDrum();
+    const {viewport,drum,preview} = createDrum(130);
     strip.append(viewport);
     // Offset is measured in labels relative to the selected mode. A new click
     // starts from the visible position, even while the previous move is settling.
@@ -134,7 +134,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     function settle(from,gliding=false){
         cancelAnimationFrame(frame);
         if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
-        const duration=180+Math.min(1.5,Math.abs(from))*220;
+        const duration=150+Math.min(1.5,Math.abs(from))*190;
         const start=performance.now();
         function tick(now){
             const progress=Math.max(0,(now-start)/duration);
