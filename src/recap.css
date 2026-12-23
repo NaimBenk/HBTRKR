@@ -493,9 +493,17 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .stage-board > :is(.recap-figure,.recap-notes,.stage-empty) { grid-column:1/-1; }
 
 .year-checklist { padding:1rem; border:1px solid var(--frost-edge); border-radius:1rem; margin-block:1rem; }
+.year-checklist header { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin-bottom:.65rem; }
+.year-checklist header bdi { color:var(--accent); font-weight:750; font-size:.85em; white-space:nowrap; }
 .year-checklist h3 { font-weight:800; }
+.year-checklist form .app-input { padding:.55rem .85rem; border-radius:1.4rem; border:1px solid var(--frost-edge); }
+.year-checklist form .app-button { width:2.5rem; height:2.5rem; padding:0; font-size:1.2rem; }
+.year-checklist label { min-height:2.45rem; cursor:pointer; }
+.year-checklist label span { white-space:pre-wrap; }
 .year-checklist :is(div,label,form) { display:flex; align-items:center; gap:.75rem; }
 .year-checklist :is(label,.app-input) { flex:1; min-width:0; overflow-wrap:anywhere; }
 .year-checklist input[type=checkbox] { accent-color:var(--accent); width:1.15rem; height:1.15rem; flex:none; }
 .year-checklist input:checked + span { text-decoration:line-through; color:var(--frost-muted); }
 .year-checklist form { margin-top:.75rem; }
+
+.recap-body.exporting .year-checklist :is(form,button) { display:none; }

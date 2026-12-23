@@ -52,7 +52,7 @@ export function selectionActions(rows,ids,field,commit,t,notify){
 }
 
 // Merge takes the edit slot so the remaining controls never shift.
-const slots = ['edit','copy','star','up','down','indent','outdent','flag','duplicate','trash'];
+const slots = ['edit','copy','star','up','down','indent','outdent','flag','move','duplicate','trash'];
 const slot = name => slots.indexOf(name === 'merge' ? 'edit' : name);
 export function renderActions(bar, translate, actions){
     actions.sort(([a],[b])=>slot(a)-slot(b));

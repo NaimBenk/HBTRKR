@@ -39,22 +39,34 @@
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
+    /* A single vector mark. Its 31 ticks trace the month before the check lands. */
     #launchMark { display:none; }
     @media(prefers-reduced-motion:no-preference) {
       :root:not([data-motion=reduced]) #launchMark {
-        position:fixed; inset:0; z-index:9999; display:flex; flex-direction:column;
-        align-items:center; justify-content:center; pointer-events:none; color:var(--accent);
-        background:radial-gradient(circle at center,color-mix(in srgb,var(--accent) 10%,var(--bg)),var(--bg) 46%);
-        animation:launch-fade .32s ease .48s both;
+        position:fixed; inset:0; z-index:9999; display:grid; place-content:center;
+        justify-items:center; gap:1.05rem; pointer-events:none; color:var(--accent);
+        background:var(--bg); animation:launch-fade .29s ease-in-out .83s both;
       }
-      #launchMark svg { width:5.5rem; animation:launch-lift .6s cubic-bezier(.16,.88,.25,1) both; }
-      #launchMark :is(circle,path) { stroke-dasharray:1; animation:launch-stroke .43s ease-out both; }
-      #launchMark circle { opacity:.28; transform-origin:center; transform:rotate(-90deg); }
-      #launchMark path { animation-delay:.1s; }
-      #launchMark strong { font-size:1.15rem; color:var(--frost-ink); letter-spacing:.22em; padding-inline-start:.22em; animation:launch-lift .5s ease .09s both; }
+      #launchMark::before {
+        content:""; position:absolute; inset:0; margin:auto; width:min(36rem,100vmin); aspect-ratio:1;
+        background:radial-gradient(closest-side,currentColor,transparent);
+        animation:launch-halo 1.06s ease-out both;
+      }
+      #launchMark svg { width:7.25rem; overflow:visible; animation:launch-in .68s cubic-bezier(.16,.88,.25,1) both; }
+      #launchMark .arc { stroke-dasharray:1; animation:launch-trace .74s cubic-bezier(.52,.01,.16,1) both; }
+      #launchMark .tip { transform-origin:60px 60px; animation:launch-orbit .74s cubic-bezier(.52,.01,.16,1) both; }
+      #launchMark path { stroke-dasharray:1; animation:launch-trace .34s cubic-bezier(.42,0,.2,1) .23s both; }
+      #launchMark path + path { animation-delay:.34s; animation-duration:.23s; }
+      #launchMark .tick { transform-origin:60px 60px; animation:launch-tick .5s ease .21s both; }
+      #launchMark strong { direction:ltr; color:var(--frost-ink); font:900 1.13rem/1 system-ui,sans-serif;
+        letter-spacing:.25em; padding-inline-start:.25em; animation:launch-name .47s cubic-bezier(.18,.84,.23,1) .26s both; }
     }
-    @keyframes launch-stroke { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
-    @keyframes launch-lift { from { opacity:0; transform:translateY(.6rem) scale(.86); } to { opacity:1; transform:none; } }
+    @keyframes launch-trace { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+    @keyframes launch-orbit { from { transform:rotate(0); } to { transform:rotate(360deg); } }
+    @keyframes launch-tick { 0% { transform:scale(.8); } 65% { transform:scale(1.09); } 100% { transform:scale(1); } }
+    @keyframes launch-in { from { opacity:0; transform:scale(.7); } to { opacity:1; transform:scale(1); } }
+    @keyframes launch-halo { 0% { opacity:0; transform:scale(.38); } 60% { opacity:.15; } 100% { opacity:0; transform:scale(1.1); } }
+    @keyframes launch-name { from { opacity:0; transform:translateY(.6em); } to { opacity:1; transform:none; } }
     @keyframes launch-fade { to { opacity:0; visibility:hidden; } }
     .opening .app-header,.opening .day-bottom-stack { visibility:hidden; }
     * { scrollbar-width:none !important; }
@@ -778,11 +790,17 @@ button:active:not(:disabled) { transform: scale(.97); }
 </head>
 <body class="antialiased min-h-screen">
   <div id="launchMark" aria-hidden="true">
-    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor">
-      <circle cx="48" cy="48" r="37" pathLength="1"/>
-      <g stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-        <path pathLength="1" d="M27 50 42 65 70 30"/>
-        <path pathLength="1" opacity=".45" d="M29 32 38 41"/>
+    <svg viewBox="0 0 120 120" fill="none" stroke="currentColor">
+      <circle cx="60" cy="60" r="55" pathLength="31" stroke-dasharray=".17 .83" stroke-width="4" opacity=".32"/>
+      <circle cx="60" cy="60" r="46" stroke-width="1.5" opacity=".16"/>
+      <circle class="arc" cx="60" cy="60" r="46" stroke-width="1.5" transform="rotate(-90 60 60)" pathLength="1"/>
+      <g class="tip" stroke="none" fill="currentColor">
+        <circle cx="60" cy="14" r="7" opacity=".2"/>
+        <circle cx="60" cy="14" r="3"/>
+      </g>
+      <g class="tick" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path pathLength="1" d="M37 63 53 79 83 40"/>
+        <path pathLength="1" opacity=".5" d="M39 43 49 53"/>
       </g>
     </svg>
     <strong>HBTRK</strong>

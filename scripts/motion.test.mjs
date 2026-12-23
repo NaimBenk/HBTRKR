@@ -51,7 +51,7 @@ test('long lists animate the first twelve rows, with bounded delays',async t=>{
 });
 
 test('date dial follows the selected axis, gains speed and respects reduced motion',async t=>{
-    const {motion:{pullDay},reduced} = await motionFixture(t);
+    const {motion:{pullDay,slidePage},reduced} = await motionFixture(t);
     const calls = [];
     function animate(frames,{duration}){
         const record = {start:frames[0].transform,opacity:frames[0].opacity,duration};
@@ -59,7 +59,7 @@ test('date dial follows the selected axis, gains speed and respects reduced moti
         return {cancel(){},effect:{updateTiming:timing=>Object.assign(record,timing)}};
     }
     const children = Array.from({length:42},()=>({animate}));
-    const list = {querySelector:()=>({children}),children:[{}]};
+    const list = {id:'dayHabitsList',querySelector:()=>({children}),children:[{}]};
     const title = {animate};
     function turn(vertical,elapsed,step=1){
         calls.length = 0;
@@ -79,6 +79,10 @@ test('date dial follows the selected axis, gains speed and respects reduced moti
     for(const step of [1,-1,3,-3]){
         calls.length = 0;
         pullDay(list,title,step,{daily:true,vertical:true,elapsed:100});
+        const daily=calls.splice(0);
+        slidePage(list,title,-step); // RTL logical mode change to the same physical side.
+        assert.deepEqual(calls,daily);
+        assert.equal(daily.length,13);
         for(const frame of calls){
             const x = parseFloat(frame.start.split('(')[1]);
             assert.equal(Math.sign(x),Math.sign(step));

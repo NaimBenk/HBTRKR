@@ -135,3 +135,17 @@ test('legacy green is not tied to weekly selection or used outside the independe
     assert.doesNotMatch(source,/#31d874|#68ef9c|49,216,116|--green\b/i);
     assert.ok(source.includes("weekdays.querySelectorAll('[aria-pressed=true]')"));
 });
+
+test('December and annual reports share a chronologically ordered checklist, even when empty',()=>{
+    const yearGoals={
+        '2027-next':{created:3,text:'Next year',done:false},
+        '2026-later':{created:2,text:'Second',done:false},
+        '2026-first':{created:1,text:'First',done:true}
+    };
+    const december=recap({period:'2026-12',yearGoals});
+    assert.deepEqual(december.yearGoals.map(([id])=>id),['2026-first','2026-later']);
+    assert.deepEqual(december.yearGoals,recap({period:'2026',yearGoals}).yearGoals);
+    assert.deepEqual(recap({period:'2025-12',yearGoals}).yearGoals,[]);
+    assert.equal(recap({period:'2026-11',yearGoals}).yearGoals,undefined);
+    assert.equal(recap({period:'2027-01',yearGoals}).yearGoals,undefined);
+});

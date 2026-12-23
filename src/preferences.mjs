@@ -1,6 +1,7 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Objectifs de l’année','Yearly goals','أهداف السنة','Objetivos del año'],
     ['Stockage estimé','Estimated storage','المساحة التقديرية','Almacenamiento estimado'],
     ['Autres données','Other data','بيانات أخرى','Otros datos'],
     ['Connexion impossible. Recharge la page.','Connection failed. Reload the page.','تعذّر الاتصال. أعد تحميل الصفحة.','Error de conexión. Vuelve a cargar la página.'],

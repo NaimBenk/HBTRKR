@@ -4,6 +4,7 @@ import { equal } from './sync-model.mjs';
 import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { enter } from './motion.mjs';
+import { renderActions } from './selection.mjs';
 import { holidayName } from './holidays.mjs';
 
 function el(tag,css,text){
@@ -54,6 +55,25 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     dialog.setAttribute('aria-labelledby','workTitle');
     document.body.append(dialog);
     dismissOutside(dialog);
+
+    const tools=el('div','selection-tools glass-toolbar');
+    tools.id='slotSelectionBar';
+    tools.hidden=true;
+    tools.setAttribute('role','group');
+    document.querySelector('.mobile-day-mode').append(tools);
+    let activeSelection;
+    function clearSelection(){
+        activeSelection?.reset();
+        activeSelection=null;
+        tools.hidden=true;
+        tools.replaceChildren();
+    }
+    document.addEventListener('pointerdown',event=>{
+        if(activeSelection && !activeSelection.wrap.contains(event.target) && !tools.contains(event.target) && !dialog.open) clearSelection();
+    },true);
+    document.addEventListener('keydown',event=>{
+        if(event.key==='Escape' && activeSelection && !dialog.open) clearSelection();
+    });
 
     const orderGroup = document.getElementById('jobOrder');
     function orderedJobs(){
@@ -589,12 +609,27 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             ...slots.filter(([,slot])=>occurs(slot,key)),...shifts.get(key)
         ]));
         const wrap = el('div','schedule-scroll');
-        const selected=new Map(), bar=el('div','slot-actions');
-        const count=el('strong');
+        clearSelection();
+        const selected=new Map();
         const pickId=(key,date)=>key+'/'+date;
         function syncSelection(){
-            count.textContent=String(selected.size);
-            bar.hidden=!selected.size;
+            if(!selected.size) return clearSelection();
+            activeSelection={wrap,reset(){
+                selected.clear();
+                wrap.classList.remove('selecting');
+                for(const node of wrap.querySelectorAll('.schedule-slot[aria-pressed=true]')) node.setAttribute('aria-pressed','false');
+            }};
+            wrap.classList.add('selecting');
+            const first=selected.values().next().value;
+            renderActions(tools,t,[
+                ['edit','Modifier',()=>editSlot(first.date,first.key),selected.size!==1],
+                ['move','Déplacer',()=>transfer(false)],
+                ['duplicate','Dupliquer',()=>transfer(true)],
+                ['trash','Supprimer la sélection',()=>{
+                    if(confirm(t('Supprimer')+' · '+selected.size+' ?')) apply({plan,remove:true});
+                }]
+            ]);
+            tools.setAttribute('aria-label',t('Actions sur la sélection')+' · '+selected.size);
             for(const item of wrap.querySelectorAll('.schedule-slot:not(.schedule-shift)')){
                 item.setAttribute('aria-pressed',String(selected.has(pickId(item.dataset.key,item.closest('.schedule-column').dataset.date))));
             }
@@ -642,15 +677,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             dialog.replaceChildren(box);
             dialog.showModal();
         }
-        bar.append(count,action(t('Déplacer'),()=>transfer(false)),action(t('Dupliquer'),()=>transfer(true)),
-            namedButton(t('Supprimer'),()=>{
-                if(confirm(t('Supprimer')+' · '+selected.size+' ?')) apply({plan,remove:true});
-            },'trash'),namedButton(t('Annuler'),()=>{selected.clear();syncSelection();},'cross'));
-        bar.hidden=true;
-        section.append(bar);
-        section.onkeydown=event=>{
-            if(event.key==='Escape'){selected.clear();syncSelection();}
-        };
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         const frame = el('div','schedule-frame');
         const scale = el('div','schedule-scale');
@@ -806,5 +832,5 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     function centerToday(){
         document.querySelector('#dayPage .work-panel.schedule')?.centerToday();
     }
-    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday,updateTime};
+    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday,updateTime,clearSelection};
 }

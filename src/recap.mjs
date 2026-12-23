@@ -27,7 +27,7 @@ function bounds(period, today, offset){
     return {start:start + '-01',end:through + '-' + pad(endDay),current};
 }
 
-export function buildRecap({period,today,habits,tasks,goals,isActive,isDone}){
+export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActive,isDone}){
     const annual = period.length === 4;
     const future = period > today.slice(0,period.length);
     function collect(offset){
@@ -133,5 +133,12 @@ export function buildRecap({period,today,habits,tasks,goals,isActive,isDone}){
     goal.rows = [...lines.values()].map(rate);
     rate(goal.activity);
     goal.achievements = goals.achievements.filter(item => item.month.startsWith(period) && item.month <= today.slice(0,7));
-    return {...now,annual,period,future,previous,earlier,delta:change(now,previous),task:rate(task),goal:rate(goal),rise,fall};
+    const stats={...now,annual,period,future,previous,earlier,delta:change(now,previous),task:rate(task),goal:rate(goal),rise,fall};
+    // December closes the same year as the annual report, independently of next month's plan.
+    if(annual || period.endsWith('-12')){
+        const prefix=period.slice(0,4)+'-';
+        stats.yearGoals=Object.entries(yearGoals).filter(([id])=>id.startsWith(prefix))
+            .sort(([,a],[,b])=>a.created-b.created);
+    }
+    return stats;
 }

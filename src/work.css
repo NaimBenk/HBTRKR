@@ -448,7 +448,7 @@ body > .time-report { display:none; }
 .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { background-clip:padding-box; }
 
 .schedule-slot[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); }
-.slot-actions:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4rem; margin-block:.45rem; }
-.slot-actions button { min-height:2.4rem; padding:.35rem .5rem; border-radius:2rem; background:var(--control); font-size:.8rem; }
-.slot-actions strong { color:var(--accent); }
-.slot-actions .close-button { position:relative; inset:auto; }
+/* Allow the last row to scroll clear of the shared selection toolbar. */
+.schedule-scroll.selecting::after { content:""; display:block; height:4.5rem; }
+:root:not(.desktop-layout) .schedule-scroll.selecting::after { height:8rem; }
+#dayPage + .day-bottom-stack #slotSelectionBar { left:auto; }

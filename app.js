@@ -6,7 +6,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { dismissOutside } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
@@ -1371,6 +1371,7 @@ function ensureYearRendered(y, parent = yearsContainer){
     titleButton.textContent=y;
     titleButton.dataset.year=y;
     titleButton.setAttribute('aria-label', `${t('Bilan annuel')} · ${y}`);
+    titleButton.title=t('Bilan annuel')+' · '+t('Objectifs de l’année');
     titleButton.onclick=()=>openYearModal(y);
     title.appendChild(titleButton);
     el.appendChild(title);
@@ -4114,12 +4115,9 @@ function centerToday(){
     }
     document.getElementById('todayBtn').onclick?.();
 }
-function slideDayContent(step,vertical=false){
-    enter(dayHabitsList,Math.sign(step),vertical);
-    enter(dayTitle,Math.sign(step),vertical);
-}
+
 function slideModeContent(step,vertical){
-    if(!dayPage.classList.contains('hidden')) return slideDayContent(step,vertical);
+    if(!dayPage.classList.contains('hidden')) return slidePage(dayHabitsList,dayTitle,step,vertical);
     enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step),vertical);
 }
 const wheelOptions = {preferences,t,phone:isSmall,bindDial,centerToday,slideContent:slideModeContent};
@@ -4185,6 +4183,18 @@ replayWelcome.onclick = ()=>{
     showWelcome({preferences,t,apply:setVisibleModes,replay:true});
 };
 function startPrompts(){
+    const launch=document.getElementById('launchMark')?.getAnimations?.().find(a=>a.animationName==='launch-fade');
+    if(launch && launch.playState!=='finished'){
+        const user=currentUser?.uid;
+        const resume=()=>{
+            if(initialSynced && currentUser?.uid===user && !document.querySelector('dialog[open]')) showOpeningPrompt();
+        };
+        launch.finished.then(resume,resume);
+        return;
+    }
+    showOpeningPrompt();
+}
+function showOpeningPrompt(){
     if(!welcomePending) return goalUI.maybePrompt();
     welcomePending=false;
     showWelcome({preferences,t,apply:setVisibleModes});
@@ -4317,12 +4327,10 @@ function navigateDay(step,replace=false,dial=null){
     const key = formatDateKey(next);
     if(!isValidDateKey(key)) return;
     showDayPage(key,replace);
-    if(!monthly){
-        // The date determines the entry side, independent of the dial gesture.
-        pullDay(dayHabitsList,dayTitle,step,{daily:true,elapsed:dial?.elapsed});
-    } else if(dial){
+    if(!monthly) return; // Day changes also include Today and browser navigation.
+    if(dial){
         pullDay(dayHabitsList,dayTitle,dial.dragged && !dial.vertical ? -step : step,dial);
-    } else slideDayContent(step);
+    } else slidePage(dayHabitsList,dayTitle,step);
 }
 
 function bindDateDial(button){
@@ -4493,9 +4501,11 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     document.documentElement.classList.remove('opening');
     mobileDayMode = visibleMode(mobileDayMode);
     notesUI.clear();
+    workUI.clearSelection();
     clearHabitSelection();
     if(!isValidDateKey(dateKey)) dateKey = formatDateKey(new Date());
     const fromCalendar = dayPage.classList.contains('hidden');
+    const previousDay = fromCalendar ? null : focusedDateKey;
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
     if(yearsContainer.querySelectorAll('.month-grid').length>2){
@@ -4553,10 +4563,11 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         button.onclick = () => navigateDay(step);
     }
     syncHomeModeControl();
+    const changedDay = !monthly && !schedule && previousDay && previousDay!==dateKey;
+    if(changedDay) pullDay(dayHabitsList,dayTitle,dateKey>previousDay ? 1 : -1,{daily:true});
     if(goToday){
         feedback(document.getElementById('todayBtn'));
-        enter(dayTitle);
-        enter(dayHabitsList);
+        if(!changedDay) slidePage(dayHabitsList,dayTitle,0);
         window.scrollTo({top:0,behavior:calendarScrollBehavior()});
     }
     if(fromCalendar){
@@ -4643,7 +4654,7 @@ function recapNode(tag, text, className = ''){
 
 function recapStats(period,today = formatDateKey(new Date())){
     return buildRecap({period,today,habits:data.habits,tasks:data.tasks,
-        goals:goalUI.overview(),isActive:isHabitActiveOn,isDone:isHabitDone});
+        goals:goalUI.overview(),yearGoals:data.yearGoals,isActive:isHabitActiveOn,isDone:isHabitDone});
 }
 
 let recapTicket=0;
@@ -4688,9 +4699,8 @@ async function displayRecap(period, config, focus){
         }
         return best ? Math.round(best * 100) : null;
     };
-    if(stats.annual){
-        stats.yearGoals=Object.entries(data.yearGoals || {}).filter(([key])=>key.startsWith(period+'-'))
-            .sort(([,a],[,b])=>a.created-b.created);
+    if(stats.yearGoals){
+        stats.yearGoalsTitle=stats.annual ? t('Ce que je veux accomplir cette année') : t('Objectifs de l’année')+' · '+period.slice(0,4);
         stats.saveGoal=(id,previous,next)=>{
             if(!initialSynced || currentUser?.uid!==owner || !equal(data.yearGoals?.[id],previous)){
                 showToast(t('Modification sur un autre appareil. Rouvre le formulaire.'));
@@ -4704,7 +4714,7 @@ async function displayRecap(period, config, focus){
             persistDebounced(350).then(saved=>{
                 if(!saved && !root.classList.contains('hidden')) refreshOpenSummaries();
             });
-            openYearModal(Number(period),{focus:false});
+            displayRecap(period,config,false);
             return true;
         };
     }
@@ -4732,6 +4742,7 @@ function openYearModal(year, {focus=true} = {}){
 function goHome(targetDate,replaceRoute = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     document.documentElement.classList.remove('opening');
+    workUI.clearSelection();
     const today = targetDate ? parseDateKey(targetDate) : new Date();
     const dateKey = formatDateKey(today);
     const year = today.getFullYear(), month = today.getMonth();
@@ -5599,6 +5610,7 @@ async function initFirebaseAll(){
         resetScheduledPersistence();
         initialSynced = false;
         goalUI.reset();
+        workUI.clearSelection();
         clearHabitSelection();
         notesUI.close();
         preferredNoteDay = null;
@@ -5806,10 +5818,13 @@ function initLocalPreview(){
         life.abort();
         mark?.remove();
     }
-    if(reduced.matches) finishLaunch();
+    if(!mark || reduced.matches) finishLaunch();
     else {
         for(const type of ['pointerdown','keydown','wheel']) window.addEventListener(type,finishLaunch,{passive:true,signal:life.signal});
-        setTimeout(finishLaunch,850);
+        mark.addEventListener('animationend',event=>{
+            if(event.target===mark) finishLaunch();
+        },{signal:life.signal});
+        setTimeout(finishLaunch,1200);
     }
     // Warm up the same transform/opacity path as a real page entry, off the input path.
     const warm=()=>{

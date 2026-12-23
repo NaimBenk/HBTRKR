@@ -109,7 +109,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         notebook.append(empty);
     }
     host.append(notebook);
-    if(stats.annual && stats.saveGoal) slide.append(yearChecklist(stats,t));
+    if(stats.saveGoal) slide.append(yearChecklist(stats,t,host));
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));
         slide.append(tip(tips.overview));
@@ -388,11 +388,14 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
     host.append(details);
 }
 
-function yearChecklist(stats,t){
+function yearChecklist(stats,t,host){
     const box=node('section','recap-block year-checklist');
-    const title=t('Ce que je veux accomplir cette année');
+    const year=stats.period.slice(0,4);
+    const title=stats.yearGoalsTitle;
     const goals=stats.yearGoals;
-    box.append(node('h3','',title),node('small','',goals.filter(([,g])=>g.done).length+' / '+goals.length));
+    const header=node('header');
+    header.append(node('h3','',title),node('bdi','',goals.filter(([,g])=>g.done).length+' / '+goals.length));
+    box.append(header);
     for(const [key,g] of goals){
         const label=node('label');
         const check=node('input');
@@ -421,8 +424,8 @@ function yearChecklist(stats,t){
     form.onsubmit=event=>{
         event.preventDefault();
         const text=input.value.trim();
-        if(text && stats.saveGoal(stats.period+'-'+crypto.randomUUID(),undefined,{text,done:false,created:Date.now()})){
-            requestAnimationFrame(()=>document.querySelector('#yearSummary .year-checklist form input')?.focus({preventScroll:true}));
+        if(text && stats.saveGoal(year+'-'+crypto.randomUUID(),undefined,{text,done:false,created:Date.now()})){
+            requestAnimationFrame(()=>host.querySelector('.year-checklist form input')?.focus({preventScroll:true}));
         }
     };
     box.append(form);
