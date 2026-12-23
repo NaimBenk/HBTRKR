@@ -164,6 +164,29 @@ test('deployed rule contract and production sync functions against Firestore emu
         assert.deepEqual((await migrate()),result.data); // Reconnection must not reimport fourpill.
     });
 
+    await t.test('a group shares one receipt, preserves annual goals and can replay after a lost response',async()=>{
+        const user='group-'+randomUUID(), target=path(user,SYNC_DOCUMENT);
+        const stream=randomUUID(),receipt=path(user,'sync-v3-'+stream);
+        const start={...normalize(legacyData),_syncVersion:3,_writerVersion:4,_rev:1,
+            yearGoals:{'2026-first':{text:'Voyage',done:false,created:1}}};
+        await write('owner',target,start);
+        const a=clone(start), b=clone(start);
+        a.tasks[0].status='done';
+        b.completions['2026-09-11']={Lecture:'done'};
+        const batch={stream,sequence:1,changes:changesBetween(start,a)};
+        const following=[{stream,sequence:2,changes:changesBetween(start,b)}];
+        const send=()=>commitBatch({target,receipt,batch,following,normalize,run:run(user)});
+        const result=await send();
+        assert.equal(result.accepted,2);
+        assert.equal(result.data._rev,2);
+        assert.equal(result.data.tasks[0].status,'done');
+        assert.equal(result.data.completions['2026-09-11'].Lecture,'done');
+        assert.deepEqual(result.data.yearGoals,start.yearGoals);
+        assert.equal((await read(user,receipt)).data().sequence,2);
+        assert.equal((await send()).data._rev,2);
+        assert.deepEqual((await read(user,target)).data(),result.data);
+    });
+
     await t.test('a masked update deletes only the selected date and preserves literal punctuation',async()=>{
         const user='masked-'+randomUUID(), key=path(user,SYNC_DOCUMENT);
         const start={...normalize(legacyData),_syncVersion:3,_writerVersion:4,_rev:1,

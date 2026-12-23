@@ -90,3 +90,22 @@ export function documentPatch(before,after,equal,deleteField){
     }
     return patch;
 }
+
+export function storageBreakdown(source){
+    const doc=encodeDocument(source),size=storageBytes(doc);
+    const groups=[];
+    let other=size;
+    for(const [name,fields] of [
+        ['Tâches',['tasks','taskRolloverSkips']],
+        ['Habitudes',['habits','habitPeriods','completions']],
+        ['Notes',['monthlyNotes','permanentNotes','temporaryNotes']],
+        ['Salaire et planning',['work']],
+        ['Objectifs',['monthlyGoals','yearGoals']]
+    ]){
+        const bytes=fields.reduce((sum,key)=>sum+(key in doc ? stringSize(key)+storageBytes(doc[key]) : 0),0);
+        other-=bytes;
+        if(bytes) groups.push([name,bytes]);
+    }
+    groups.push(['Autres données',other]);
+    return {size,limit:budget,groups:groups.sort((a,b)=>b[1]-a[1])};
+}

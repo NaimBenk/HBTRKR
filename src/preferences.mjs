@@ -1,6 +1,9 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Stockage estimé','Estimated storage','المساحة التقديرية','Almacenamiento estimado'],
+    ['Autres données','Other data','بيانات أخرى','Otros datos'],
+    ['Connexion impossible. Recharge la page.','Connection failed. Reload the page.','تعذّر الاتصال. أعد تحميل الصفحة.','Error de conexión. Vuelve a cargar la página.'],
     ['Ce que je veux accomplir cette année','What I want to achieve this new year','ما أريد تحقيقه هذه السنة','Lo que quiero conseguir este año'],
     ['Ajouter un objectif','Add a goal','إضافة هدف','Añadir un objetivo'],
     ['Déplacer','Move','نقل','Mover'],

@@ -4,7 +4,7 @@ import { holidayName } from '../src/holidays.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SyncClient } from '../src/sync-client.mjs';
-import { documentPatch, encodeDocument, storageBytes } from '../src/firestore-storage.mjs';
+import { documentPatch, encodeDocument, storageBytes, storageBreakdown } from '../src/firestore-storage.mjs';
 import { equal } from '../src/sync-model.mjs';
 import { syncErrorMessage } from '../src/sync-errors.mjs';
 import { applyChanges, changesBetween, inverseChanges, commitBatch, initializeDocument, habitId, clone, SYNC_DOCUMENT, SYNC_VERSION } from '../src/sync-model.mjs';
@@ -1020,4 +1020,55 @@ test('yearly checklist and nested headings survive sync, export and undo',()=>{
     assert.deepEqual(clone(appModel.exportableData(saved)).yearGoals,after.yearGoals);
     assert.deepEqual(applyChanges(saved,inverseChanges(changes)).data.yearGoals,{});
     assert.throws(()=>normalize({...before,yearGoals:{bad:{}}}));
+});
+
+test('direct check journal matches full diff, coalesces independent gestures and keeps separate undo',async()=>{
+    const server=new Server(), storage=new Storage();
+    let sends=0, reads=0;
+    const raw=storage.getItem.bind(storage);
+    storage.getItem=key=>{if(key.includes('op4:')) reads++;return raw(key);};
+    const tab=client(server,{storage,send:(batch,following)=>{
+        sends++;
+        return commitBatch({run:server.run,receipt:'r',target:SYNC_DOCUMENT,batch,following,normalize:clone,encode:clone});
+    }});
+    const before=clone(tab.view);
+    const one=edit(before,d=>d.tasks[0].status='done');
+    tab.record(one,{check:{task:'one'}});
+    const two=edit(one,d=>d.completions['2026-09-09']={Lecture:'done'});
+    tab.record(two,{check:{date:'2026-09-09',name:'Lecture'}});
+    assert.deepEqual(tab.batches().map(b=>b.changes),[changesBetween(before,one),changesBetween(one,two)]);
+    assert.equal(await tab.flush(),true);
+    assert.equal(tab.batches().length,0);
+    assert.equal(sends,1);
+    assert.equal(reads,0);
+    assert.equal(server.value._rev,2);
+    assert.equal(tab.undo(),true);
+    assert.equal(tab.view.tasks[0].status,'done');
+    assert.deepEqual(tab.view.completions,{});
+    assert.equal(tab.undo(),true);
+    assert.equal(tab.view.tasks[0].status,'pending');
+    await tab.flush();
+    tab.stop();
+});
+
+test('group conflicts, repeated targets, sequence gaps and competing streams fall back to one receipt',async()=>{
+    for(const mode of ['conflict','repeat','gap','stream']){
+        const server=new Server();
+        const original=base(), one=edit(original,d=>d.tasks[0].status='done');
+        const two=edit(one,d=>d.tasks[mode==='repeat'?0:1].status='skipped');
+        if(mode==='conflict') server.docs.set(SYNC_DOCUMENT,edit(original,d=>d.tasks[1].status='done'));
+        const batch={stream:'a',sequence:1,changes:changesBetween(original,one)};
+        const next={stream:mode==='stream'?'b':'a',sequence:mode==='gap'?3:2,changes:changesBetween(one,two)};
+        const result=await commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch,following:[next],normalize:clone,encode:clone});
+        assert.equal(result.accepted,undefined);
+        assert.equal(server.docs.get('r').sequence,1);
+        assert.equal(server.value.tasks[0].status,'done');
+        assert.equal(server.value.tasks[1].status,mode==='conflict'?'done':'pending');
+    }
+});
+
+test('storage families include all compact bytes without exposing values',()=>{
+    const stats=storageBreakdown(base());
+    assert.equal(stats.size,storageBytes(encodeDocument(base())));
+    assert.equal(stats.groups.reduce((n,[,size])=>n+size,0),stats.size);
 });

@@ -1,4 +1,4 @@
-import { WRITER_VERSION, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
+import { WRITER_VERSION, equal, habitId, isCheck, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
 import { checkStorage } from './firestore-storage.mjs';
 
 // Every unacknowledged batch has its own immutable localStorage key. Two tabs
@@ -9,6 +9,8 @@ export class SyncClient {
         this.prefix = `hbtrk:sync:v3:${encodeURIComponent(uid)}:`;
         this.stream = id();
         this.sequence = 0;
+        this.journal = new Map();
+        this.histories = new Map();
         this.remote = null;
         this.view = null;
         this.serverConfirmed = false;
@@ -26,20 +28,28 @@ export class SyncClient {
         return JSON.parse(raw);
     }
     write(suffix, value){ this.storage.setItem(this.prefix + suffix, JSON.stringify(value)); }
+    removeAcknowledged(keys){
+        for(const key of [keys].flat()){
+            this.storage.removeItem(key);
+            this.journal.delete(key);
+        }
+    }
     batches(){
-        const groups = new Map();
+        const groups = new Map(), pending=new Map();
         for(let i = 0; i < this.storage.length; i++){
             const key = this.storage.key(i);
             // Older tabs must never acknowledge or remove a new operation.
             // Still replay legacy journals through the field-level conflict checks.
             if(!key?.startsWith(this.prefix + 'op4:') && !key?.startsWith(this.prefix + 'op:')) continue;
-            const batch = JSON.parse(this.storage.getItem(key));
+            const batch = this.journal.get(key) ?? JSON.parse(this.storage.getItem(key));
             if(!batch || !Array.isArray(batch.changes) || !batch.stream || !Number.isInteger(batch.sequence)) throw new Error('invalid-local-operation');
             if(![this.prefix+'op:'+batch.id,this.prefix+'op4:'+batch.id].includes(key)) throw new Error('invalid-local-operation');
-            Object.defineProperty(batch,'storageKey',{value:key});
+            if(!batch.storageKey) Object.defineProperty(batch,'storageKey',{value:key});
+            pending.set(key,batch);
             if(!groups.has(batch.stream)) groups.set(batch.stream, []);
             groups.get(batch.stream).push(batch);
         }
+        this.journal=pending;
         for(const group of groups.values()) group.sort((a,b) => a.sequence-b.sequence);
         const result = [];
         while(groups.size){
@@ -50,7 +60,15 @@ export class SyncClient {
         }
         return result;
     }
-    history(key='undo'){ return this.read(key) || []; }
+    history(key='undo'){
+        const raw=this.storage.getItem(this.prefix+key);
+        if(!raw) return [];
+        const cached=this.histories.get(key);
+        if(cached?.raw===raw) return cached.items;
+        const items=JSON.parse(raw);
+        this.histories.set(key,{raw,items});
+        return items;
+    }
     savedConflicts(){
         const entries = this.read('conflicts') || [];
         const unique = new Map(entries.map(entry => [
@@ -67,7 +85,7 @@ export class SyncClient {
         if(this.stopped) return;
         if(!this.online()) this.onStatus('offline');
         else if(this.readError || this.writeError) this.onStatus('error', this.readError || this.writeError);
-        else if(this.batches().length) this.onStatus('saving');
+        else if(this.journal.size) this.onStatus('saving');
         else this.onStatus(this.savedConflicts().length ? 'conflict' : this.serverConfirmed ? 'saved' : 'loading');
     }
     failRead(error){
@@ -83,7 +101,7 @@ export class SyncClient {
         if(confirmed && this.verifiedRevision != null && remote._rev === this.verifiedRevision
             && remote._writerVersion === WRITER_VERSION){
             if(acknowledgedKey){
-                this.storage.removeItem(acknowledgedKey);
+                this.removeAcknowledged(acknowledgedKey);
                 this.rebase();
             } else this.status();
             return;
@@ -91,7 +109,7 @@ export class SyncClient {
         if(this.remote && (remote._rev || 0) < (this.remote._rev || 0)){
             // The acknowledgement can arrive after a newer live snapshot. The
             // queue may have shrunk meanwhile; remove its optimistic overlay.
-            if(acknowledgedKey) this.storage.removeItem(acknowledgedKey);
+            if(acknowledgedKey) this.removeAcknowledged(acknowledgedKey);
             this.rebase();
             return;
         }
@@ -139,28 +157,79 @@ export class SyncClient {
         }
         // Publish the confirmed state before dropping the shared optimistic
         // edit. Other tabs can observe either storage event independently.
-        if(acknowledgedKey) this.storage.removeItem(acknowledgedKey);
+        if(acknowledgedKey) this.removeAcknowledged(acknowledgedKey);
         this.rebase();
     }
     rebase(){
         if(!this.remote || this.stopped) return;
-        let view = clone(this.remote);
-        for(const batch of this.batches()) view = applyChanges(view, batch.changes, { optimistic:true }).data;
-        const changed = !this.view || changesBetween(this.view, view).length > 0;
+        let view = this.remote;
+        let checks=[];
+        const replay=()=>{
+            if(!checks.length) return;
+            view=applyChanges(view,checks,{optimistic:true}).data;
+            checks=[];
+        };
+        for(const batch of this.batches()){
+            if(batch.changes.length===1 && isCheck(batch.changes[0])) checks.push(batch.changes[0]);
+            else {
+                replay();
+                view=applyChanges(view,batch.changes,{optimistic:true}).data;
+            }
+        }
+        replay();
+        const changed = !this.view || (!equal({...this.view,_rev:view._rev,_writerVersion:view._writerVersion},
+            {...view,_writerVersion:view._writerVersion}) && changesBetween(this.view,view).length>0);
         this.view = view;
         if(changed) this.onView(clone(view));
         this.status();
     }
-    record(after, { undoable = true, restoring = false } = {}){
+    // Called only by the two single-checkbox handlers. Keep the durable change
+    // identical to changesBetween without normalizing unrelated years of data.
+    singleCheck(after,hint){
+        if(hint.task){
+            const index=this.view.tasks.findIndex(t=>t.id===hint.task);
+            const old=this.view.tasks[index], task=after.tasks[index];
+            if(!old || !task || !equal({...old,status:task.status},task) ||
+                !['pending','done','skipped'].includes(task.status)) return;
+            const tasks=this.view.tasks.slice();
+            tasks[index]={...old,status:task.status};
+            return {normalized:{...this.view,tasks},change:{kind:'field',table:'tasks',id:old.id,
+                field:'status',before:old.status,after:task.status}};
+        }
+        const {name,date}=hint;
+        const habit=this.view.habits.find(h=>h.name===name);
+        if(!habit || !date) return;
+        const previous=this.view.completions[date] || {};
+        const current=after.completions[date] || {};
+        const before=Object.hasOwn(previous,name)?previous[name]:null;
+        const value=Object.hasOwn(current,name)?current[name]:null;
+        if(value!==null && value!=='done') return;
+        const day={...previous};
+        if(value===null) delete day[name];
+        else Object.defineProperty(day,name,{value,enumerable:true,configurable:true,writable:true});
+        if(!equal(day,current)) return;
+        const completions={...this.view.completions};
+        if(Object.keys(day).length) completions[date]=day;
+        else delete completions[date];
+        return {normalized:{...this.view,completions},change:{kind:'value',table:'completions',
+            id:JSON.stringify([date,habitId(habit)]),before,after:value}};
+    }
+    record(after, { undoable = true, restoring = false, check } = {}){
         if(!this.view || this.stopped) throw new Error('sync-not-ready');
-        const normalized = this.normalize(after);
-        const changes = changesBetween(this.view, normalized);
+        const quick=check && this.singleCheck(after,check);
+        const normalized = quick?.normalized ?? this.normalize(after);
+        const changes = quick ? (quick.change.before===quick.change.after ? [] : [quick.change]) : changesBetween(this.view, normalized);
         if(!changes.length) return false;
         checkStorage(this.view,normalized);
         if(restoring) changes.forEach(change => { if(change.kind === 'add') change.restore = true; });
         const batch = { id:this.id(), stream:this.stream, sequence:++this.sequence, createdAt:Date.now(), changes };
         // Synchronous durability BEFORE advancing the baseline or starting network I/O.
-        this.write('op4:' + batch.id, batch);
+        const key=this.prefix+'op4:'+batch.id;
+        const serialized=JSON.stringify(batch);
+        this.storage.setItem(key,serialized);
+        const immutable=JSON.parse(serialized);
+        Object.defineProperty(immutable,'storageKey',{value:key});
+        this.journal.set(key,immutable);
         if(undoable){
             try {
                 this.storage.removeItem(this.prefix+'redo');
@@ -205,14 +274,16 @@ export class SyncClient {
     }
     async drain(){
         try {
-            let batch;
-            while(!this.stopped && (batch = this.batches()[0])){
+            while(!this.stopped){
+                const pending=this.batches();
+                if(!pending.length) break;
+                const batch=pending[0];
                 this.status();
                 const watchdog = setTimeout(() => {
                     if(!this.stopped) this.onStatus(this.online() ? 'error' : 'offline', 'Le serveur tarde à répondre. Les changements restent enregistrés sur cet appareil.');
                 }, 15000);
                 let result;
-                try { result = await this.send(batch); }
+                try { result = await this.send(batch,pending.slice(1,20)); }
                 finally { clearTimeout(watchdog); }
                 if(this.stopped) return false;
                 this.writeError = null;
@@ -224,7 +295,8 @@ export class SyncClient {
                         this.onConflict(result.conflicts);
                     }
                 }
-                this.receive(result.data, true, batch.storageKey);
+                const acknowledged=pending.slice(0,result.accepted || 1).map(item=>item.storageKey);
+                this.receive(result.data,true,acknowledged);
             }
             this.retryAttempt = 0;
             this.status();

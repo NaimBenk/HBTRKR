@@ -368,7 +368,27 @@ export async function initializeDocument({ run, target, legacy, marker, normaliz
 
 // Both reads and both writes share ONE Firestore transaction. Receipt high-water
 // marks make a retry after a lost acknowledgement harmless, even weeks later.
-export async function commitBatch({ run, target, receipt, batch, normalize, encode = encodeDocument, deleteField }){
+export function isCheck(change){
+    return (change.kind==='value' && change.table==='completions') ||
+        (change.kind==='field' && change.table==='tasks' && change.field==='status');
+}
+
+// A receipt may advance past multiple edits only when every edit succeeded.
+// Never cross another tab, a sequence gap, an undo of the same field or a structural edit.
+function independentChecks(first,following){
+    const changes=[], seen=new Set();
+    for(const entry of [first,...following.slice(0,19)]){
+        if(entry.stream!==first.stream || entry.sequence!==first.sequence+changes.length ||
+            entry.changes.length!==1 || !isCheck(entry.changes[0])) break;
+        const change=entry.changes[0], key=change.table+'/'+change.id;
+        if(seen.has(key)) break;
+        seen.add(key);
+        changes.push(change);
+    }
+    return changes;
+}
+
+export async function commitBatch({ run, target, receipt, batch, following=[], normalize, encode = encodeDocument, deleteField }){
     return run(async transaction => {
         const [snapshot,acknowledgement] = await Promise.all([transaction.get(target),transaction.get(receipt)]);
         if(!snapshot.exists()) throw new Error('sync-document-missing');
@@ -377,18 +397,27 @@ export async function commitBatch({ run, target, receipt, batch, normalize, enco
         if((acknowledgement.data()?.sequence || 0) >= batch.sequence) return { data:remote,
             conflicts:acknowledgement.data()?.sequence === batch.sequence ? acknowledgement.data().conflicts || [] : [] };
         const baseline = normalize(remote);
-        const result = applyChanges(baseline, batch.changes);
-        const changed = !equal(baseline, result.data);
-        let data = changed ? encode({ ...remote, ...result.data, _syncVersion:SYNC_VERSION, _writerVersion:WRITER_VERSION, _rev:(remote._rev || 0) + 1 }) : remote;
-        let conflicts = result.conflicts;
-        if(changed && exceedsBudget(data,remote)){
-            // A second device may have filled the document since local admission.
-            // Keep the entire batch in the client's exportable conflict journal.
-            data = remote;
-            conflicts = [{reason:'calendar-full'}];
-        } else if(changed) transaction.update(target,documentPatch(remote,data,equal,deleteField));
+        function prepare(changes){
+            const result=applyChanges(baseline,changes);
+            if(equal(baseline,result.data)) return {data:remote,conflicts:result.conflicts};
+            const data=encode({...remote,...result.data,_syncVersion:SYNC_VERSION,
+                _writerVersion:WRITER_VERSION,_rev:(remote._rev || 0)+1});
+            // Another device may have filled the calendar since local admission.
+            if(exceedsBudget(data,remote)) return {data:remote,conflicts:[{reason:'calendar-full'}]};
+            return {data,conflicts:result.conflicts};
+        }
+        const checks=independentChecks(batch,following);
+        let count=Math.max(1,checks.length);
+        let result=prepare(count>1 ? checks : batch.changes);
+        if(count>1 && result.conflicts.length){
+            // Preserve per-gesture conflict attribution, including quota rejection.
+            count=1;
+            result=prepare(batch.changes);
+        }
+        let {data,conflicts}=result;
+        if(data!==remote) transaction.update(target,documentPatch(remote,data,equal,deleteField));
         if(storageBytes(conflicts)>1_000_000) conflicts = [{reason:'large-conflict'}];
-        transaction.set(receipt, { sequence:batch.sequence, conflicts });
-        return { data, conflicts };
+        transaction.set(receipt,{sequence:batch.sequence+count-1,conflicts});
+        return count>1 ? {data,conflicts,accepted:count} : {data,conflicts};
     });
 }

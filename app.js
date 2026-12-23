@@ -1,3 +1,4 @@
+import { storageBreakdown } from './src/firestore-storage.mjs';
 import { validWork, isWorkMode } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
@@ -39,14 +40,18 @@ let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getD
 let getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence;
 let signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail;
 
+async function loadFirestore(){
+    if(initializeFirestore) return;
+    const firestoreModule=await import('https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js');
+    ({ initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer, deleteField } = firestoreModule);
+}
+
 async function loadFirebaseSdk(){
-    const [appModule, firestoreModule, authModule] = await Promise.all([
+    const [appModule, authModule] = await Promise.all([
         import('https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js'),
         import('https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js')
     ]);
     ({ initializeApp } = appModule);
-    ({ initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer, deleteField } = firestoreModule);
     ({
         getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence,
         signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail
@@ -870,7 +875,29 @@ const menuPane = document.getElementById('menuPane');
 const optionsPane = document.getElementById('optionsPane');
 const menuOptions = document.getElementById('menuOptions');
 const optionsBack = document.getElementById('optionsBack');
+const usage=document.getElementById('storageUsage');
+usage.ontoggle=()=>{
+    const body=usage.querySelector('div');
+    body.replaceChildren();
+    if(!usage.open || !initialSynced) return;
+    const {size,limit,groups}=storageBreakdown(data);
+    const meter=document.createElement('meter');
+    meter.max=limit;
+    meter.value=size;
+    meter.setAttribute('aria-label',t('Stockage estimé'));
+    body.append(meter);
+    const format=new Intl.NumberFormat(locale(),{style:'unit',unit:'kilobyte',maximumFractionDigits:1});
+    for(const [label,bytes] of [[t('Total')+' · '+Math.ceil(100*size/limit)+' %',size],...groups]){
+        const row=document.createElement('div');
+        const value=document.createElement('bdi');
+        value.textContent=format.format(bytes/1000);
+        row.append(t(label),value);
+        body.append(row);
+    }
+};
 function displayMenuOptions(open,animate=true){
+    usage.open=false;
+    usage.querySelector('summary').textContent=t('Stockage estimé');
     if(openStatusPalette){ openStatusPalette = null; renderStatusSettings(); }
     menuPane.hidden = open;
     optionsPane.hidden = !open;
@@ -2391,7 +2418,7 @@ function bindTaskRow(row, task, shell, button){
         syncRenderedTaskState(task);
         markChange(button,task.status === TASK_STATUS.DONE);
         refreshCompactProgress(task.date);
-        persistDebounced();
+        persistDebounced(120,{check:{task:task.id}});
     };
     bindTaskKeyboardShortcuts(button, task);
     bindTaskPointerGestures({ row, activationElement:button, revealElement:shell, task });
@@ -3266,15 +3293,30 @@ window.addEventListener('offline', () => {
     if(currentUser) setSyncStatus('offline', 'Hors ligne. Les changements sont conservés localement et seront synchronisés automatiquement.');
 });
 document.addEventListener('freeze', () => { flushPersistence(); });
+// One transaction can publish a cache revision and acknowledge many journal
+// keys. Fold those notifications into one reconciliation per receiving tab.
+let syncStorageTimer;
 window.addEventListener('storage', event => {
     if(!syncClient || !event.key?.startsWith(syncClient.prefix)) return;
-    try {
-        const cached = syncClient.read('cache-v4');
-        if(cached) syncClient.receive(cached, false);
-        else syncClient.rebase();
-        flushPersistence();
-    }
-    catch(error){ console.error('local journal error', error); setSyncStatus('error'); }
+    const suffix=event.key.slice(syncClient.prefix.length);
+    if(suffix==='undo' || suffix==='redo'){ updateUndoButton(); return; }
+    if(suffix==='conflicts'){ syncClient.status();return; }
+    if(!/^(op4?:|cache-v4$|cache$)/.test(suffix)) return;
+    const client=syncClient;
+    client.journal.delete(event.key);
+    if(syncStorageTimer?.client===client) return;
+    const pending=syncStorageTimer={client};
+    setTimeout(()=>{
+        if(pending!==syncStorageTimer) return;
+        syncStorageTimer=null;
+        if(client!==syncClient || client.stopped) return;
+        try {
+            const cached=client.read('cache-v4');
+            if(cached && (!client.remote || cached._rev>client.remote._rev)) client.receive(cached,false);
+            else client.rebase();
+            flushPersistence();
+        } catch(error){ console.error('local journal error',error);setSyncStatus('error'); }
+    },16);
 });
 
 function syncHabitToggleButtonState(btn, h, dateKey, opts = {}){
@@ -3398,7 +3440,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
     scheduleHabitRefresh(h, dateKey);
     if (typeof onChanged === 'function') onChanged();
     updateDayCell(dateKey);
-    persistDebounced();
+    persistDebounced(120,{check:{name:h.name,date:dateKey}});
     };
     return btn;
 }
@@ -5535,12 +5577,16 @@ function ensureRealtimeSubscription(){
 async function initFirebaseAll(){
     await loadFirebaseSdk();
     app = initializeApp(firebaseConfig);
-    // The durable queue is now explicit and transactional. Do not reopen the
-    // old SDK queue containing unconditional full-document writes.
-    db = initializeFirestore(app, { localCache:memoryLocalCache() });
+    // Returning sessions fetch Firestore in parallel with auth restoration.
+    try {
+        if(Object.keys(localStorage).some(key=>key.startsWith('hbtrk:sync:') && key.endsWith(':cache-v4'))){
+            loadFirestore().catch(()=>{ /* The auth callback reports any load error. */ });
+        }
+    } catch { /* Storage access is checked again by the journal. */ }
     auth = getAuth(app);
     await setPersistence(auth, browserLocalPersistence);
-    onAuthStateChanged(auth, user => {
+    let authEpoch=0;
+    onAuthStateChanged(auth, async user => {
         const previousUserId = currentUser?.uid || null;
         const nextUserId = user?.uid || null;
         if(previousUserId === nextUserId && currentUser){
@@ -5548,6 +5594,7 @@ async function initFirebaseAll(){
             ensureRealtimeSubscription();
             return;
         }
+        const epoch=++authEpoch;
         clearRealtimeSubscription();
         resetScheduledPersistence();
         initialSynced = false;
@@ -5565,13 +5612,24 @@ async function initFirebaseAll(){
         setSyncStatus(navigator.onLine ? 'loading' : 'offline');
         showInitialSyncState();
         const uid = currentUser.uid;
+        try {
+            await loadFirestore();
+            if(epoch!==authEpoch) return;
+            db ??= initializeFirestore(app,{localCache:memoryLocalCache()});
+        } catch(error){
+            if(epoch!==authEpoch) return;
+            console.error('firestore load',error);
+            setSyncStatus('error');
+            homePage.textContent=t('Connexion impossible. Recharge la page.');
+            return;
+        }
         const target = doc(db, 'users', uid, 'data', SYNC_DOCUMENT);
         docRef = target;
         try {
-            syncClient = createSyncClient(uid, batch => commitBatch({
+            syncClient = createSyncClient(uid, (batch,following) => commitBatch({
                 run:callback => runTransaction(db, callback),
                 target, receipt:doc(db, 'users', uid, 'data', 'sync-v3-' + batch.stream),
-                batch, normalize:normalizeData, deleteField
+                batch, following, normalize:normalizeData, deleteField
             }));
             updateUndoButton();
             ensureRealtimeSubscription();
@@ -5601,6 +5659,7 @@ async function showFirebaseDiagnostic(){
             status.textContent = 'Une session HBTRK ouverte dans ce navigateur est nécessaire.';
             return;
         }
+        await loadFirestore();
         const database = initializeFirestore(diagnosticApp, { localCache:memoryLocalCache() });
         const target = doc(database,'users',user.uid,'data',SYNC_DOCUMENT);
         const samples = [];

@@ -1278,3 +1278,8 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 @media(prefers-reduced-transparency:reduce){
   *::backdrop { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
 }
+
+#storageUsage { font-size:.84rem; padding:.45rem .7rem; }
+#storageUsage summary { cursor:pointer; font-weight:650; }
+#storageUsage meter { width:100%; margin:.6rem 0; }
+#storageUsage div div { display:flex; justify-content:space-between; gap:.3rem; padding-block:.14rem; }

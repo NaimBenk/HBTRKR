@@ -188,7 +188,7 @@ test('overnight pay and calendar projection across weekends, leap days and year 
     }
 });
 
-test('bulk moves and copies isolate repetitions, reject clipped times and protect salary',()=>{
+test('bulk moves and copies preserve other repetitions, reject clipped times and protect salary',()=>{
     const work={s:{...slot,plan:0},job:shift,b:{...slot,plan:0,days:[2]}};
     const picks=[{key:'s',date:'2026-03-23'},{key:'b',date:'2026-03-25'}];
     const moved=editOccurrences(work,picks,{plan:1,days:-1,minutes:15},()=>'extra');
@@ -204,4 +204,13 @@ test('bulk moves and copies isolate repetitions, reject clipped times and protec
     assert.equal(editOccurrences(work,picks,{plan:0,minutes:900},()=>'extra'),null);
     assert.equal(editOccurrences(work,[{key:'job',date:shift.date}],{remove:true}),null);
     assert.deepEqual(Object.keys(editOccurrences(work,picks,{remove:true})),['s','job']);
+});
+
+test('holiday multiplier follows the start date of a night shift even across New Year',()=>{
+    const night={...shift,start:1320,end:180,pause:15,terms:{...terms,doubleHoliday:true}};
+    const eve=paySummary([{...night,date:'2026-12-31'}]);
+    const holiday=paySummary([{...night,date:'2027-01-01'}]);
+    assert.equal(eve.total,285);
+    assert.equal(holiday.total,eve.total);
+    assert.equal(holiday.pay,eve.pay*2);
 });
