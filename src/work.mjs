@@ -110,6 +110,31 @@ export function moveSlot(slot,from,to,start,end=start+slot.end-slot.start){
     return days.length ? [{...slot,days},moved] : [moved];
 }
 
+// Edit chosen weekly occurrences only. Other repetitions stay on their original plan.
+export function editOccurrences(work,picks,{plan,days=0,minutes=0,copy=false,remove=false},id){
+    const next={...work}, groups=new Map();
+    for(const {key,date} of picks){
+        const slot=work[key];
+        if(slot?.type!=='slot' || slot.plan===undefined || !occurs(slot,date)) return null;
+        if(!groups.has(key)) groups.set(key,new Set());
+        groups.get(key).add(weekday(date));
+    }
+    for(const [key,chosen] of groups){
+        const slot=work[key], remaining=slot.days.filter(d=>!chosen.has(d));
+        if(!copy){
+            if(remaining.length) next[key]={...slot,days:remaining};
+            else delete next[key];
+        }
+        if(remove) continue;
+        const dest=next[key]?id():key;
+        const moved={...slot,plan,start:slot.start+minutes,end:slot.end+minutes,
+            days:[...chosen].map(d=>(d+days+7)%7).sort()};
+        if(next[dest] || !validEntry(dest,moved)) return null;
+        next[dest]=moved;
+    }
+    return next;
+}
+
 export function overlaps(a,b){
     if((a.plan ?? 0)!==(b.plan ?? 0)) return false;
     if(a.start>=b.end || b.start>=a.end) return false;

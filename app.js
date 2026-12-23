@@ -19,9 +19,13 @@ import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
-import { createPresentation } from './src/presentation.mjs';
+
 import { validEpisodes } from './src/episode.mjs';
-import { renderRecap } from './src/recap-ui.mjs';
+let recapModules;
+function loadRecap(){
+    return recapModules ??= Promise.all([import('./src/recap-ui.mjs'),import('./src/presentation.mjs')])
+        .catch(error=>{ recapModules=null; throw error; });
+}
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
 
@@ -200,10 +204,18 @@ function normalizeHabitCompletions(rawCompletions, habits){
     return completions;
 }
 
+function validYearGoals(goals){
+    return !!goals && typeof goals==='object' && !Array.isArray(goals) &&
+        Object.entries(goals).every(([key,g])=>/^\d{4}-[\w-]{1,128}$/.test(key) &&
+            typeof g?.text==='string' && g.text.trim() && g.text.length<=200 && typeof g.done==='boolean' &&
+            Number.isSafeInteger(g.created));
+}
+
 function normalizeData(raw){
     const safe = raw && typeof raw === 'object' ? raw : {};
     if(safe.work !== undefined && !validWork(safe.work)) throw new Error('invalid-work');
     if(safe.episodes !== undefined && !validEpisodes(safe.episodes)) throw new Error('invalid-episodes');
+    if(safe.yearGoals !== undefined && !validYearGoals(safe.yearGoals)) throw new Error('invalid-yearGoals');
     const sourceHabits = Array.isArray(safe.habits) ? safe.habits.filter(Boolean) : [];
     const seenHabitNames = new Set();
     const recurringHabits = sourceHabits.filter(habit => habit.mode !== 'once').map(habit=>{
@@ -338,6 +350,7 @@ function normalizeData(raw){
         ...(safe.permanentNotes !== undefined ? { permanentNotes:normalizeNoteList(safe.permanentNotes,'permanent',safe.nestedParents) } : {}),
         ...(safe.monthlyNotes !== undefined ? { monthlyNotes:normalizeNotes(safe.monthlyNotes,safe.nestedParents) } : {}),
         ...(safe.work !== undefined ? {work:safe.work} : {}),
+        ...(safe.yearGoals !== undefined ? {yearGoals:safe.yearGoals} : {}),
         ...(safe.episodes !== undefined ? {episodes:safe.episodes} : {}),
         ...(safe.monthlyGoals ? { monthlyGoals:normalizeMonthlyGoals(safe.monthlyGoals) } : {}),
         _rev: Number.isFinite(Number(safe._rev)) ? Number(safe._rev) : 0,
@@ -413,6 +426,7 @@ function exportableData(source = data){
         ...(normalized.monthlyNotes ? { monthlyNotes:normalized.monthlyNotes } : {}),
         ...(normalized.work ? {work:normalized.work} : {}),
         ...(normalized.episodes ? {episodes:normalized.episodes} : {}),
+        ...(normalized.yearGoals ? {yearGoals:normalized.yearGoals} : {}),
         ...(normalized.monthlyGoals ? { monthlyGoals:normalized.monthlyGoals } : {})
     };
 }
@@ -453,6 +467,7 @@ function validateBackupData(payload){
     }
     if(payload.work !== undefined && !validWork(payload.work)) return false;
     if(payload.episodes !== undefined && !validEpisodes(payload.episodes)) return false;
+    if(payload.yearGoals !== undefined && !validYearGoals(payload.yearGoals)) return false;
     if(payload.monthlyGoals !== undefined && (!payload.monthlyGoals || typeof payload.monthlyGoals !== 'object' || Array.isArray(payload.monthlyGoals))) return false;
     const habitsValid = payload.habits.every(habit => {
         if(habit?.mode === 'once') return Boolean(String(habit.name || '').trim()) && isStrictDateKey(habit.startDate);
@@ -653,6 +668,7 @@ fileInput.addEventListener('change', async (e) => {
     if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.work === undefined && data.work) normalized.work = data.work;
     if(imported.episodes === undefined && data.episodes) normalized.episodes = data.episodes;
+    if(imported.yearGoals === undefined && data.yearGoals) normalized.yearGoals = data.yearGoals;
     if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
@@ -1644,6 +1660,10 @@ async function renameTask(task){
         return false;
     }
     task.name = nextName;
+    if(isTitle && !nextName){
+        delete task.parentId;
+        for(const child of data.tasks) if(child.parentId===task.id) delete child.parentId;
+    }
     if(isTitle) rerenderTaskViews(task.date);
     else syncRenderedTaskState(task);
     if(!await persistDebounced(0)) return false;
@@ -2427,7 +2447,7 @@ async function addCompactTask(dateKey){
         const item = { id, name, date: dateKey, kind, status: TASK_STATUS.PENDING, important: false, groupBreakBefore: false,
             rolloverFromId: null, rolloverRootId: null, ...(parentId ? { parentId } : {}) };
         data.tasks.push(item);
-        if(kind === 'task') parents.set(index,item);
+        if(name) parents.set(index,item);
         if(parentId){
             revealParent('tasks',parentId);
             if(parent.parentId) revealParent('tasks',parent.parentId);
@@ -3917,9 +3937,13 @@ const tutorialDescriptions = [
     [document.getElementById('todayBtn'),'compactHelp'],
     [textInputMultiline,'textInputMultilineHint']
 ];
-function previewGlass(value){
+function previewGlass(value,preview=false){
     const percent = value+'%';
-    document.documentElement.style.setProperty('--transparency',value/100);
+    if(!preview){
+        document.documentElement.style.setProperty('--transparency',value/100);
+        document.documentElement.classList.toggle('no-glass',value===0);
+    }
+    glassRange.style.setProperty('--transparency',value/100);
     glassRange.style.setProperty('--level',percent);
     glassRange.setAttribute('aria-valuetext',percent);
     glassLevel.value = percent;
@@ -4189,7 +4213,7 @@ compactDay.onchange = () => {
     savePreference('compactDay',compactDay.checked);
     syncDayNavigationState();
 };
-glassRange.oninput = () => previewGlass(glassRange.valueAsNumber);
+glassRange.oninput = () => previewGlass(glassRange.valueAsNumber,true);
 glassRange.onchange = () => savePreference('transparency',glassRange.valueAsNumber);
 
 function setMobileDayMode(mode){
@@ -4432,6 +4456,12 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     const fromCalendar = dayPage.classList.contains('hidden');
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
+    if(yearsContainer.querySelectorAll('.month-grid').length>2){
+        calendarYearObserver?.disconnect();
+        yearsContainer.replaceChildren();
+        calendarAnchor=null;
+        markHomeRenderDirty();
+    }
     if(fromCalendar || focusedDateKey !== dateKey || replaceRoute) window.scrollTo({ top:0, behavior:'instant' });
     syncViewButton();
     const notes = mobileDayMode === 'notes';
@@ -4574,7 +4604,15 @@ function recapStats(period,today = formatDateKey(new Date())){
         goals:goalUI.overview(),isActive:isHabitActiveOn,isDone:isHabitDone});
 }
 
-function displayRecap(period, config, focus){
+let recapTicket=0;
+async function displayRecap(period, config, focus){
+    const ticket=++recapTicket,owner=currentUser?.uid;
+    let modules;
+    try{ modules=await loadRecap(); }
+    catch{ showToast(t('Impossible de charger le bilan.'),'error'); return; }
+    if(ticket!==recapTicket || owner!==currentUser?.uid) return;
+    const [{renderRecap},{createPresentation}]=modules;
+    config.prepare(createPresentation);
     const today = formatDateKey(new Date());
     const stats = recapStats(period,today);
     const {root,host,title,closeBtn} = config;
@@ -4608,6 +4646,26 @@ function displayRecap(period, config, focus){
         }
         return best ? Math.round(best * 100) : null;
     };
+    if(stats.annual){
+        stats.yearGoals=Object.entries(data.yearGoals || {}).filter(([key])=>key.startsWith(period+'-'))
+            .sort(([,a],[,b])=>a.created-b.created);
+        stats.saveGoal=(id,previous,next)=>{
+            if(!initialSynced || currentUser?.uid!==owner || !equal(data.yearGoals?.[id],previous)){
+                showToast(t('Modification sur un autre appareil. Rouvre le formulaire.'));
+                return false;
+            }
+            const goals={...data.yearGoals};
+            if(next) goals[id]=next;
+            else delete goals[id];
+            if(!validYearGoals(goals)) return false;
+            data.yearGoals=goals;
+            persistDebounced(350).then(saved=>{
+                if(!saved && !root.classList.contains('hidden')) refreshOpenSummaries();
+            });
+            openYearModal(Number(period),{focus:false});
+            return true;
+        };
+    }
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record,monthlyNotes:data.monthlyNotes});
     root.classList.remove('hidden');
     root.classList.add('flex');
@@ -4808,7 +4866,10 @@ function bindRecap(root,host,title,prefix){
     downloadBtn.prepend(icon('download'));
     const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
     for(const button of tabs.children) button.prepend(icon(symbols[button.dataset.mode]));
-    const presentation = createPresentation({root,host,tabs,t,locale,select,exit:()=>present(false)});
+    let presentation;
+    function prepare(createPresentation){
+        presentation ??= createPresentation({root,host,tabs,t,locale,select,exit:()=>present(false)});
+    }
     function syncLabels(){
         const presenting = root.classList.contains('is-presenting');
         setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : prefix==='year' && host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
@@ -4840,7 +4901,7 @@ function bindRecap(root,host,title,prefix){
     function present(active){
         root.classList.toggle('is-presenting',active);
         prettyBtn.setAttribute('aria-pressed',String(active));
-        if(!active) presentation.stop();
+        if(!active) presentation?.stop();
         if(root.classList.contains('hidden')) return;
         select(tabs.dataset.selectedMode);
         if(active) presentation.start();
@@ -4875,7 +4936,7 @@ function bindRecap(root,host,title,prefix){
         const suffix = page ? '-'+host.dataset.slide+'-'+page.querySelector('.stage-number').textContent.split(' / ')[0] : '';
         return downloadSummaryPng({host,downloadBtn,page,filename:'HBTRK-'+title.textContent.trim()+suffix+'.png'});
     };
-    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,presentation,syncLabels};
+    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,prepare,get presentation(){return presentation;},syncLabels};
 }
 const monthConfig = bindRecap(monthModal,monthSummary,monthModalTitle,'month');
 const yearConfig = bindRecap(yearModal,yearSummary,yearModalTitle,'year');
@@ -5288,7 +5349,7 @@ function receiveSyncedView(value){
     const monthlyChanged = !equal(data.monthlyNotes,next.monthlyNotes);
     const notesChanged = monthlyChanged || !equal(data.temporaryNotes,next.temporaryNotes) || !equal(data.permanentNotes,next.permanentNotes);
     const workChanged = !equal(data.work,next.work);
-    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || checksChanged || colorsChanged || goalsChanged || !equal(data.episodes,next.episodes) || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
+    const changed = workChanged || notesChanged || tasksChanged || habitsChanged || checksChanged || colorsChanged || goalsChanged || !equal(data.yearGoals,next.yearGoals) || !equal(data.episodes,next.episodes) || !equal(data.taskRolloverSkips, next.taskRolloverSkips);
     if(initialSynced && !changed){ data._rev = next._rev; updateUndoButton(); return; }
     if(initialSynced && !habitsChanged && !colorsChanged){
         const previous = data;
@@ -5311,7 +5372,7 @@ function receiveSyncedView(value){
         }
         if(workChanged) workUI.refresh();
         if(goalsChanged) repaintGoals();
-        else if(monthlyChanged || dates.length) refreshOpenSummaries();
+        else if(monthlyChanged || dates.length || !equal(previous.yearGoals,next.yearGoals)) refreshOpenSummaries();
         return;
     }
     data = next;
@@ -5680,6 +5741,28 @@ function initLocalPreview(){
             location.reload();
         }
     });
+    const mark=document.getElementById('launchMark');
+    const life=new AbortController();
+    function finishLaunch(){
+        life.abort();
+        mark?.remove();
+    }
+    if(reduced.matches) finishLaunch();
+    else {
+        for(const type of ['pointerdown','keydown','wheel']) window.addEventListener(type,finishLaunch,{passive:true,signal:life.signal});
+        setTimeout(finishLaunch,850);
+    }
+    // Warm up the same transform/opacity path as a real page entry, off the input path.
+    const warm=()=>{
+        if(reduced.matches || document.hidden) return;
+        const sample=document.createElement('span');
+        sample.style.cssText='position:fixed;top:0;left:0;pointer-events:none;width:1px;height:1px;background:var(--bg)';
+        sample.setAttribute('aria-hidden','true');
+        document.body.append(sample);
+        enter(sample,1);
+        setTimeout(()=>sample.remove(),300);
+    };
+    requestAnimationFrame(()=>window.requestIdleCallback ? requestIdleCallback(warm,{timeout:1500}) : setTimeout(warm,100));
     scheduleCalendarDateRefresh();
     const localPreview = ['127.0.0.1', 'localhost'].includes(window.location.hostname) && new URLSearchParams(window.location.search).has('preview');
     if(localPreview){

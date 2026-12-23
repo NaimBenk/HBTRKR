@@ -491,3 +491,11 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .stage-sheet:not(.portrait) .recap-goals + .recap-scores .recap-delta { font-size:12px; }
 .stage-sheet:not(.portrait) .recap-goals + .recap-scores small { font-size:14px; }
 .stage-board > :is(.recap-figure,.recap-notes,.stage-empty) { grid-column:1/-1; }
+
+.year-checklist { padding:1rem; border:1px solid var(--frost-edge); border-radius:1rem; margin-block:1rem; }
+.year-checklist h3 { font-weight:800; }
+.year-checklist :is(div,label,form) { display:flex; align-items:center; gap:.75rem; }
+.year-checklist :is(label,.app-input) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.year-checklist input[type=checkbox] { accent-color:var(--accent); width:1.15rem; height:1.15rem; flex:none; }
+.year-checklist input:checked + span { text-decoration:line-through; color:var(--frost-muted); }
+.year-checklist form { margin-top:.75rem; }

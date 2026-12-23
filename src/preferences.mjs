@@ -1,6 +1,12 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Ce que je veux accomplir cette année','What I want to achieve this new year','ما أريد تحقيقه هذه السنة','Lo que quiero conseguir este año'],
+    ['Ajouter un objectif','Add a goal','إضافة هدف','Añadir un objetivo'],
+    ['Déplacer','Move','نقل','Mover'],
+    ['Dupliquer','Duplicate','تكرار','Duplicar'],
+    ['Début du premier créneau sélectionné','Start of first selected slot','بداية أول فترة محددة','Inicio del primer bloque seleccionado'],
+    ['Impossible de charger le bilan.','Could not load the recap.','تعذر تحميل الملخص.','No se pudo cargar el resumen.'],
     ['Partager le salaire','Share pay','مشاركة الراتب','Compartir sueldo'],
     ['Afficher les montants','Show amounts','إظهار المبالغ','Mostrar importes'],
     ['Masquer les montants','Hide amounts','إخفاء المبالغ','Ocultar importes'],

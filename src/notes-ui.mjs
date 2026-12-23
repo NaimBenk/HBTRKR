@@ -114,7 +114,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(original && original.kind !== 'separator' && !input.value.trim()){
                 list = withoutNote(list,original.id);
                 id = null;
-            } else if(original) list[idx] = {...list[idx],text:input.value.trim()};
+            } else if(original){
+                list[idx] = {...list[idx],text:input.value.trim()};
+                if(!list[idx].text){
+                    delete list[idx].parentId;
+                    list=list.map(note=>{
+                        if(note.parentId!==id) return note;
+                        const {parentId,...root}=note;
+                        return root;
+                    });
+                }
+            }
             else {
                 const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection');
                 id = entries[0].id;
@@ -243,8 +253,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(ids.size) paint();
             else clear();
         }
+        const cachedRows=new WeakMap();
         function rowFor(note){
+            const cached=cachedRows.get(note);
+            if(cached && !cached.matches('.is-swiping,.is-swipe-committing,.is-dragging,.is-selected')){
+                cached.querySelector('.tree-toggle')?.remove();
+                cached.classList.remove('tree-parent');
+                cached.hidden=false;
+                return cached;
+            }
             const row = el('li','note-row');
+            cachedRows.set(note,row);
             row.dataset.id = note.id;
             row.dataset.kind = note.kind || 'note';
             row.classList.toggle('is-spacer',!note.text);
@@ -301,7 +320,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 }});
             return row;
         }
+        let building;
         section.updateNotes = focusId => {
+            building?.abort();
             if(active === state) clear();
             const notes = entries();
             empty.hidden = !!notes.length;
@@ -313,7 +334,31 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 const root = notes.find(item=>item.id === parent)?.parentId;
                 if(root) revealParent(month,root);
             }
-            const render = () => list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
+            // Populate flat notebooks incrementally on first open. Selection, drag and
+            // search can request the complete list before the next painting opportunity.
+            const render = () => {
+                if(focusId!==undefined || notes.length<100 || list.childElementCount || notes.some(n=>n.parentId)){
+                    list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
+                    return;
+                }
+                const life=building=new AbortController();
+                let index=0,frame;
+                const append=end=>{
+                    list.append(...notes.slice(index,end).map(rowFor));
+                    index=end;
+                    if(index>=notes.length) life.abort();
+                };
+                function step(){
+                    if(!section.isConnected) return life.abort();
+                    append(index+48);
+                    if(!life.signal.aborted) frame=requestAnimationFrame(step);
+                }
+                const finish=()=>append(notes.length);
+                life.signal.onabort=()=>cancelAnimationFrame(frame);
+                for(const type of ['pointerdown','keydown','focusin']) list.addEventListener(type,finish,{capture:true,signal:life.signal});
+                append(24);
+                frame=requestAnimationFrame(step);
+            };
             if(focusId !== undefined) animateOrder(list,render);
             else render();
             if(focusId !== undefined) requestAnimationFrame(()=>{

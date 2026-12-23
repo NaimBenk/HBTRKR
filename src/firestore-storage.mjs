@@ -68,7 +68,7 @@ export function encodeDocument(source){
 // Replace a changed bucket (one day, notebook, job, etc.) as a unit.
 // Never interpolate user text such as habit names into a field path.
 const buckets = new Set(['completions','dayColors','taskRolloverSkips','monthlyNotes',
-    'work','episodes','monthlyGoals','habitPeriods','nestedParents']);
+    'work','yearGoals','episodes','monthlyGoals','habitPeriods','nestedParents']);
 export function documentPatch(before,after,equal,deleteField){
     const patch = {};
     for(const [field,value] of Object.entries(after)){

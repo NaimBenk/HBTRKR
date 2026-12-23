@@ -25,7 +25,7 @@ test('a fast dial flick carries less than a third of a step and stops on pause o
     assert.equal(dialMomentum(drag,112),0);
 });
 
-test('long task and note lists animate to the last row with bounded delays',async t=>{
+test('long lists animate the first twelve rows, with bounded delays',async t=>{
     const {motion:{enter,animateOrder},reduced} = await motionFixture(t);
     const delays = [];
     const children = Array.from({length:42},(_,i)=>({
@@ -36,7 +36,7 @@ test('long task and note lists animate to the last row with bounded delays',asyn
     const list = {id:'dayHabitsList',children,querySelector:()=>null,getClientRects:()=>[{}]};
     for(const element of [list,{...list,children:[list],querySelector:()=>list}]){
         enter(element,1);
-        assert.equal(delays.length,children.length);
+        assert.equal(delays.length,12);
         assert.equal(delays[0],0);
         assert(Math.max(...delays)<=150);
         delays.length = 0;
@@ -67,7 +67,7 @@ test('date dial follows the selected axis, gains speed and respects reduced moti
         return calls[1];
     }
     const slow = turn(false,400);
-    assert.equal(calls.length,children.length+1);
+    assert.equal(calls.length,13);
     assert(calls.at(-1).delay<=32);
     assert.match(slow.start,/translate3d\(\d+px,0,0\)/);
     const fast = turn(false,28);

@@ -114,10 +114,21 @@ export function stylePicker(field,label,calendar){
         const y = showBelow ? r.bottom+6 : r.top-height-6;
         panel.style.top = Math.max(12,Math.min(innerHeight-height-12,y))+'px';
     }
+    const previews = field.id==='fontChoice' && typeof IntersectionObserver==='function'
+        ? new IntersectionObserver(items=>{
+            for(const item of items) if(item.isIntersecting){
+                item.target.classList.remove('pending-preview');
+                previews.unobserve(item.target);
+            }
+        },{root:panel,rootMargin:'32px'}) : null;
     function open(){
         if(panel.matches(':popover-open')) return close();
         year = Number(field.value.slice(0,4));
         populate();
+        if(previews) for(const item of options()){
+            item.classList.add('pending-preview');
+            previews.observe(item);
+        }
         panel.showPopover({source:trigger});
         trigger.setAttribute('aria-expanded','true');
         position();
@@ -136,6 +147,7 @@ export function stylePicker(field,label,calendar){
     };
     panel.ontoggle = ()=>{
         const opened = panel.matches(':popover-open');
+        if(!opened) previews?.disconnect();
         trigger.setAttribute('aria-expanded',String(opened));
         if(opened){
             const life = new AbortController();

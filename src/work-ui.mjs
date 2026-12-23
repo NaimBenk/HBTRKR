@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
+import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { enter } from './motion.mjs';
 import { holidayName } from './holidays.mjs';
@@ -461,11 +461,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         else card.append(el('small','',t('Horaires seuls')),el('strong','',duration(total.total)));
         if(salary && paid.length!==shifts.length) card.append(el('small','',t('Les heures sans tarif sont exclues de la paye.')));
         section.append(card);
+        const grouped = new Map();
+        for(const entry of filtered){
+            const date=entry[1].date;
+            if(!grouped.has(date)) grouped.set(date,[]);
+            grouped.get(date).push(entry);
+        }
         const days = new Map();
         const count = new Date(+period.slice(0,4),+period.slice(5),0).getDate();
         for(let i=1;i<=count;i++){
             const date = period+'-'+String(i).padStart(2,'0');
-            const entries = filtered.filter(([,s])=>s.date===date);
+            const entries = grouped.get(date) || [];
             if(entries.length || showAll) days.set(date,entries);
         }
         workFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
@@ -583,6 +589,68 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             ...slots.filter(([,slot])=>occurs(slot,key)),...shifts.get(key)
         ]));
         const wrap = el('div','schedule-scroll');
+        const selected=new Map(), bar=el('div','slot-actions');
+        const count=el('strong');
+        const pickId=(key,date)=>key+'/'+date;
+        function syncSelection(){
+            count.textContent=String(selected.size);
+            bar.hidden=!selected.size;
+            for(const item of wrap.querySelectorAll('.schedule-slot:not(.schedule-shift)')){
+                item.setAttribute('aria-pressed',String(selected.has(pickId(item.dataset.key,item.closest('.schedule-column').dataset.date))));
+            }
+        }
+        function select(item,date){
+            const key=item.dataset.key, token=pickId(key,date);
+            if(selected.has(token)) selected.delete(token);
+            else selected.set(token,{key,date});
+            syncSelection();
+        }
+        const original=new Map(slots);
+        async function apply(options){
+            const work=read();
+            if(!wrap.isConnected || [...selected.values()].some(({key})=>!equal(work[key],original.get(key))) ||
+                !plans().some(([n])=>n===options.plan)) return notify(conflict());
+            const next=editOccurrences(work,selected.values(),options,id);
+            if(!next) return notify(t('Vérifie les horaires et les valeurs.'));
+            if(!await write(next)) return notify(error());
+            dialog.close();
+            refresh();
+            if(options.copy) notify(t('Sélection dupliquée'));
+        }
+        function transfer(copy){
+            const first=selected.values().next().value;
+            const start=original.get(first.key).start;
+            const box=el('form','work-form');
+            const title=el('h2','',t(copy?'Dupliquer':'Déplacer')+' · '+selected.size);
+            title.id='workTitle';
+            const head=el('header','work-row');
+            head.append(title,namedButton(t('Fermer'),()=>dialog.close(),'cross'));
+            const dest=choice(choices,copy ? choices.find(([n])=>n!==plan)?.[0] ?? plan : plan,t('Planning'));
+            const day=choice(Array.from({length:7},(_,i)=>[i,dateLabel(offsetDate(monday,i),{weekday:'long'})]),weekday(first.date),t('Jour'));
+            const time=el('input','app-input');
+            time.type='time';
+            time.required=true;
+            time.step=900;
+            time.value=timeText(start);
+            time.setAttribute('aria-label',t('Arrivée'));
+            const submit=el('button','app-button',t(copy?'Dupliquer':'Déplacer'));
+            box.append(head,dest,el('small','frost-muted',original.get(first.key).name+' · '+t('Début du premier créneau sélectionné')),day,time,submit);
+            box.onsubmit=event=>{
+                event.preventDefault();
+                apply({plan:+dest.value,days:+day.value-weekday(first.date),minutes:asMinutes(time.value)-start,copy});
+            };
+            dialog.replaceChildren(box);
+            dialog.showModal();
+        }
+        bar.append(count,action(t('Déplacer'),()=>transfer(false)),action(t('Dupliquer'),()=>transfer(true)),
+            namedButton(t('Supprimer'),()=>{
+                if(confirm(t('Supprimer')+' · '+selected.size+' ?')) apply({plan,remove:true});
+            },'trash'),namedButton(t('Annuler'),()=>{selected.clear();syncSelection();},'cross'));
+        bar.hidden=true;
+        section.append(bar);
+        section.onkeydown=event=>{
+            if(event.key==='Escape'){selected.clear();syncSelection();}
+        };
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         const frame = el('div','schedule-frame');
         const scale = el('div','schedule-scale');
@@ -625,6 +693,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const shift=slot.type==='shift';
                 const item = action('',()=>shift ? editShift(slot.date,entry) : editSlot(key,entry),null,'schedule-slot');
                 item.dataset.key=entry;
+                if(slot.plan!==undefined){
+                    const edit=item.onclick;
+                    item.onclick=event=>selected.size || event.shiftKey ? select(item,key) : edit();
+                    item.onkeydown=event=>{
+                        if(event.shiftKey && event.code==='Space'){event.preventDefault();select(item,key);}
+                    };
+                }
                 if(shift) item.classList.add('schedule-shift');
                 else item.dataset.tone = slot.color;
                 positionSlot(item,slot.start,slot.end);
@@ -647,8 +722,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         });
         wrap.append(grid);
         bindScheduleGestures(wrap,{
-            entries:new Map(slots),move:moveActivity,
-            create:(key,start,end)=>editSlot(key,id(),start,end),
+            entries:original,select,
+            move:(key,slot,from,to,start,end)=>{
+                if(selected.has(pickId(key,from)) && end-start===slot.end-slot.start){
+                    return apply({plan,days:weekday(to)-weekday(from),minutes:start-slot.start});
+                }
+                return moveActivity(key,slot,from,to,start,end);
+            },
+            create:(key,start,end)=>{
+                if(selected.size){ selected.clear();syncSelection(); }
+                else editSlot(key,id(),start,end);
+            },
             changeDay:week ? null : step=>{
                 state.date=offsetDate(date,step);
                 section.refresh();

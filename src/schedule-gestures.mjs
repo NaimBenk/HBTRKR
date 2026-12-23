@@ -13,7 +13,7 @@ export function positionSlot(item,start,end){
 }
 
 // One gesture owns the pointer, from a tap through to a pan, range, move or resize.
-export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
+export function bindScheduleGestures(wrap,{create,move,changeDay,entries,select}){
     let press, timer, frame, suppress=false, armed;
     function disarm(){
         armed?.classList.remove('show-grips');
@@ -145,22 +145,30 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries}){
             trackVelocity(press,dx,dy,event.timeStamp);
             scroll(wrap,dx,dy);
         } else {
-            draw();
             cancelAnimationFrame(frame);
             press.lastFrame=performance.now();
-            frame=requestAnimationFrame(followEdge);
+            frame=requestAnimationFrame(now=>{
+                if(!press?.preview) return;
+                draw();
+                followEdge(now);
+            });
         }
     });
     wrap.addEventListener('pointerup',event=>{
         if(press?.id!==event.pointerId) return;
-        if(press.mode==='edit' && press.edge && event.clientY!==press.y){
+        if(press.mode==='edit'){
+            press.x=event.clientX;
             press.y=event.clientY;
             draw();
         }
         const drag=press;
         reset();
         const {mode,slot,item,column,target,start,low,high}=drag;
-        if(armed && item===armed){
+        if(!mode && slot?.plan!==undefined && drag.held && !drag.edge && select){
+            suppress=true;
+            select(item,column.dataset.date);
+            if(armed) { item.focus({preventScroll:true}); item.onblur=disarm; }
+        } else if(armed && item===armed){
             suppress=true;
             item.focus({preventScroll:true});
             item.onblur=disarm;

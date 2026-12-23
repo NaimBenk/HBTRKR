@@ -109,6 +109,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
         notebook.append(empty);
     }
     host.append(notebook);
+    if(stats.annual && stats.saveGoal) slide.append(yearChecklist(stats,t));
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));
         slide.append(tip(tips.overview));
@@ -385,4 +386,45 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,record,monthlyNote
     }
     if(!details.children.length) details.append(node('p','recap-empty',t('Aucune donnée pour cette période.')));
     host.append(details);
+}
+
+function yearChecklist(stats,t){
+    const box=node('section','recap-block year-checklist');
+    const title=t('Ce que je veux accomplir cette année');
+    const goals=stats.yearGoals;
+    box.append(node('h3','',title),node('small','',goals.filter(([,g])=>g.done).length+' / '+goals.length));
+    for(const [key,g] of goals){
+        const label=node('label');
+        const check=node('input');
+        check.type='checkbox';
+        check.checked=g.done;
+        check.onchange=()=>{
+            if(!stats.saveGoal(key,g,{...g,done:check.checked})) check.checked=g.done;
+        };
+        const remove=node('button','note-action','×');
+        remove.type='button';
+        remove.setAttribute('aria-label',t('Supprimer')+' · '+g.text);
+        remove.onclick=()=>stats.saveGoal(key,g,null);
+        label.append(check,node('span','',g.text));
+        const line=node('div');
+        line.append(label,remove);
+        box.append(line);
+    }
+    const form=node('form');
+    const input=node('input','app-input');
+    input.maxLength=200;
+    input.placeholder=t('Ajouter un objectif');
+    input.setAttribute('aria-label',input.placeholder);
+    const add=node('button','app-button','+');
+    add.setAttribute('aria-label',input.placeholder);
+    form.append(input,add);
+    form.onsubmit=event=>{
+        event.preventDefault();
+        const text=input.value.trim();
+        if(text && stats.saveGoal(stats.period+'-'+crypto.randomUUID(),undefined,{text,done:false,created:Date.now()})){
+            requestAnimationFrame(()=>document.querySelector('#yearSummary .year-checklist form input')?.focus({preventScroll:true}));
+        }
+    };
+    box.append(form);
+    return box;
 }

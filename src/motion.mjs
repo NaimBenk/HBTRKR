@@ -45,7 +45,12 @@ export function move(element, frames, duration = 190){
     return animation;
 }
 function dayRows(list){
-    return list.querySelector('.notes-list:not(:empty)')?.children || list.children;
+    const rows=list.querySelector('.notes-list:not(:empty)')?.children || list.children;
+    const visible=[];
+    for(let i=0;i<rows.length && visible.length<12;i++){
+        if(!rows[i].hidden) visible.push(rows[i]);
+    }
+    return visible;
 }
 
 // Keep the list legible when the next tick arrives before the previous one settles.
@@ -78,7 +83,7 @@ export function enter(element, direction = 0, vertical = false){
         x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
     if(element.id === 'dayHabitsList'){
         const rows = dayRows(element);
-        // Bound the duration of the cascade, never the number of participating rows.
+        // Keep stagger and compositor work bounded on large notebooks.
         if(rows.length){
             const step = Math.min(16,150/Math.max(1,rows.length-1));
             for(let i=0;i<rows.length;i++){

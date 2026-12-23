@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -169,4 +169,39 @@ test('hours-only jobs retain unpaid breaks and duration without generating holid
     assert.equal(validWork({job:{type:'job',...hoursOnly},record}),true);
     assert.deepEqual(paySummary([record]),{regular:270,night:0,total:270,basePay:0,nightPay:0,pay:0});
     assert.equal(validWork({record:{...record,terms:{...terms,hoursOnly:true}}}),false);
+});
+
+test('overnight pay and calendar projection across weekends, leap days and year boundary',()=>{
+    for(const [date,next] of [['2026-12-31','2027-01-01'],['2028-02-29','2028-03-01'],['2026-05-31','2026-06-01']]){
+        for(const end of [0,120,165,180]){
+            const record={...shift,date,start:1200,end,pause:30};
+            const parts=paySummary([record]);
+            assert.equal(parts.total,210+end);
+            assert.equal(parts.regular,30);
+            assert.equal(parts.night,180+end);
+            const grid=scheduleShifts([['key',record]],[date,next]);
+            assert.equal(grid.get(date)[0][1].end,1440);
+            assert.equal(grid.get(next).length,end?1:0);
+            if(end) assert.equal(grid.get(next)[0][1].end,end);
+            assert.equal(grid.get(next)[0]?.[1].date,end?date:undefined);
+        }
+    }
+});
+
+test('bulk moves and copies isolate repetitions, reject clipped times and protect salary',()=>{
+    const work={s:{...slot,plan:0},job:shift,b:{...slot,plan:0,days:[2]}};
+    const picks=[{key:'s',date:'2026-03-23'},{key:'b',date:'2026-03-25'}];
+    const moved=editOccurrences(work,picks,{plan:1,days:-1,minutes:15},()=>'extra');
+    assert.deepEqual(moved.s.days,[2]);
+    assert.deepEqual(moved.extra.days,[6]);
+    assert.equal(moved.b.start,555);
+    assert.equal(moved.b.plan,1);
+    let id=0;
+    const copy=editOccurrences(work,picks,{plan:2,copy:true},()=>String(++id));
+    assert.deepEqual(copy.s,work.s);
+    assert.deepEqual(copy[1].days,[0]);
+    assert.equal(copy[2].plan,2);
+    assert.equal(editOccurrences(work,picks,{plan:0,minutes:900},()=>'extra'),null);
+    assert.equal(editOccurrences(work,[{key:'job',date:shift.date}],{remove:true}),null);
+    assert.deepEqual(Object.keys(editOccurrences(work,picks,{remove:true})),['s','job']);
 });

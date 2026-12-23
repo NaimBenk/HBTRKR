@@ -1008,3 +1008,16 @@ test('jobs and schedule survive a JSON backup and invalid shifts fail validation
     backup.work.slot.end = 460;
     assert.equal(appModel.validateBackupData(backup),false);
 });
+
+test('yearly checklist and nested headings survive sync, export and undo',()=>{
+    const before=base(), after=structuredClone(before);
+    after.yearGoals={'2027-abc':{text:'Voyage',done:false,created:123}};
+    after.tasks=[task('title',{kind:'separator',name:'Cycle'}),task('nested',{kind:'separator',name:'Phase',parentId:'title'}),task('step',{parentId:'nested'})];
+    const changes=changesBetween(before,after);
+    const saved=normalize(applyChanges(before,changes).data);
+    assert.deepEqual(saved.yearGoals,after.yearGoals);
+    assert.equal(saved.tasks.find(t=>t.id==='step').parentId,'nested');
+    assert.deepEqual(clone(appModel.exportableData(saved)).yearGoals,after.yearGoals);
+    assert.deepEqual(applyChanges(saved,inverseChanges(changes)).data.yearGoals,{});
+    assert.throws(()=>normalize({...before,yearGoals:{bad:{}}}));
+});

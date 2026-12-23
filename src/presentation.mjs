@@ -99,6 +99,11 @@ function scoreboard(body,source,stats,mode,t){
 function details(stats,t,habitsOnly){
     const {goal,task,rows,annual} = stats;
     const sections = [];
+    if(annual && stats.yearGoals?.length){
+        sections.push({title:t('Ce que je veux accomplir cette année'),rows:stats.yearGoals.map(([,g])=>({
+            title:g.text,value:g.done?'✓':'○',rate:g.done?100:0,caption:''
+        }))});
+    }
     if(!habitsOnly && goal.rows.length){
         sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({
             title:row.title, value:pct(row.percent), rate:row.percent, caption:ratio(row)+' '+t('validations')

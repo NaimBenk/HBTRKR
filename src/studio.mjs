@@ -135,6 +135,8 @@ const paletteNames = {
 const names = { green: 'Vert', red: 'Rouge', blue: 'Bleu', purple: 'Violet', orange: 'Orange', gray: 'Gris' };
 const prefs = readPreferences(localStorage);
 setMotionPreference(prefs.motion);
+document.documentElement.style.setProperty('--transparency',prefs.transparency/100);
+document.documentElement.classList.toggle('no-glass',prefs.transparency===0);
 const settings = {
     theme: prefs.theme,
     dark: prefs.palette,
@@ -404,9 +406,9 @@ function refresh() {
 for (const event of ['input', 'change']) document.addEventListener(event, refresh);
 window.addEventListener('pageshow', render);
 window.addEventListener('focus', render);
-setInterval(() => {
+document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refresh();
-}, 250);
+});
 $('save').onclick = async () => {
     refresh();
     await face;

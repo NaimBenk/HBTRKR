@@ -33,12 +33,29 @@
         radial-gradient(circle at 90% 0%, rgba(255,215,0,.045), transparent 24rem),
         var(--bg);
       color: var(--frost-ink);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       overscroll-behavior-y: none;
     }
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
+    #launchMark { display:none; }
+    @media(prefers-reduced-motion:no-preference) {
+      :root:not([data-motion=reduced]) #launchMark {
+        position:fixed; inset:0; z-index:9999; display:flex; flex-direction:column;
+        align-items:center; justify-content:center; pointer-events:none; color:var(--accent);
+        background:radial-gradient(circle at center,color-mix(in srgb,var(--accent) 10%,var(--bg)),var(--bg) 46%);
+        animation:launch-fade .32s ease .48s both;
+      }
+      #launchMark svg { width:5.5rem; animation:launch-lift .6s cubic-bezier(.16,.88,.25,1) both; }
+      #launchMark :is(circle,path) { stroke-dasharray:1; animation:launch-stroke .43s ease-out both; }
+      #launchMark circle { opacity:.28; transform-origin:center; transform:rotate(-90deg); }
+      #launchMark path { animation-delay:.1s; }
+      #launchMark strong { font-size:1.15rem; color:var(--frost-ink); letter-spacing:.22em; padding-inline-start:.22em; animation:launch-lift .5s ease .09s both; }
+    }
+    @keyframes launch-stroke { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+    @keyframes launch-lift { from { opacity:0; transform:translateY(.6rem) scale(.86); } to { opacity:1; transform:none; } }
+    @keyframes launch-fade { to { opacity:0; visibility:hidden; } }
     .opening .app-header,.opening .day-bottom-stack { visibility:hidden; }
     * { scrollbar-width:none !important; }
     *::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
@@ -752,10 +769,24 @@ button:active:not(:disabled) { transform: scale(.97); }
   <link rel="stylesheet" href="./src/work.css?v=20261218-3">
   <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
   <script>
-    try { if (JSON.parse(localStorage.getItem('hbtrk:appearance'))?.theme === 'light') document.documentElement.dataset.theme = 'light'; } catch {}
+    try {
+      const prefs=JSON.parse(localStorage.getItem('hbtrk:appearance'));
+      if(prefs?.theme==='light') document.documentElement.dataset.theme='light';
+      if(prefs?.motion==='reduced') document.documentElement.dataset.motion='reduced';
+    } catch {}
   </script>
 </head>
 <body class="antialiased min-h-screen">
+  <div id="launchMark" aria-hidden="true">
+    <svg viewBox="0 0 96 96" fill="none" stroke="currentColor">
+      <circle cx="48" cy="48" r="37" pathLength="1"/>
+      <g stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <path pathLength="1" d="M27 50 42 65 70 30"/>
+        <path pathLength="1" opacity=".45" d="M29 32 38 41"/>
+      </g>
+    </svg>
+    <strong>HBTRK</strong>
+  </div>
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
       <div class="app-header-brand">

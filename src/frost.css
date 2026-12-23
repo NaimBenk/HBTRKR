@@ -256,7 +256,7 @@
 .mobile-task-button[data-status="pending"], .habit-toggle-button:not(.compact-habit):not(.habit-is-done) {
   background:var(--glass-control); color:var(--frost-ink); border-color:var(--frost-edge);
 }
-:is(.mobile-task-button,.habit-toggle-button):hover { box-shadow:inset 0 0 0 1px var(--frost-muted); }
+@media (hover:hover) and (pointer:fine) { :is(.mobile-task-button,.habit-toggle-button):hover { box-shadow:inset 0 0 0 1px var(--frost-muted); } }
 .day-cell.has-progress { background:rgba(var(--accent-rgb),calc(.10 + var(--completion) * .32)); color:var(--frost-ink); }
 .day-cell.gold { background:linear-gradient(135deg,var(--gold),var(--gold-deep)); color:#211a02; }
 .compact-day.is-today .compact-day-number { color:#211a02; }
@@ -385,8 +385,7 @@
 .brand-mark { color:var(--accent); }
 .app-header::before {
   content:""; position:absolute; inset:-1px 0 -4.25rem; pointer-events:none;
-  background:color-mix(in srgb,var(--bg) 26%,transparent);
-  backdrop-filter:blur(16px) saturate(1.12); -webkit-backdrop-filter:blur(16px) saturate(1.12);
+  background:linear-gradient(to bottom,var(--bg) 0%,color-mix(in srgb,var(--bg) 94%,transparent) 34%,transparent);
   mask-image:linear-gradient(to bottom,#000 6%,#000f 22%,#000c 38%,#0008 54%,#0004 72%,#0001 88%,transparent);
 }
 body:has(#dayPage:not(.hidden)) :is(#addHabitBtn,.app-header .add-habit-label),
@@ -465,13 +464,13 @@ body:has(#homeModeToggle:not([data-selected-mode="habits"])) #addHabitBtn { disp
   background:currentColor; opacity:.23;
 }
 /* A short rule on each side connects headings with the quiet spacer mark. */
-.task-section-row button,.note-row[data-kind=separator]:not(.is-spacer) .note-copy,
+.task-section-row button:not(.tree-toggle),.note-row[data-kind=separator]:not(.is-spacer) .note-copy,
 .story-copy[data-kind=separator]:not(:empty) {
   display:flex; align-items:center; justify-content:center; text-align:center;
   gap:.7em; line-height:1.35; color:var(--frost-ink); letter-spacing:.015em; font-weight:750;
 }
-:is(.task-section-row button,.note-row[data-kind=separator]:not(.is-spacer) .note-copy,.story-copy[data-kind=separator]:not(:empty))::before,
-:is(.task-section-row button,.note-row[data-kind=separator]:not(.is-spacer) .note-copy,.story-copy[data-kind=separator]:not(:empty))::after {
+:is(.task-section-row button:not(.tree-toggle),.note-row[data-kind=separator]:not(.is-spacer) .note-copy,.story-copy[data-kind=separator]:not(:empty))::before,
+:is(.task-section-row button:not(.tree-toggle),.note-row[data-kind=separator]:not(.is-spacer) .note-copy,.story-copy[data-kind=separator]:not(:empty))::after {
   content:""; height:2px; flex:0 0 min(1.5rem,9%); border-radius:1rem; background:currentColor; opacity:.23;
 }
 .note-row[data-kind=separator] .note-copy span { width:auto; overflow-wrap:anywhere; }
@@ -1255,3 +1254,27 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 .holiday-mark.line-icon { display:inline-block; width:.85em; height:.85em; margin-inline-start:.25em; vertical-align:middle; fill:currentColor; }
 .day-cell .holiday-mark { position:absolute; inset-block-start:1px; inset-inline-end:1px; width:.6em; height:.6em; }
 #dayTitle .holiday-mark { width:.44em; height:.44em; }
+
+/* Keep the glass on the controls, avoid filtering the page under the settings. */
+#navOverlay, #navPanel .preference-slider { backdrop-filter:none; -webkit-backdrop-filter:none; }
+#navOverlay { background:color-mix(in srgb,var(--shade) 90%,#000); }
+.font-choice .choice-item.pending-preview { font-family:inherit; }
+:root.no-glass, :root.no-glass * { -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
+:root.no-glass :is(.glass,.glass-toolbar,.frost-surface,.dialog-card) { background-color:var(--panel); }
+@media(prefers-reduced-transparency:reduce) {
+  :root * { -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
+}
+.mobile-task-row:is(.tree-parent,.is-subtask.tree-parent) .tree-toggle {
+  inset-inline-start:calc(10% - min(10%,2.5rem)); width:min(10%,2.5rem);
+}
+.month-task-card .note-row.tree-parent:not(.is-child) { --toggle-offset:1.8rem; }
+#dayPage .note-row.tree-parent:not(.is-child) { --toggle-offset:0px; }
+#dayPage .note-row.tree-parent .tree-toggle { inset-inline-start:-2.2rem; }
+@media(max-width:600px){
+  #dayPage .notes-list:has(.tree-parent) { margin-inline:1.8rem; }
+  #dayPage .note-row.tree-parent .tree-toggle { width:2rem; inset-inline-start:-2rem; }
+}
+:root.no-glass *::backdrop { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+@media(prefers-reduced-transparency:reduce){
+  *::backdrop { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+}

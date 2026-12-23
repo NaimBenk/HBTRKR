@@ -217,7 +217,7 @@
 .work-dialog:has(.time-report) { width:min(38rem,96vw); padding:0; --report-pad:clamp(.75rem,4vw,1.35rem); }
 .report-tools {
   display:flex; align-items:center; gap:.3rem; position:sticky; top:0; z-index:1;
-  padding:.85rem var(--report-pad); background:var(--panel); backdrop-filter:blur(20px);
+  padding:.85rem var(--report-pad); background:var(--panel);
 }
 .report-tools h2 { margin-inline-end:auto; font-size:clamp(1rem,4.6vw,1.28rem); font-weight:800; line-height:1.2; }
 .report-tools h2::first-letter,.time-report h2::first-letter { text-transform:uppercase; }
@@ -368,6 +368,12 @@ body > .time-report { display:none; }
 .mode-wheel:not(:has(> button[hidden])) .mode-reel { inset-inline-start:calc(.2rem + var(--wing)); }
 .mode-wheel.travelling .mode-reel { display:block; }
 .mode-wheel.travelling button span { visibility:hidden; }
+.mode-reel .mode-label .line-icon {
+  width:1.03rem; margin-inline-end:.36rem;
+  transform:scale(var(--focus));
+}
+.mode-reel .mode-label b { transform:translateX(calc((var(--focus) - 1)*.695rem)); }
+.mode-reel:dir(rtl) .mode-label b { transform:translateX(calc((1 - var(--focus))*.695rem)); }
 .mode-reel span {
   position:absolute; inset-block:0; left:0; width:var(--label-width);
   color:color-mix(in srgb,var(--success-ink) calc(var(--focus)*100%),var(--frost-muted));
@@ -434,3 +440,15 @@ body > .time-report { display:none; }
   #actionDock:has(#workFilter:not([hidden])) { max-height:calc(100dvh - 2rem); overflow-y:auto; scrollbar-width:none; pointer-events:auto; }
   #actionDock:has(#workFilter:not([hidden])) > * { flex-shrink:0; }
 }
+
+.desktop-layout .mode-wheel > button[aria-pressed=false] {
+  border-inline:3px solid transparent;
+  background-clip:padding-box;
+}
+.desktop-layout .mode-wheel > button[aria-pressed=false]:hover { background-clip:padding-box; }
+
+.schedule-slot[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); }
+.slot-actions:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4rem; margin-block:.45rem; }
+.slot-actions button { min-height:2.4rem; padding:.35rem .5rem; border-radius:2rem; background:var(--control); font-size:.8rem; }
+.slot-actions strong { color:var(--accent); }
+.slot-actions .close-button { position:relative; inset:auto; }

@@ -73,3 +73,10 @@ test('double dashes, nested sibling movement and deletion preserve branch order'
     assert.equal(withoutNote(list,'2')[1].parentId,'1');
     assert.equal(noteStep(list,new Set(['2']),'outdent').list[2].parentId,undefined);
 });
+
+test('headings may nest and keep their own children',()=>{
+    const notes=parseNotes('.Année\n-.Printemps\n--Courir',false,(()=>{let n=0;return ()=>String(++n);})());
+    assert.equal(notes[1].kind,'separator');
+    assert.equal(notes[1].parentId,notes[0].id);
+    assert.equal(notes[2].parentId,notes[1].id);
+});

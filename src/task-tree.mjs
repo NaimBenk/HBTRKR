@@ -1,12 +1,13 @@
 // Both notebooks and task lists allow two levels below a root. A bounded
 // walk also rejects cycles, missing links and parents on a different day.
 const maxDepth = 2;
+const isSpacer = row=>row.kind==='separator' && !(row.name ?? row.text)?.trim();
 export function taskParent(task, byId){
     let current = task;
     for(let depth = 0; current.parentId; depth++){
         const parent = byId.get(current.parentId);
         if(depth >= maxDepth || !parent || parent.date !== task.date ||
-            parent.kind === 'separator' || current.kind === 'separator') return null;
+            isSpacer(parent) || isSpacer(current)) return null;
         current = parent;
     }
     return byId.get(task.parentId) || null;
@@ -99,16 +100,18 @@ export function parseTaskLines(text){
     const parents = [];
     return lines.map((line, index) => {
         const name = line.trim().replace(/[ \t]+/g, ' ');
-        if(!name || name.startsWith('.')){
+        if(!name || name==='.'){
             parents.length = 0;
             return { kind:'separator', name:name.slice(1).trim() };
         }
         const depth = name.startsWith('--') ? 2 : Number(name.startsWith('-'));
-        const title = name.slice(depth).trim();
+        const raw = name.slice(depth).trim();
+        const heading = raw.startsWith('.');
+        const title = heading ? raw.slice(1).trim() : raw;
         parents.length = depth;
         const parentIndex = parents[depth-1] ?? null;
         if(title && (!depth || parentIndex !== null)) parents[depth] = index;
-        return { kind:'task', name:title, ...(depth ? {parentIndex} : {}) };
+        return { kind:heading?'separator':'task', name:title, ...(depth ? {parentIndex} : {}) };
     });
 }
 
@@ -125,7 +128,7 @@ export function planTaskDrop(tasks, ids, anchorId, options = {}){
     let parentId = options.parentId;
     let lineTask = anchor;
     if(indent){
-        if(before || !anchor || anchor.kind === 'separator') return null;
+        if(before || !anchor || isSpacer(anchor)) return null;
         // A short drag nests at level one, a longer one at level two.
         let parent = anchor;
         while(parent.parentId && (depth === 1 || byId.get(parent.parentId)?.parentId)){

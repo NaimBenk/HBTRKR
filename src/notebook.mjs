@@ -7,7 +7,7 @@ export function parseNotes(input, reflection = false, makeId = () => crypto.rand
     for(const {kind,name,parentIndex} of parseTaskLines(input)){
         const note = {id:makeId(), text:name};
         if(kind === 'separator' || !name) note.kind = 'separator';
-        else if(Number.isInteger(parentIndex)) note.parentId = notes[parentIndex].id;
+        if(name && Number.isInteger(parentIndex)) note.parentId = notes[parentIndex].id;
         notes.push(note);
     }
     return notes;
