@@ -90,6 +90,16 @@
   --frost-ink:#40232b; --frost-muted:#69464e; --control:#75394b11; --hover:#75394b21;
   --day-base:#fff6f5dd; --card:linear-gradient(150deg,#fffafa,#f4e0df);
 }
+/* Daylight: what holds text gets lighter than the page, never darker. Transparency
+   lets less through, and dialogs sit on a veil of the page's own colour. */
+:root[data-theme=light][data-theme] {
+  --control:color-mix(in srgb,var(--panel) 88%,transparent);
+  --glass-top:color-mix(in srgb,var(--bg) calc(100% - var(--transparency)*26%),transparent);
+  --glass-bottom:color-mix(in srgb,color-mix(in srgb,var(--bg) 70%,var(--panel)) calc(100% - var(--transparency)*26%),transparent);
+  --glass-control:color-mix(in srgb,var(--panel) calc(100% - var(--transparency)*22%),transparent);
+  --float-fill:color-mix(in srgb,var(--panel) calc(100% - var(--transparency)*34%),transparent);
+  --shade:color-mix(in srgb,color-mix(in srgb,var(--bg) 88%,var(--frost-ink)) 62%,transparent);
+}
 :focus-visible { outline:2px solid var(--frost-focus); outline-offset:3px; }
 ::selection { color:var(--on-accent); background:var(--accent); }
 .error-text { color:var(--error); }
@@ -149,10 +159,11 @@
 @media (hover:hover) {
   .glass-toolbar > button:hover:not(:disabled), #addHabitBtn:hover { background:var(--hover); }
 }
-#addHabitBtn, #todayBtn { background:var(--control); padding-inline:1rem; }
+#addHabitBtn { background:var(--control); }
+#addHabitBtn, #todayBtn { padding-inline:1rem; }
 #addHabitBtn { gap:.28rem; padding-inline:.8rem; }
 #addHabitBtn svg, #todayBtn svg { width:1.1rem; height:1.1rem; }
-#todayBtn.is-selected-day { background:var(--success-bg); color:var(--success-ink); }
+#todayBtn { background:transparent; }
 @media(max-width:359px), (min-width:640px) and (max-width:719px) {
   #addHabitBtn { padding-inline:0; }
   .add-habit-label { display:none; }
@@ -511,6 +522,11 @@
 .goal-notes .notes-list { display:flex; flex-direction:column; gap:.75rem; }
 .goal-notes .mobile-task-row { display:flex; flex-direction:column; align-items:center; width:100%; }
 .goal-notes .mobile-task-row.is-moving { opacity:.42; }
+/* A title already says what belongs to it: its goals keep the full width. */
+:root .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:80%; margin-inline:auto; }
+:root.desktop-layout .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:100%; }
+.goal-notes .mobile-task-row.is-subtask::before { display:none; }
+.goal-notes .mobile-task-row.is-subtask + .mobile-task-row:not(.is-subtask,.task-section-row) { margin-top:1.1rem; }
 .goal-count { font-weight:650; font-size:.85em; color:var(--frost-muted); font-variant-numeric:tabular-nums; white-space:nowrap; margin-inline-start:.3rem; }
 .goal-count[data-complete] { color:var(--success-ink); }
 .notes-list:empty, .selection-tools[hidden], .note-format[hidden] { display:none; }
@@ -642,13 +658,13 @@
 .compact-setting { cursor:pointer; min-height:2.5rem; }
 #compactHelp { margin:-.3rem 0 .25rem; font-size:.77rem; color:var(--frost-muted); line-height:1.45; }
 :root:not(.compact-date) #compactHelp { display:none; }
-.compact-setting input { appearance:none; width:2.75rem; height:1.6rem; flex:none; padding:.2rem; border-radius:2rem; background:var(--hover); cursor:pointer; }
-.compact-setting input::before { content:""; display:block; width:1.2rem; aspect-ratio:1; border-radius:50%; background:var(--frost-ink); }
-.compact-setting input:checked { background:var(--accent); }
-.compact-setting input:checked::before { background:var(--on-accent); translate:1.15rem; }
-[dir=rtl] .compact-setting input:checked::before { translate:-1.15rem; }
+.compact-setting input,.switch { appearance:none; width:2.75rem; height:1.6rem; flex:none; padding:.2rem; border-radius:2rem; background:var(--hover); cursor:pointer; }
+.compact-setting input::before,.switch::before { content:""; display:block; width:1.2rem; aspect-ratio:1; border-radius:50%; background:var(--frost-ink); }
+.compact-setting input:checked,.switch:checked { background:var(--accent); }
+.compact-setting input:checked::before,.switch:checked::before { background:var(--on-accent); translate:1.15rem; }
+[dir=rtl] .compact-setting input:checked::before,.switch:checked::before { translate:-1.15rem; }
 :where(:root[data-motion=full]) {
-  .compact-setting input,.compact-setting input::before { transition:background-color .2s,translate .22s cubic-bezier(.2,.8,.22,1); }
+  .compact-setting input,.compact-setting input::before,.switch::before { transition:background-color .2s,translate .22s cubic-bezier(.2,.8,.22,1); }
 }
 @media(prefers-reduced-transparency:reduce) {
   :root { --transparency:0 !important; }
@@ -703,6 +719,19 @@
 .goal-setup,.goal-choices { display:grid; gap:.5rem; }
 .goal-choices { overflow-y:auto; max-height:min(34dvh,18rem); padding:2px; }
 .goal-choice { font-size:.89rem; gap:.75rem; }
+/* Monthly goals: the star of the habits themselves instead of a checkbox */
+.goal-setup .goal-choice { min-height:3rem; padding-inline:.95rem; border-color:var(--toolbar-edge); }
+.goal-setup .goal-choice input { position:absolute; opacity:0; pointer-events:none; }
+.goal-setup .goal-choice .line-icon { width:1.2rem; height:1.2rem; color:var(--frost-muted); transition:color .2s,fill .2s; }
+.goal-setup .goal-choice:has(:checked) { color:var(--success-ink); background:var(--success-bg); border-color:var(--success-edge); }
+.goal-setup .goal-choice:has(:checked) .line-icon { color:var(--accent); fill:var(--accent); }
+.goal-choice-rate { margin-inline-start:auto; font-size:.8rem; font-weight:600; color:var(--frost-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.goal-choice:has(:checked) .goal-choice-rate { color:inherit; opacity:.8; }
+.goal-fresh summary { display:flex; align-items:center; gap:.75rem; min-height:3rem; padding-inline:.95rem; border:1px dashed var(--frost-edge); border-radius:var(--field-radius,1rem); cursor:pointer; font-size:.89rem; font-weight:600; color:var(--frost-muted); list-style:none; }
+.goal-fresh summary::-webkit-details-marker { display:none; }
+.goal-fresh summary .line-icon { width:1.2rem; height:1.2rem; }
+.goal-fresh[open] summary { display:none; }
+:where(:root[data-motion=full]) .goal-setup .goal-choice:has(:checked) .line-icon { animation:mark-in .22s ease-out; }
 .goal-input-label { margin-top:.4rem; gap:.5rem; font-size:.89rem; font-weight:650; }
 .goal-input { font-size:1rem; font-weight:400; }
 .goal-rate { font-size:.85rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; margin-inline-start:auto; }
@@ -782,7 +811,7 @@
 :root[lang=ar] body { letter-spacing:normal; }
 /* Every floating control: the same colour, edge and shadow, and only its flat
    background lets the blurred page through. The Transparency setting drives it. */
-:root { --float-fill:color-mix(in srgb,var(--panel) max(46%,calc(100% - var(--transparency)*70%)),transparent); }
+:root:not([data-theme=light]) { --float-fill:color-mix(in srgb,var(--panel) max(46%,calc(100% - var(--transparency)*70%)),transparent); }
 .glass-toolbar,.mobile-mode-toggle,#dockCapsule,#actionDock > button {
   background:var(--float-fill);
   backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
@@ -835,7 +864,7 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
 #monthNoteAdd { color:var(--on-accent); background:var(--accent); }
 #monthNoteAdd svg { width:1.45rem; height:1.45rem; stroke-width:2.1; }
 #todayBtn { position:relative; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:ew-resize; }
-.is-scrubbing #todayBtn { background:var(--success-bg); color:var(--success-ink); }
+.is-scrubbing #todayBtn { background:var(--hover); }
 #todayBtn:not(.rolling) .mode-viewport { display:none; }
 #todayBtn.rolling > :is(span,svg) { visibility:hidden; }
 #todayBtn .mode-viewport { position:absolute; inset:0; margin:auto; width:100%; pointer-events:none; }
@@ -958,23 +987,25 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
   .day-bottom-stack .selection-tools { order:-1; }
   #mobileDayModeToggle { order:1; }
 }
-/* The date strip lives behind the mode wheel and slides out when the mode has dates. */
+/* The date strip opens from its centre like a capsule, and closes the same way. */
 .day-bottom-stack { --nav-height:3.25rem; }
 .compact-date .day-bottom-stack { --nav-height:2rem; }
-#mobileDayModeToggle { z-index:1; }
-.day-bottom-stack.is-away .day-bottom-nav {
-  translate:0 calc(100% + .4rem); scale:.84; opacity:0; visibility:hidden;
-}
-.day-bottom-stack.is-away .day-nav-pill { pointer-events:none; }
+.day-nav-pill { clip-path:inset(-2rem round 2rem); }
+.day-bottom-stack.is-away .day-bottom-nav { opacity:0; visibility:hidden; }
+.day-bottom-stack.is-away .day-nav-pill { pointer-events:none; clip-path:inset(0 calc(50% - 1.2rem) round 2rem); }
+.day-bottom-stack.is-away .day-nav-pill > button { opacity:0; scale:.86; }
 .day-bottom-stack.is-away .selection-tools { margin-bottom:calc(-1 * var(--nav-height)); }
-:where(:root[data-motion=full]) .day-bottom-nav {
-  transition:translate .38s cubic-bezier(.2,.9,.2,1.02),scale .38s cubic-bezier(.2,.9,.2,1.02),opacity .2s ease-out,visibility 0s;
+:where(:root[data-motion=full]) {
+  .day-bottom-stack .day-bottom-nav { transition:opacity .16s ease-out,visibility 0s; }
+  .day-bottom-stack .day-nav-pill { transition:clip-path .46s cubic-bezier(.22,1,.3,1); }
+  .day-bottom-stack .day-nav-pill > button { transition:opacity .24s .1s ease-out,scale .4s .06s cubic-bezier(.22,1,.3,1),background-color .2s; }
+  .day-bottom-stack.is-away .day-bottom-nav { transition:opacity .14s .14s ease-in,visibility 0s .28s; }
+  .day-bottom-stack.is-away .day-nav-pill { transition:clip-path .26s cubic-bezier(.5,0,.3,1); }
+  .day-bottom-stack.is-away .day-nav-pill > button { transition:opacity .12s ease-in,scale .2s ease-in; }
+  #deskTools:not(.is-away) .day-nav-pill { animation:strip-open .42s cubic-bezier(.22,1,.3,1); }
 }
-:where(:root[data-motion=full]) .is-away .day-bottom-nav {
-  transition:translate .26s cubic-bezier(.4,0,.6,1),scale .26s cubic-bezier(.4,0,.6,1),opacity .2s .05s ease-in,visibility 0s .27s;
-}
+@keyframes strip-open { from { clip-path:inset(0 calc(50% - 1.2rem) round 2rem); opacity:0; } 35% { opacity:1; } }
 @media(orientation:landscape) and (max-height:520px) and (min-width:540px) {
-  .day-bottom-stack.is-away .day-bottom-nav { translate:calc(100% + .4rem) 0; }
   .day-bottom-stack.is-away .selection-tools { margin-bottom:0; }
 }
 /* One shared width for the date strip and mode switch, including landscape. */
@@ -994,7 +1025,7 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
   width:100%; height:1.625rem; min-width:0; padding:0 .9rem; touch-action:none; background:transparent;
   font-size:.78rem; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:ew-resize;
 }
-.compact-date #todayBtn.is-selected-day,.compact-date .is-scrubbing #todayBtn { background:var(--success-bg); }
+.compact-date .is-scrubbing #todayBtn { background:var(--hover); }
 .compact-date #todayBtn > span {
   mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent);
   position:static; clip-path:none; height:100%; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem;
@@ -1177,7 +1208,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 .compact-date #actionDock #noteScope span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 #actionDock:has(#noteScope:not([hidden])) #burgerBtn { translate:0; }
 @media(max-width:639px),(pointer:coarse) and (orientation:landscape) and (max-height:639px) {
-  #dayHabitsList .notes-list:not(:empty) { margin-right:calc(var(--dock-size) + .25rem); }
+  #dayHabitsList .month-notes:not(.goal-notes) .notes-list:not(:empty) { margin-right:calc(var(--dock-size) + .25rem); }
   .month-task-card .notes-list:not(:empty) { margin-right:calc(var(--dock-size) - .5rem); }
   #dayHabitsList .notes-empty { padding-inline:calc(var(--dock-size) + .25rem); }
 }
@@ -1227,7 +1258,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
   .tree-toggle .line-icon { transition:rotate .21s cubic-bezier(.16,.8,.24,1); }
 }
 @media(max-width:639px),(pointer:coarse) and (orientation:landscape) and (max-height:639px) {
-  .month-notes .mobile-task-gesture-hint { width:calc(100% - var(--dock-size) - .25rem); }
+  .month-notes:not(.goal-notes) .mobile-task-gesture-hint { width:calc(100% - var(--dock-size) - .25rem); }
 }
 
 @font-face { font-family:DM; font-weight:100 1000; font-display:swap; src:url('./fonts/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2'); }
@@ -1243,6 +1274,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 /* Keep the glass on the controls, avoid filtering the page under the settings. */
 #navOverlay, #navPanel .preference-slider { backdrop-filter:none; -webkit-backdrop-filter:none; }
 #navOverlay { background:color-mix(in srgb,var(--shade) 90%,#000); }
+:root[data-theme=light] #navOverlay { background:var(--shade); }
 .font-choice .choice-item.pending-preview { font-family:inherit; }
 :root.no-glass, :root.no-glass * { -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
 :root.no-glass :is(.glass,.glass-toolbar,.frost-surface,.dialog-card) { background-color:var(--panel); }
@@ -1256,7 +1288,7 @@ body:has(.selection-tools:not([hidden])) #toastStack { bottom:calc(12.5rem + env
 #dayPage .note-row.tree-parent:not(.is-child) { --toggle-offset:0px; }
 #dayPage .note-row.tree-parent .tree-toggle { inset-inline-start:-2.2rem; }
 @media(max-width:600px){
-  #dayPage .notes-list:has(.tree-parent) { margin-inline:1.8rem; }
+  #dayPage .month-notes:not(.goal-notes) .notes-list:has(.tree-parent) { margin-inline:1.8rem; }
   #dayPage .note-row.tree-parent .tree-toggle { width:2rem; inset-inline-start:-2rem; }
 }
 :root.no-glass *::backdrop { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
@@ -1307,3 +1339,31 @@ a,label,summary,select,[role=button] { -webkit-tap-highlight-color:transparent; 
 .trophy-name { flex:1; min-width:0; }
 .trophy-list .note-action { flex:none; color:var(--frost-muted); }
 .trophies details .trophy-list :is(.trophy-name,.trophy-mark) { opacity:.6; }
+
+/* Prayer times: a row with its own switch in the menu, then the settings */
+.prayer-links { position:relative; }
+.prayer-links .nav-action { padding-inline-end:4.4rem !important; }
+.prayer-links small { margin-inline-start:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--frost-muted); font-size:.78rem; }
+.prayer-links .switch { position:absolute; inset-inline-end:.8rem; bottom:.575rem; }
+.prayer-town { display:grid; gap:.4rem; font-size:.85rem; font-weight:650; }
+.prayer-search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.4rem; align-items:center; }
+.prayer-search input::-webkit-search-cancel-button { display:none; }
+.prayer-places { display:grid; gap:.15rem; margin-top:.4rem; padding:.3rem; border:1px solid var(--frost-edge); border-radius:1.2rem; background:var(--panel); }
+.prayer-places .choice-item { display:flex; justify-content:space-between; gap:.8rem; width:100%; }
+.prayer-places bdi { font-size:.82rem; font-variant-numeric:tabular-nums; }
+.prayer-status { font-size:.82rem; margin-top:.45rem; }
+.prayer-status:empty { display:none; }
+.prayer-times { list-style:none; margin:1rem 0 .6rem; border-radius:1.15rem; background:var(--glass-control); border:1px solid var(--toolbar-edge); }
+.prayer-times li { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.9rem; min-height:3rem; padding-inline:1rem .45rem; font-weight:650; }
+.prayer-times li + li { border-top:1px solid var(--toolbar-edge); }
+.prayer-times time { font-weight:750; font-variant-numeric:tabular-nums; }
+.prayer-tune { display:flex; align-items:center; color:var(--frost-muted); }
+.prayer-tune .note-action { width:2.4rem; height:2.4rem; font-size:1.15rem; font-weight:500; }
+.prayer-tune bdi { min-width:1.7rem; text-align:center; font-size:.78rem; font-variant-numeric:tabular-nums; opacity:.55; }
+.prayer-tune.is-set bdi { color:var(--accent); opacity:1; }
+.prayer-note { font-size:.8rem; line-height:1.5; }
+.prayer-dialog :is(.setting-row,.work-details) { margin-top:.8rem; padding-inline:.2rem; }
+.prayer-dialog .work-fields { grid-template-columns:minmax(0,1fr); }
+.prayer-dialog .work-details { padding:0; border:0; background:none; }
+.prayer-dialog summary { cursor:pointer; min-height:2.6rem; padding:.6rem .2rem; font-size:.86rem; font-weight:650; }
+.prayer-dialog a.app-button { width:100%; margin-top:.8rem; }

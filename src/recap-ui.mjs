@@ -14,7 +14,7 @@ const ratio = item => item.planned ? item.done + ' / ' + item.planned : '—';
 const fraction = (done,total) => total ? done + ' / ' + total : '—';
 const tone = delta => delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
 
-export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,monthlyNotes = {}}){
+export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,answer,monthlyNotes = {}}){
     const {annual,task,goal,previous,earlier,points} = stats;
     const format = options => new Intl.DateTimeFormat(locale,{timeZone:'UTC',...options});
     const short = format({month:'short'});
@@ -41,15 +41,16 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
     heading.append(brand,node('h3','',dateRange(stats)));
     slide.append(heading);
     host.replaceChildren(slide);
-    const tips = insights(stats,t);
+    const tips = insights(stats,t,index=>format({weekday:'long'}).format(new Date(Date.UTC(2026,5,index+1))));
     function tip(items){
         const box = node('aside','recap-tip no-export');
+        const head = node('header');
+        head.append(icon('tip'),node('strong','',t('Piste de réflexion')));
         const text = node('p');
         text.setAttribute('aria-live','polite');
-        const label = node('strong','',t('Piste de réflexion'));
-        const inner = node('div');
-        inner.append(label,text);
-        box.append(icon('tip'),inner);
+        const reply = node('button','app-button app-button--compact',t('Y répondre'));
+        reply.type = 'button';
+        reply.prepend(icon('edit'));
         const counter = node('bdi','');
         const next = node('button','tip-next');
         let index = 0;
@@ -65,11 +66,40 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
             next.append(counter,icon('next'));
             next.onclick = () => {
                 index = (index+1)%items.length;
+                box.querySelector('form')?.replaceWith(reply);
                 update();
                 enter(text,1);
             };
-            box.append(next);
+            head.append(next);
         }
+        box.append(head,text);
+        if(!answer || stats.future) return box;
+        reply.onclick = () => {
+            const form = node('form');
+            const input = node('textarea','app-input');
+            input.maxLength = 1500;
+            input.required = true;
+            input.placeholder = t('Quelques mots suffisent. Ta réponse rejoint les notes du mois.');
+            input.setAttribute('aria-label',items[index]);
+            const row = node('div');
+            const cancel = node('button','app-button app-button--ghost app-button--compact',t('Annuler'));
+            const save = node('button','app-button app-button--primary app-button--compact',t('Enregistrer'));
+            cancel.type = 'button';
+            save.type = 'submit';
+            cancel.onclick = () => { form.replaceWith(reply); reply.focus({preventScroll:true}); };
+            form.onsubmit = async event => {
+                event.preventDefault();
+                if(!input.value.trim()) return;
+                save.disabled = true;
+                if(!await answer(items[index],input.value.trim())) save.disabled = false;
+            };
+            row.append(cancel,save);
+            form.append(input,row);
+            reply.replaceWith(form);
+            input.focus();
+            form.scrollIntoView({block:'nearest'});
+        };
+        box.append(reply);
         return box;
     }
     function emptySection(className,text){

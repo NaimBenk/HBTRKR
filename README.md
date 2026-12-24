@@ -41,7 +41,7 @@ Les habitudes, tâches, couleurs, validations, notes, emplois, pointages et cré
 
 À la première ouverture sur un appareil sans préférences, choisis les modes à afficher. **Continuer** montre quelques gestes adaptés à tes choix. **Passer le tuto** garde ta sélection ou, si tu n’as rien coché, les cinq modes. Le guide reste disponible dans **Options → Gestes → Revoir le tutoriel**.
 
-Sur téléphone, la molette passe en boucle par **Salaire**, **Planning**, **Habitudes**, **Tâches** et **Notes** : glisse pour changer de mode ou touche-la pour ouvrir la liste. Sur ordinateur, la barre latérale affiche tous les modes, le calendrier et le menu ; les actions de la page sont en haut à droite. Cliquer sur le mode ouvert revient à aujourd’hui. Dans **Options → Modes visibles**, les cases et les flèches règlent la visibilité et l’ordre sur cet appareil.
+Sur téléphone, la molette passe en boucle par **Salaire**, **Planning**, **Habitudes**, **Tâches** et **Notes** : glisse pour changer de mode ou touche-la pour ouvrir la liste. Sur ordinateur, la barre latérale affiche tous les modes, les bilans, le calendrier et le menu ; les actions de la page sont en haut à droite. Cliquer sur le mode ouvert revient à aujourd’hui. Dans **Options → Modes visibles**, les cases et les flèches règlent la visibilité et l’ordre sur cet appareil.
 
 Dans **Salaire**, ajoute ton premier emploi puis utilise **☰ → Mes emplois** pour ajouter ou modifier les suivants. Dès le deuxième emploi, utilise les flèches dans **Options → Ordre des emplois** pour choisir leur ordre sur cet appareil. Laisse le tarif normal vide pour suivre uniquement tes horaires. Si tu renseignes seulement ce tarif, il s’applique aussi aux heures de nuit. Le tarif majoré est le montant horaire complet. Il s’applique par défaut de 21 h à minuit. Les changements de tarif concernent les nouveaux pointages. Supprimer un emploi conserve les pointages passés.
 
@@ -84,6 +84,10 @@ La construction Netlify inscrit le même identifiant de commit dans la page et d
 ## Objectifs et bilans
 
 La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. Les objectifs de l’année cochés y figurent aussi. La croix d’une réussite la retire de la liste sans toucher à l’objectif ; **Retirées** permet de la remettre. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
+
+**☰ → Heures de prière** affiche les cinq prières sur le planning. Cherche ta commune par nom ou code postal (liste officielle geo.api.gouv.fr) ou utilise ta position. Les heures sont calculées sur l’appareil d’après le soleil, avec un angle de 12°, 15° ou 18° pour Fajr et Isha, et chaque prière s’ajuste à la minute pour suivre ta mosquée. Ces réglages restent sur cet appareil. L’API de Mawaqit est privée : l’application n’en reprend aucune donnée.
+
+Dans un bilan, **Y répondre** ajoute la question et ta réponse aux notes du mois. Les flèches passent au mois ou à l’année d’avant.
 
 Maintiens une ligne pour la sélectionner avec tout ce qui dépend d’elle. Touche-la à nouveau pour ne garder qu’elle. Pour un intervalle, maintiens une deuxième ligne, ou utilise Maj + clic sur ordinateur. Ctrl + clic ajoute une ligne, Ctrl + A prend tout, Suppr supprime et Échap annule. La flèche d’un titre replie ce qui le suit jusqu’au titre suivant.
 

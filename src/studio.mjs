@@ -18,9 +18,8 @@ const dict = {
     Orange: ['Orange', 'Naranja', 'برتقالي'],
     Rose: ['Rose', 'Rosa', 'وردي'],
     'Le récap': ['The recap', 'El resumen', 'الحصيلة'],
-    'Saison (facultatif)': ['Season (optional)', 'Temporada (opcional)', 'الموسم (اختياري)'],
-    'Apparence HBTRK': ['HBTRK appearance', 'Aspecto de HBTRK', 'مظهر HBTRK'],
-    'Réussi · accent': ['Done · accent', 'Hecho · acento', 'تمّ · اللون الرئيسي'],
+    'Couleur principale': ['Main color', 'Color principal', 'اللون الرئيسي'],
+    'Les deux scènes': ['Both scenes', 'Las dos escenas', 'المشهدان معًا'],
     'Raté · aperçu du graphique': ['Missed · chart preview', 'No hecho · gráfico', 'لم يتم · معاينة الرسم'],
     'Accent personnalisé': ['Custom accent', 'Acento personalizado', 'لون مخصص'],
     'Couleur libre': ['Custom color', 'Color personalizado', 'لون مخصص'],
@@ -303,17 +302,36 @@ function render() {
         c.shadowColor = '#00000047';
         c.shadowBlur = 36;
         c.shadowOffsetY = 10;
-        box(x, y, w, 120, 24, dark);
+        // The plate carries the year: its lower edge fills up month after month.
+        c.save();
+        c.beginPath();
+        c.roundRect(x, y, w, 120, 24);
+        c.fillStyle = dark;
+        c.fill();
+        c.shadowColor = 'transparent';
+        c.clip();
+        c.fillStyle = edge;
+        c.fillRect(x, y + 116, w, 4);
+        c.fillStyle = accent;
+        const filled = (w * n) / 12;
+        c.fillRect(lang === 'ar' ? x + w - filled : x, y + 116, filled, 4);
+        c.restore();
         c.shadowColor = 'transparent';
         c.shadowBlur = c.shadowOffsetY = 0;
-        brand(x + 32, y + 60, 46);
-        txt(title, x + 102, y + 44, 38, 750, white, inner, 'left', -0.6);
-        txt(line, x + 102, y + 84, 23, 500, muted, inner);
+        brand(x + 32, y + 58, 44);
+        txt(title, x + 102, y + 42, 38, 780, white, inner, 'left', -0.6);
+        txt(line, x + 102, y + 81, 23, 500, muted, inner);
     } else {
         c.fillStyle = dark;
         c.fillRect(0, 0, W, H);
+        // The same light as the presentation it frames.
+        const light = c.createLinearGradient(0, 0, 1150, 620);
+        light.addColorStop(0, accent + '17');
+        light.addColorStop(1, accent + '00');
+        c.fillStyle = light;
+        c.fillRect(0, 0, W, H);
         brand(42, 63, 40);
-        txt(title, 100, 64, 36, 750, white, 1000, 'left', -0.6);
+        txt(title, 100, 64, 38, 800, white, 1000, 'left', -0.6);
         txt(episode, 1880, 64, 25, 500, muted, 600, 'right');
         cut(40, 126, 1472, 828);
         cut(1536, 126, 344, 612);
@@ -421,7 +439,7 @@ window.addEventListener('focus', render);
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refresh();
 });
-$('save').onclick = async () => {
+async function save() {
     refresh();
     await face;
     render();
@@ -429,5 +447,16 @@ $('save').onclick = async () => {
     a.href = layer.toDataURL();
     a.download = (duo ? '02-HBTRK' : '01-Camera') + '-' + $('year').value + '-' + pad($('month').value) + '.png';
     a.click();
+}
+$('save').onclick = save;
+$('saveAll').onclick = async () => {
+    const current = duo;
+    for (const scene of [true, false]) {
+        choose(scene);
+        await save();
+        // Browsers drop a second download started in the same instant.
+        await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+    choose(current);
 };
 render();

@@ -22,6 +22,7 @@ import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
+import { prayerLabels, prayerNames, prayerTimes } from './src/prayer.mjs';
 
 import { validEpisodes } from './src/episode.mjs';
 let recapModules;
@@ -2908,7 +2909,13 @@ const sideRail = document.getElementById('sideRail');
 const headerBrand = document.querySelector('.app-header-brand');
 const calendarContext = document.getElementById('calendarContext');
 function syncCalendarContext(){
-    if(homePage.classList.contains('hidden')) return;
+    if(homePage.classList.contains('hidden')){
+        // On a computer the bar repeats the title once it has scrolled away.
+        const gone = !phoneViewport.matches && dayTitle.getBoundingClientRect().bottom < deskTools.getBoundingClientRect().top+20;
+        const label = gone ? dayTitle.textContent.replace(/\s+/g,' ').trim() : '';
+        if(calendarContext.textContent !== label) calendarContext.textContent = label;
+        return;
+    }
     const card = expandedMonthKey && homePage.querySelector('.is-expanded.month-task-card');
     let label = '';
     if(card){
@@ -3000,14 +3007,38 @@ function applyLayout(){
         actionDock.append(noteScope,workScope,burgerBtn);
         deskTools.before(headerBrand);
     } else {
-        sideRail.append(headerBrand,dayMode.rail,calendarSwitch,burgerBtn);
+        sideRail.append(headerBrand,dayMode.rail,recapGroup,calendarSwitch,burgerBtn);
         deskTools.append(noteScope,workScope,bottomNav,actionDock);
     }
 }
 const calendarSwitch = document.createElement('button');
 calendarSwitch.type = 'button';
-calendarSwitch.className = 'rail-button';
+calendarSwitch.className = 'rail-button rail-switch';
 calendarSwitch.onclick = ()=>menuCalendar.onclick();
+// The reports of the period on screen, one click away on a computer.
+const recapGroup = document.createElement('div');
+recapGroup.className = 'rail-group';
+recapGroup.setAttribute('role','group');
+const recapButtons = ['chart','trend'].map((name,yearly)=>{
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rail-button';
+    button.append(icon(name),'');
+    button.onclick = ()=>{
+        if(!initialSynced) return;
+        const [year,month] = shownPeriod();
+        if(yearly) openYearModal(year);
+        else openMonthModal(year,month);
+    };
+    recapGroup.append(button);
+    return button;
+});
+function shownPeriod(){
+    if(!dayPage.classList.contains('hidden') && focusedDateKey) return [Number(focusedDateKey.slice(0,4)),Number(focusedDateKey.slice(5,7))-1];
+    if(expandedMonthKey) return expandedMonthKey.split('-').map(Number);
+    const now = new Date();
+    return [now.getFullYear(),now.getMonth()];
+}
 
 function placeControls(){
     const day = !dayPage.classList.contains('hidden');
@@ -3020,7 +3051,7 @@ function placeControls(){
     const away = !day || dayPage.hasAttribute('data-permanent');
     bottomStack.classList.toggle('is-away',away);
     deskTools.classList.toggle('is-away',away);
-    if(!day) requestAnimationFrame(syncCalendarContext);
+    requestAnimationFrame(syncCalendarContext);
     actionDock.hidden = false;
     noteScope.hidden = !showNotes;
     const notes = day && showNotes && dayHabitsList.querySelector('.month-notes');
@@ -3032,6 +3063,12 @@ function placeControls(){
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
     if(!phone){
+        recapGroup.setAttribute('aria-label',t('Bilans'));
+        ['Bilan du mois','Bilan de l’année'].forEach((name,index)=>{
+            const button = recapButtons[index];
+            button.title = t(name);
+            button.lastChild.data = t(name);
+        });
         const label = t(day ? 'Calendrier' : 'Vue Jour');
         if(calendarSwitch.title !== label){
             calendarSwitch.title = label;
@@ -4229,6 +4266,7 @@ function updateOptions(translate = false){
     }
     document.getElementById('gestureHelp').hidden = !swipeSettings.some(select=>select.value === 'flag');
     document.getElementById('menuPlans').hidden = !modes.includes('schedule');
+    document.querySelector('.prayer-links').hidden = !modes.includes('schedule');
     document.getElementById('menuJobs').hidden = !modes.includes('badging');
     for(const id of ['menuGoals','addHabitBtn']){
         document.getElementById(id).hidden = !modes.includes('habits');
@@ -4782,10 +4820,10 @@ async function displayRecap(period, config, focus){
     const {root,host,title,closeBtn} = config;
     title.textContent = stats.annual ? period : monthNameLong(Number(period.slice(5)) - 1) + ' ' + period.slice(0,4);
     root.dataset.year = period.slice(0,4);
-    config.subtitle.textContent = t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel');
+    config.subtitle.replaceChildren(recapNode('span',t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel')));
     if(stats.current){
         const dateFormat = new Intl.DateTimeFormat(locale(),{day:'numeric', month:'short',timeZone:'UTC'});
-        config.subtitle.textContent += ' · ' + dateFormat.format(new Date(stats.start)) + ' – ' + dateFormat.format(new Date(stats.end));
+        config.subtitle.append(recapNode('bdi',dateFormat.format(new Date(stats.start)) + ' – ' + dateFormat.format(new Date(stats.end))));
     }
     if(focus){
         syncModeToggleVisual(config.tabs,'overview');
@@ -4813,17 +4851,32 @@ async function displayRecap(period, config, focus){
     if(stats.yearGoals){
         stats.yearGoalsTitle = yearGoalsTitle(stats);
     }
-    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes});
+    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes,
+        answer:(question,text)=>answerPrompt(stats,config,question,text)});
     root.classList.remove('hidden');
     root.classList.add('flex');
     config.presentation.update(stats,data.monthlyNotes || {});
     config.syncLabels();
+    config.syncSteps();
     if(focus){
         enter(root.querySelector('.summary-card'));
         host.querySelector('[data-view=overview]')?.classList.add('play-chart');
         host.scrollTop = 0;
         requestAnimationFrame(() => closeBtn.focus({preventScroll:true}));
     }
+}
+
+// The question and its answer become one reflection of the month they are about.
+async function answerPrompt(stats,config,question,text){
+    if(!initialSynced) return false;
+    const month = stats.end.slice(0,7);
+    const list = [...(data.monthlyNotes?.[month] || []),{id:makeTaskId(),text:question+'\n'+text,kind:'reflection'}];
+    data.monthlyNotes = {...data.monthlyNotes,[month]:list};
+    if(!await persistDebounced(0)) return false;
+    refreshNotes(month);
+    showToast(t('Réponse ajoutée aux notes du mois.'));
+    displayRecap(stats.period,config,false);
+    return true;
 }
 
 function openMonthModal(year, month, {focus=true} = {}){
@@ -5015,7 +5068,31 @@ function bindRecap(root,host,title,prefix){
     const subtitle = recapNode('p', '', 'recap-subtitle');
     const heading = recapNode('div', undefined, 'recap-title-group');
     title.replaceWith(heading);
-    heading.append(title,subtitle);
+    const names = recapNode('div');
+    names.append(title,subtitle);
+    const steps = [-1,1].map(step=>{
+        const button = recapNode('button',undefined,'note-action');
+        button.type = 'button';
+        button.append(icon('next'));
+        button.onclick = ()=>displayRecap(shiftPeriod(step),config,false);
+        return button;
+    });
+    heading.append(steps[0],names,steps[1]);
+    function shiftPeriod(step){
+        const {year,month} = root.dataset;
+        return prefix === 'year' ? String(Number(year)+step) : formatDateKey(new Date(Number(year),Number(month)+step,1)).slice(0,7);
+    }
+    // Reports read the past: nothing to open beyond the current period.
+    function syncSteps(){
+        const today = formatDateKey(new Date());
+        steps.forEach((button,index)=>{
+            const label = t(index ? 'Période suivante' : 'Période précédente');
+            button.title = label;
+            button.setAttribute('aria-label',label);
+            const target = shiftPeriod(index ? 1 : -1);
+            button.disabled = target > today.slice(0,target.length);
+        });
+    }
     prettyBtn.prepend(icon('screen'));
     downloadBtn.prepend(icon('download'));
     const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
@@ -5090,7 +5167,8 @@ function bindRecap(root,host,title,prefix){
         const suffix = page ? '-'+host.dataset.slide+'-'+page.querySelector('.stage-number').textContent.split(' / ')[0] : '';
         return downloadSummaryPng({host,downloadBtn,page,filename:'HBTRK-'+title.textContent.trim()+suffix+'.png'});
     };
-    return {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,prepare,get presentation(){return presentation;},syncLabels};
+    const config = {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,prepare,get presentation(){return presentation;},syncLabels,syncSteps};
+    return config;
 }
 const monthConfig = bindRecap(monthModal,monthSummary,monthModalTitle,'month');
 const yearConfig = bindRecap(yearModal,yearSummary,yearModalTitle,'year');
@@ -5246,6 +5324,11 @@ const workUI = createWorkUI({
     bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
+    prayers:date=>{
+        if(!preferences.prayer.on) return [];
+        const times = prayerTimes(date,preferences.prayer);
+        return prayerNames.map(name=>({name:t(prayerLabels[name]),minutes:times[name]}));
+    },
     preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
@@ -5278,6 +5361,32 @@ menuStudio.onclick=()=>{
 };
 menuPlans.prepend(icon('calendar'));
 menuPlans.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.managePlans(); };
+const menuPrayer = document.getElementById('menuPrayer');
+const prayerToggle = document.getElementById('prayerToggle');
+menuPrayer.prepend(icon('prayer'));
+function savePrayer(value){
+    savePreference('prayer',value);
+    syncPrayer();
+    workUI.refresh();
+}
+function syncPrayer(){
+    prayerToggle.checked = preferences.prayer.on;
+    menuPrayer.querySelector('small').textContent = preferences.prayer.place?.name || '';
+}
+async function openPrayer(){
+    closeNavPanel();
+    try {
+        const {openPrayerSettings} = await import('./src/prayer-ui.mjs');
+        openPrayerSettings({t,read:()=>preferences.prayer,save:savePrayer,today:()=>formatDateKey(new Date())});
+    } catch { showToast(t('Recherche indisponible. Vérifie ta connexion.'),'error'); }
+}
+menuPrayer.onclick = openPrayer;
+// Without a town there is nothing to show yet: the switch opens the search.
+prayerToggle.onchange = ()=>{
+    if(!preferences.prayer.place){ prayerToggle.checked = false; openPrayer(); return; }
+    savePrayer({...preferences.prayer,on:prayerToggle.checked});
+};
+syncPrayer();
 const menuJobs = document.getElementById('menuJobs');
 menuJobs.prepend(icon('clock'));
 menuJobs.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.manageJobs(); };
@@ -5337,6 +5446,7 @@ const goalUI = createGoalUI({
     readPlans:() => data.monthlyGoals,
     readHabits:() => data.habits,
     progress:month => recapStats(month).goal.rows,
+    rates:month => new Map(recapStats(month).rows.map(row=>[row.habit.id,row])),
     yearTrophies:() => yearTrophies(data.yearGoals),
     hideYearTrophy:async (id,hidden) => {
         const goal = data.yearGoals?.[id];
@@ -5974,6 +6084,7 @@ function initLocalPreview(){
     bindDevice();
     launched = runLaunch({
         mark:document.getElementById('launchMark'),
+        calm:document.documentElement.dataset.motion === 'reduced',
         ready:() => !document.documentElement.classList.contains('opening') || authModal.classList.contains('flex'),
         target:() => headerEl.classList.contains('hidden') ? null : appTitle.querySelector('.brand-wordmark'),
         reveal:() => {

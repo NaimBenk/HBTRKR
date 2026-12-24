@@ -169,6 +169,12 @@
   position:absolute; inset-inline:0; height:2px; transform:translateY(-1px); z-index:1; pointer-events:none;
   background:var(--accent); color:transparent; font-size:0; box-shadow:0 0 0 1px var(--panel);
 }
+.schedule-prayer { position:absolute; inset-inline:0; height:0; border-top:1px dashed color-mix(in srgb,var(--frost-ink) 46%,transparent); pointer-events:none; }
+.schedule-scale { position:relative; }
+.schedule-scale .is-hidden { color:transparent; }
+.schedule-scale .scale-prayer:not(:first-child) { position:absolute; inset-inline:0; height:auto; translate:0 -50%; display:grid; gap:.14rem; color:var(--frost-ink); font-size:.66rem; }
+.scale-prayer bdi { font-weight:500; color:var(--frost-muted); }
+.schedule-notch { position:absolute; inset-inline-end:0; z-index:2; width:4px; height:10px; translate:0 -5px; border-start-start-radius:4px; border-end-start-radius:4px; background:var(--frost-ink); opacity:.72; pointer-events:none; }
 .schedule-now::before { content:""; position:absolute; inset-inline-start:0; top:-3px; width:8px; height:8px; border-radius:50%; background:inherit; }
 .work-form textarea { resize:vertical; line-height:1.35; }
 .schedule-slot.short { padding-block:0; font-size:.7rem; white-space:nowrap; text-overflow:ellipsis; }

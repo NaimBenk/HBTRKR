@@ -10,7 +10,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, yearTrophies = () => [], hideYearTrophy, enabled, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, rates = () => new Map(), yearTrophies = () => [], hideYearTrophy, enabled, savePlan, createId }){
     const prompted = new Set();
     dismissOutside(dialog,()=>{
         const form = dialog.querySelector('form');
@@ -93,6 +93,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         const byHabit = new Map(current.map(item=>[findHabit(item)?.id,item]));
         const archived = node('details',null,'archived-choices');
         archived.append(node('summary',t('Reprendre une habitude')));
+        const scores = month <= todayMonth() ? rates(month) : new Map();
         for(const habit of readHabits()){
             const goal = byHabit.get(habit.id);
             const resume = !goal && canResume(habit) && habit.deletedAt && habit.deletedAt <= (past ? month+'-01' : today());
@@ -101,13 +102,25 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             const check = node('input');
             check.type = 'checkbox';
             check.checked = draft?.snapshot === previous && draft.checks.has(habit.id) ? draft.checks.get(habit.id) : !!goal;
-            label.append(check,node('span',habit.name));
+            const name = node('span',habit.name);
+            name.dir = 'auto';
+            label.append(check,icon('star'),name);
+            const score = scores.get(habit.id);
+            if(score?.planned) label.append(node('bdi',score.done+' / '+score.planned,'goal-choice-rate'));
+            check.addEventListener('change',()=>count());
             (resume ? archived : choices).append(label);
             options.push({check,habit,goal,resume});
         }
         const body = node('div',null,'goal-setup');
         if(archived.children.length > 1) choices.append(archived);
-        if(options.length) body.append(node('p',t('Choisis tes habitudes à mettre en avant.'),'frost-muted'),choices);
+        const chosen = node('bdi',null,'goal-count');
+        const count = ()=>{ chosen.textContent = options.filter(({check})=>check.checked).length || ''; };
+        if(options.length){
+            const lead = node('p',t('Choisis tes habitudes à mettre en avant.'),'frost-muted');
+            lead.append(chosen);
+            body.append(lead,choices);
+            count();
+        }
         const input = node('textarea', null, 'goal-input');
         input.rows = 2;
         const initialText = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
@@ -116,7 +129,16 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         input.placeholder = t(past ? 'Une par ligne, uniquement pour ce mois.' : month > todayMonth()
             ? 'Une habitude par ligne, à partir du premier jour du mois.' : 'Une habitude par ligne, à partir d’aujourd’hui.');
         label.append(input);
-        body.append(label);
+        // New habits stay folded: most months only need a star or two.
+        const fresh = node('details',null,'goal-fresh');
+        const summary = node('summary',t('Nouvelles habitudes quotidiennes'));
+        summary.prepend(icon('add'));
+        label.firstChild.remove();
+        input.setAttribute('aria-label',t('Nouvelles habitudes quotidiennes'));
+        fresh.open = !options.length || !!input.value;
+        fresh.ontoggle = ()=>{ if(fresh.open && dialog.open) input.focus({preventScroll:true}); };
+        fresh.append(summary,label);
+        body.append(fresh);
         function navigate(target){
             if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(target) || target > todayMonth() || target < '1900-01' || target === month) return;
             if(input.value !== initialText || options.some(({check,goal})=>check.checked !== !!goal)){

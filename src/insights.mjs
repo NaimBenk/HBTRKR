@@ -1,5 +1,5 @@
 // Phrases are selected from actual counts. A missing comparison isn't a zero.
-export function insights(stats, t){
+export function insights(stats, t, dayName = String){
     const overview = [], rhythm = [], tasks = [];
     function add(list, key, values = {}){
         let template = t(key);
@@ -21,6 +21,9 @@ export function insights(stats, t){
     else add(overview,'Ton taux varie de moins de cinq points. Qu’est-ce qui a changé derrière cette stabilité ?');
     if(rise) add(overview,'« {name} » progresse de {n} points. Quelle méthode pourrais-tu reprendre ailleurs ?',{name:rise.habit.name,n:rise.delta});
     if(fall) add(overview,'« {name} » recule de {n} points. Essaie de l’associer à un geste déjà régulier.',{name:fall.habit.name,n:-fall.delta});
+    const near = !stats.current && (stats.rows || []).filter(row=>row.planned >= 8 && row.planned > row.done && row.planned-row.done <= 2)
+        .sort((a,b)=>(a.planned-a.done)-(b.planned-b.done))[0];
+    if(near) add(overview,'« {name} » : {done} sur {planned}. Qu’est-ce qui a rendu cette habitude presque automatique ?',{name:near.habit.name,done:near.done,planned:near.planned});
     if(goal.pending) add(overview,'Il reste des objectifs à évaluer. Quel résultat concret te permettra de trancher ?');
     else if(goal.planned && goal.done === goal.planned) add(overview,'Tous les objectifs évalués sont atteints. Quelle routine veux-tu garder ?');
     else if(goal.planned) add(overview,'Pour un objectif manqué, définis la plus petite étape réalisable cette semaine.');
@@ -33,6 +36,12 @@ export function insights(stats, t){
         if(gap >= 10) add(rhythm,'Le week-end est en retrait de {n} points. Essaie un repère lié au réveil plutôt qu’à une heure fixe.',{n:gap});
         else if(gap <= -10) add(rhythm,'Le week-end est en avance de {n} points. Quel créneau peux-tu aussi protéger en semaine ?',{n:-gap});
         else add(rhythm,'Semaine et week-end sont proches. Quelle routine fonctionne dans les deux contextes ?');
+    }
+    const days = (stats.weekdays || []).map((day,index)=>({...day,index})).filter(day=>day.planned >= 3);
+    if(days.length >= 5){
+        const low = days.reduce((a,b)=>b.percent < a.percent ? b : a), high = days.reduce((a,b)=>b.percent > a.percent ? b : a);
+        if(high.percent-low.percent >= 15) add(rhythm,'Ton point fragile : {low}, {n} %. Ton meilleur jour : {high}, {top} %. Que peux-tu alléger le premier ?',
+            {low:dayName(low.index),high:dayName(high.index),n:low.percent,top:high.percent});
     }
     if(longest >= 2) add(rhythm,'Ta meilleure série compte {n} jours complets. Que s’est-il passé juste avant cette série ?',{n:longest});
     if(task.planned){

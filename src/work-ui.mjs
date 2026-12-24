@@ -43,7 +43,7 @@ const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
     ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe}){
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,prayers = () => []}){
     let selectedJob = '', showAll = false, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -710,6 +710,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         };
         for(let h=0;h<24;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
+        for(const {name,minutes} of prayers(dates.includes(now) ? now : dates[0])){
+            const label = el('span','scale-prayer');
+            label.style.top = minutes/1440*100+'%';
+            label.append(el('b','',name),el('bdi','',timeText(minutes)));
+            // The hour next to it steps aside.
+            for(const hour of [Math.floor(minutes/60),Math.ceil(minutes/60)]){
+                if(Math.abs(hour*60-minutes) < 19) scale.children[hour]?.classList.add('is-hidden');
+            }
+            scale.append(label);
+        }
         // Only crowded days need extra width. Other days retain their usual size.
         grid.style.gridTemplateColumns=columns.map(items=>{
             const lanes=Math.max(1,...items.map(item=>item.lanes));
@@ -731,6 +741,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const line=el('time','schedule-now');
                 updateTime(line);
                 column.append(line);
+            }
+            // The line passes behind the slots and its name sits in the margin: nothing is written over an activity.
+            for(const {name,minutes} of prayers(key)){
+                const line = el('time','schedule-prayer');
+                line.style.top = minutes/1440*100+'%';
+                line.dateTime = timeText(minutes);
+                line.title = name+' · '+timeText(minutes);
+                const notch = el('i','schedule-notch');
+                notch.style.top = line.style.top;
+                column.append(line,notch);
             }
             const add = action(t('Ajouter un créneau'),()=>editSlot(key),null,'schedule-key');
             add.setAttribute('aria-label',t('Ajouter un créneau')+' · '+dateLabel(key,{weekday:'long'}));

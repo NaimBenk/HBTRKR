@@ -19,12 +19,16 @@ test('recap prompts use observed counts, actual names and comparable periods',()
     assert.equal(tasks.length,3);
     const few=insights({...base,done:1,planned:2,rise:null,fall:null},s=>s);
     assert.doesNotMatch(few.overview.join(' '),/points/);
+    const days = [90,88,40,85,92,80,70].map(percent=>({planned:4,percent}));
+    const more = insights({...base,weekdays:days,rows:[{habit:{name:'Lecture'},planned:30,done:29}]},s=>s,index=>'j'+index);
+    assert.match(more.rhythm.join(' '),/j2, 40 %.*j4, 92 %/);
+    assert.match(more.overview.join(' '),/Lecture.*29 sur 30/);
     assert.deepEqual(insights({future:true},s=>s).rhythm,[]);
 });
 test('localized prompts cover no history, missing data, high and low recovery, tasks and goals',()=>{
     const scenarios = [{future:true},...Array.from({length:10},(_,i)=>({...base,planned:i,done:i<5?Math.min(i,1):i===5?5:i===6?0:4,
         delta:i===4?null:i===7?-14:i===8?3:12,goal:{planned:i,done:i%2?i:0,pending:i%3===0?1:0},
-        recovery:{planned:i,percent:i*10},weekend:{planned:i,percent:i*11},task:i===5?{planned:1,done:1,priority:{planned:0}}:base.task}))];
+        recovery:{planned:i,percent:i*10},weekend:{planned:i,percent:i*11},weekdays:[90,88,40,85,92,80,70].map(percent=>({planned:4,percent})),rows:[{habit:{name:'x'},planned:30,done:29}],task:i===5?{planned:1,done:1,priority:{planned:0}}:base.task}))];
     for(const stats of scenarios){
         for(const language of ['en','es','ar']){
             const out=insights(stats,key=>{

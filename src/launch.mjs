@@ -2,7 +2,7 @@
 // only decides when it ends: the finished wordmark then flies to the header.
 const wait = delay => new Promise(resolve=>setTimeout(resolve,delay));
 
-export function runLaunch({mark,ready,target,reveal,limit=3200}){
+export function runLaunch({mark,ready,target,reveal,calm=false,limit=15000}){
     if(!mark) return Promise.resolve();
     if(mark.getClientRects().length===0){ mark.remove(); return Promise.resolve(); }
     const life = new AbortController();
@@ -25,7 +25,7 @@ export function runLaunch({mark,ready,target,reveal,limit=3200}){
         const place = target();
         const from = logo.getBoundingClientRect();
         const to = place?.getBoundingClientRect();
-        const landing = !quick && from.width && to?.width;
+        const landing = !quick && !calm && from.width && to?.width;
         const playing = [mark.querySelector('.launch-shade').animate([{opacity:1},{opacity:0}],
             {duration:quick ? 140 : 280,delay:quick ? 0 : 70,easing:'ease-out',fill:'both'})];
         if(landing){
@@ -34,7 +34,7 @@ export function runLaunch({mark,ready,target,reveal,limit=3200}){
             const x = to.left+to.width/2-from.left-from.width/2, y = to.top+to.height/2-from.top-from.height/2;
             playing.push(logo.animate([{transform:'none'},{transform:'translate('+x+'px,'+y+'px) scale('+scale+')'}],
                 {duration:440,easing:'cubic-bezier(.5,.02,.12,1)',fill:'both'}));
-        } else playing.push(logo.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(1.06)'}],
+        } else playing.push(logo.animate([{opacity:1,transform:'none'},{opacity:0,transform:calm ? 'none' : 'scale(1.06)'}],
             {duration:quick ? 120 : 240,easing:'ease-out',fill:'both'}));
         // The waiting pulse may be anywhere in its cycle: bring it back to full first.
         const word = mark.querySelector('.launch-word');

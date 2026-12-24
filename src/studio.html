@@ -9,39 +9,44 @@
         <script type="module" src="studio.mjs"></script>
     </head>
     <body>
-        <section class="row">
-            <label>Titre<input id="titleInput" maxlength="26" value="Le récap" dir="auto" /></label
-            ><label>Mois<select id="month"></select></label
-            ><label>Année<input type="number" id="year" min="1900" max="2099" /></label
-            ><label>Saison (facultatif)<input type="number" id="season" min="1" max="99" placeholder="—" /></label
-            ><label
-                >Langue<select id="language">
-                    <option value="fr">Français</option>
-                    <option value="en">English</option>
-                    <option value="ar">العربية</option>
-                    <option value="es">Español</option>
-                </select></label
-            ><label>Police<select id="font"></select></label>
-        </section>
         <div class="layout">
             <aside>
-                <h2>Apparence HBTRK</h2>
-                <div id="themes" class="pair" role="group" aria-label="Thème"></div>
-                <h3>Palettes</h3>
+                <h2>Épisode</h2>
+                <div class="fields">
+                    <label class="wide">Titre<input id="titleInput" maxlength="26" value="Le récap" dir="auto" /></label
+                    ><label>Mois<select id="month"></select></label
+                    ><label>Année<input type="number" id="year" min="1900" max="2099" /></label
+                    ><label>Saison<input type="number" id="season" min="1" max="99" placeholder="—" /></label
+                    ><label
+                        >Langue<select id="language">
+                            <option value="fr">Français</option>
+                            <option value="en">English</option>
+                            <option value="ar">العربية</option>
+                            <option value="es">Español</option>
+                        </select></label
+                    >
+                </div>
+                <h2>Apparence</h2>
+                <div id="themes" class="pair segmented" role="group" aria-label="Thème"></div>
                 <div id="palettes" class="pair palette-grid" role="group" aria-label="Palettes"></div>
-                <h3>Réussi · accent</h3>
-                <div id="success" class="swatches" role="group" aria-label="Réussi"></div>
+                <h3>Couleur principale</h3>
+                <div class="swatch-row">
+                    <div id="success" class="swatches" role="group" aria-label="Réussi"></div>
+                    <label class="custom" title="Couleur libre"
+                        ><input type="checkbox" id="free" aria-label="Accent personnalisé" /><input
+                            type="color" id="accent" value="#81e9bb" aria-label="Couleur libre"
+                    /></label>
+                </div>
                 <h3>Raté · aperçu du graphique</h3>
                 <div id="missed" class="swatches" role="group" aria-label="Raté"></div>
-                <label class="custom"
-                    ><input type="checkbox" id="free" />Accent personnalisé
-                    <input type="color" id="accent" value="#81e9bb" aria-label="Couleur libre"
-                /></label>
+                <label class="font">Police<select id="font"></select></label>
             </aside>
             <main>
                 <nav>
-                    <button id="solo">Pleine caméra</button><button id="duo">HBTRK + caméra</button
-                    ><button id="save">Exporter le PNG</button>
+                    <div class="segmented">
+                        <button id="duo">HBTRK + caméra</button><button id="solo">Pleine caméra</button>
+                    </div>
+                    <button id="saveAll">Les deux scènes</button><button id="save">Exporter le PNG</button>
                 </nav>
                 <canvas id="screen" dir="ltr" width="1920" height="1080"></canvas>
                 <p>

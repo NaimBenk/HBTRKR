@@ -41,11 +41,10 @@
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
     /* Launch: the tick is drawn while the 31 days of the month light up, then it
        slides into the wordmark. src/launch.mjs flies the result to the header. */
-    #launchMark { display:none; }
-    @media(prefers-reduced-motion:no-preference) {
-      :root:not([data-motion=reduced]) #launchMark {
+    @media all {
+      #launchMark {
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center; pointer-events:none;
-        direction:ltr; color:var(--frost-ink); animation:launch-safety .3s 9s both;
+        direction:ltr; color:var(--frost-ink); animation:launch-safety .3s 20s both;
       }
       .launch-shade { position:absolute; inset:0; background:var(--bg); }
       .launch-shade::after {
@@ -63,6 +62,13 @@
       .launch-word path { fill:currentColor; animation:launch-letter .3s cubic-bezier(.16,.9,.25,1) calc(.52s + var(--i)*.035s) both; }
       .launch-word { animation:launch-breathe 1.5s ease-in-out 1.7s infinite; }
     }
+    /* Reduced motion: the logo is still there while the data loads, it just fades in. */
+    :root[data-motion=reduced] #launchMark :is(.launch-check,.launch-check path,.launch-word path) { animation:none; }
+    :root[data-motion=reduced] #launchMark .launch-ring { display:none; }
+    :root[data-motion=reduced] #launchMark .launch-logo { animation:launch-fade .45s ease-out both !important; }
+    :root[data-motion=reduced] #launchMark .launch-word { animation:launch-breathe 1.8s ease-in-out 1s infinite !important; }
+    :root[data-motion=reduced] #launchMark .launch-check path + path { opacity:.5; }
+    @keyframes launch-fade { from { opacity:0; } }
     @keyframes launch-draw { from { stroke-dashoffset:1; opacity:0; } 2% { opacity:var(--rest,1); } to { stroke-dashoffset:0; opacity:var(--rest,1); } }
     @keyframes launch-check {
       from { transform:translateX(39.1%) scale(2.2); }
@@ -780,6 +786,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
   <link rel="modulepreload" href="./src/firestore-storage.mjs">
   <link rel="modulepreload" href="./src/task-tree.mjs">
   <link rel="modulepreload" href="./src/work.mjs">
+  <link rel="modulepreload" href="./src/prayer.mjs">
   <link rel="modulepreload" href="./src/holidays.mjs">
   <link rel="modulepreload" href="./src/work-ui.mjs">
   <link rel="modulepreload" href="./src/icons.mjs">
@@ -815,7 +822,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
       const root=document.documentElement;
       const prefs=JSON.parse(localStorage.getItem('hbtrk:appearance'));
       if(prefs?.theme==='light') root.dataset.theme='light';
-      if(prefs?.motion==='reduced') root.dataset.motion='reduced';
+      root.dataset.motion=['full','reduced'].includes(prefs?.motion) ? prefs.motion : matchMedia('(prefers-reduced-motion:reduce)').matches ? 'reduced' : 'full';
       // Colours computed by the last session, so the first frame already matches.
       const boot=JSON.parse(localStorage.getItem('hbtrk:boot'));
       if(boot && boot.theme===(prefs?.theme==='light' ? 'light' : 'dark')){
@@ -894,7 +901,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
   </section>
 
   <main id="homePage" class="pt-20 pb-24 max-w-5xl mx-auto px-4 space-y-10 overflow-auto" aria-label="Calendrier annuel" style="scroll-behavior: smooth;">
-    <div id="appLoading" class="py-24 text-center text-sm frost-muted">Chargement de votre calendrier…</div>
+    <div id="appLoading" class="sr-only" role="status">Chargement de votre calendrier…</div>
   </main>
 
   <div id="dayOverlay" class="hidden fixed inset-0 z-40 dialog-shade"></div>
@@ -1115,6 +1122,11 @@ button { transition-property: color, background-color, border-color, opacity, bo
       <button type="button" class="nav-action" id="menuPlans"><span>Mes plannings</span></button>
       <button type="button" class="nav-action" id="menuJobs"><span>Mes emplois</span></button>
       <button type="button" class="nav-action" id="menuReport" hidden><span>Partager le relevé</span></button>
+    </section>
+    <section class="nav-section prayer-links">
+      <h3>Prière</h3>
+      <button type="button" class="nav-action" id="menuPrayer" aria-haspopup="dialog"><span>Heures de prière</span><small></small></button>
+      <input type="checkbox" id="prayerToggle" class="switch" aria-label="Afficher sur le planning">
     </section>
     <section class="nav-section goals-links">
       <h3>Objectifs</h3>
