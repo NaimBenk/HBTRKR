@@ -143,7 +143,7 @@ test('December and annual reports share a chronologically ordered checklist, eve
         '2026-first':{created:1,text:'First',done:true}
     };
     const december=recap({period:'2026-12',yearGoals});
-    assert.deepEqual(december.yearGoals.map(([id])=>id),['2026-first','2026-later']);
+    assert.deepEqual(december.yearGoals.map(({key})=>key),['2026-first','2026-later']);
     assert.deepEqual(december.yearGoals,recap({period:'2026',yearGoals}).yearGoals);
     assert.deepEqual(recap({period:'2025-12',yearGoals}).yearGoals,[]);
     assert.equal(recap({period:'2026-11',yearGoals}).yearGoals,undefined);

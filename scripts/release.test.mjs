@@ -93,3 +93,16 @@ test('the checked-in release matches the app shell and the logo uses the calenda
     assert.match(app,/appTitle\.onclick = menuCalendar\.onclick;/);
     assert.doesNotMatch(app,/screen\.orientation\.lock|landscape\.toggle/);
 });
+
+test('the shell preloads exactly the modules that app.js imports, without a waterfall',()=>{
+    const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+    const seen=new Set();
+    (function walk(file){
+        for(const [,path] of read(file).matchAll(/^import [^;]*?from '(\.[^']+)'/gm)){
+            const target=new URL(path,'file:///'+file).pathname.slice(1);
+            if(!seen.has(target)){ seen.add(target); walk(target); }
+        }
+    })('app.js');
+    const listed=[...read('index.html').matchAll(/rel="modulepreload" href="\.\/([^"?]+)"/g)].map(m=>m[1]);
+    assert.deepEqual(listed.sort(),[...seen].sort());
+});

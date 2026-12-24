@@ -8,13 +8,15 @@ import { copyAction, renderActions, selectionActions, shiftSelection } from './s
 import { createNotesUI } from './src/notes-ui.mjs';
 import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
+import { runLaunch } from './src/launch.mjs';
+import { saveFile, bindDevice } from './src/device.mjs';
 import { dismissOutside } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
-import { SyncClient } from './src/sync-client.mjs?v=20261218-3';
+import { SyncClient } from './src/sync-client.mjs';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
-import { syncErrorMessage } from './src/sync-errors.mjs';
+import { syncErrorMessage, retryDelay } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, taskParent, treeActions } from './src/task-tree.mjs';
 import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
@@ -29,15 +31,18 @@ function loadRecap(){
 }
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
+import { validYearGoals, applyGoalPatch } from './src/year-goals.mjs';
+import { createYearGoalsUI } from './src/year-goals-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
 let welcomePending = firstVisit();
+let launched = Promise.resolve();
 const t = key => translate(key, preferences.language);
 const locale = () => languages[preferences.language];
 
 let initializeApp;
 let initializeFirestore, memoryLocalCache, doc, onSnapshot, runTransaction, getDocFromServer, deleteField;
-let getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence;
+let initializeAuth, onAuthStateChanged, browserLocalPersistence, indexedDBLocalPersistence;
 let signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail;
 
 async function loadFirestore(){
@@ -53,7 +58,7 @@ async function loadFirebaseSdk(){
     ]);
     ({ initializeApp } = appModule);
     ({
-        getAuth, initializeAuth, onAuthStateChanged, setPersistence, browserLocalPersistence,
+        initializeAuth, onAuthStateChanged, browserLocalPersistence, indexedDBLocalPersistence,
         signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail
     } = authModule);
 }
@@ -197,23 +202,22 @@ function normalizeHabitCompletions(rawCompletions, habits){
     const completions = {};
     if(!rawCompletions || typeof rawCompletions !== 'object' || Array.isArray(rawCompletions)) return completions;
     const canonicalNames = new Map(habits.map(habit => [normalizeHabitName(habit.name), habit.name]));
+    // The same few names come back on every day of every year.
+    const known = new Map();
+    const canonical = rawName => {
+        if(!known.has(rawName)) known.set(rawName,canonicalNames.get(normalizeHabitName(rawName)));
+        return known.get(rawName);
+    };
     Object.entries(rawCompletions).forEach(([dateKey, dayValues]) => {
         if(!isStrictDateKey(dateKey) || !dayValues || typeof dayValues !== 'object' || Array.isArray(dayValues)) return;
         const normalizedDay = Object.create(null);
         Object.entries(dayValues).forEach(([rawName, status]) => {
-            const habitName = canonicalNames.get(normalizeHabitName(rawName));
+            const habitName = canonical(rawName);
             if(habitName && (status === true || status === HABIT_STATUS.DONE)) normalizedDay[habitName] = HABIT_STATUS.DONE;
         });
         if(Object.keys(normalizedDay).length) completions[dateKey] = normalizedDay;
     });
     return completions;
-}
-
-function validYearGoals(goals){
-    return !!goals && typeof goals==='object' && !Array.isArray(goals) &&
-        Object.entries(goals).every(([key,g])=>/^\d{4}-[\w-]{1,128}$/.test(key) &&
-            typeof g?.text==='string' && g.text.trim() && g.text.length<=200 && typeof g.done==='boolean' &&
-            Number.isSafeInteger(g.created));
 }
 
 function normalizeData(raw){
@@ -1040,15 +1044,9 @@ menuExport.onclick = () => {
     if(!initialSynced) return;
     const backup = createBackupPayload();
     const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
-    a.href=url;
-    a.download=`HBTRK-backup-${formatDateKey(new Date())}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(()=>URL.revokeObjectURL(url), 1000);
-    showToast([t('Sauvegarde exportée'),backupSummary(backup.data)].filter(Boolean).join(' · '));
+    saveFile(blob,`HBTRK-backup-${formatDateKey(new Date())}.json`).then(saved=>{
+        if(saved) showToast([t('Sauvegarde exportée'),backupSummary(backup.data)].filter(Boolean).join(' · '));
+    });
     closeNavPanel();
 };
 
@@ -1139,7 +1137,8 @@ function refreshHomeMonthCard(year, month, { animate = true } = {}){
     current.replaceWith(replacement);
     if(animate) revealMonth(replacement,replacement.classList.contains('is-expanded'));
     const wrap = replacement.querySelector('.compact-calendar-wrap');
-    if(wrap) wrap.scrollLeft = scrollLeft;
+    // Writing the default position would force a layout of the whole calendar.
+    if(wrap && scrollLeft) wrap.scrollLeft = scrollLeft;
     return replacement;
 }
 
@@ -2419,7 +2418,7 @@ function bindTaskRow(row, task, shell, button){
         syncRenderedTaskState(task);
         markChange(button,task.status === TASK_STATUS.DONE);
         refreshCompactProgress(task.date);
-        persistDebounced(120,{check:{task:task.id}});
+        persistDebounced(GROUPED_DELAY,{check:{task:task.id}});
     };
     bindTaskKeyboardShortcuts(button, task);
     bindTaskPointerGestures({ row, activationElement:button, revealElement:shell, task });
@@ -3076,14 +3075,24 @@ function setSyncStatus(state, detail = ''){
     updateUndoButton();
 }
 
+// Every flush costs two reads, two writes and one listener read, however many
+// checks it carries. Wait for a short pause between checks: the local journal is
+// already durable, and hiding or closing the page still sends immediately.
+const GROUPED_DELAY = 1500;
+const GROUPED_LIMIT = 6000;
+let persistSince = 0;
 function cancelScheduledPersistence(){
     clearTimeout(persistTimer);
     persistTimer = null;
+    persistSince = 0;
 }
 
 function schedulePersistenceFlush(delay = 120){
-    cancelScheduledPersistence();
-    persistTimer = window.setTimeout(flushPersistence, Math.max(0, delay));
+    const now = Date.now();
+    const since = persistTimer ? persistSince : now;
+    clearTimeout(persistTimer);
+    persistSince = since;
+    persistTimer = window.setTimeout(flushPersistence, Math.max(0, Math.min(delay, since + GROUPED_LIMIT - now)));
 }
 
 function resetScheduledPersistence(){
@@ -3160,12 +3169,7 @@ syncStatus.addEventListener('click', () => {
     const conflicts = syncClient?.savedConflicts();
     if(!conflicts?.length){ retrySynchronization(); return; }
     const blob = new Blob([JSON.stringify({ format:'HBTRK_SYNC_RECOVERY', conflicts }, null, 2)], { type:'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'HBTRK-modifications-en-conflit.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveFile(blob,'HBTRK-modifications-en-conflit.json');
 });
 syncStatus.addEventListener('keydown', event => {
     if(syncStatus.tabIndex !== 0 || !['Enter', ' '].includes(event.key)) return;
@@ -3294,6 +3298,18 @@ window.addEventListener('offline', () => {
     if(currentUser) setSyncStatus('offline', 'Hors ligne. Les changements sont conservés localement et seront synchronisés automatiquement.');
 });
 document.addEventListener('freeze', () => { flushPersistence(); });
+// A tab left in the background would otherwise download the whole calendar again
+// for every change made on another device. Returning costs a single read.
+const BACKGROUND_LISTEN = 5 * 60000;
+let backgroundTimer = null;
+function pauseBackgroundListener(){
+    clearTimeout(backgroundTimer);
+    if(!document.hidden) return;
+    backgroundTimer = window.setTimeout(() => {
+        if(document.hidden && unsubSnap && !syncClient?.inFlight) clearRealtimeSubscription();
+    }, BACKGROUND_LISTEN);
+}
+document.addEventListener('visibilitychange', pauseBackgroundListener);
 // One transaction can publish a cache revision and acknowledge many journal
 // keys. Fold those notifications into one reconciliation per receiving tab.
 let syncStorageTimer;
@@ -3441,7 +3457,7 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
     scheduleHabitRefresh(h, dateKey);
     if (typeof onChanged === 'function') onChanged();
     updateDayCell(dateKey);
-    persistDebounced(120,{check:{name:h.name,date:dateKey}});
+    persistDebounced(GROUPED_DELAY,{check:{name:h.name,date:dateKey}});
     };
     return btn;
 }
@@ -4092,6 +4108,18 @@ function applyPreferences(changed){
     if(init || ['theme','success','missed'].includes(changed)) applyStatusColors(root);
     if(translate || ['theme','success','missed'].includes(changed)) renderStatusSettings();
     if(translate || ['modes','modeOrder','theme','palette','lightPalette','swipeLeft','swipeRight'].includes(changed)) updateOptions(translate);
+    if(init || ['theme','palette','lightPalette','success','missed'].includes(changed)) rememberBootColors(root);
+}
+
+// Read by the inline script of index.html, before any module is loaded.
+function rememberBootColors(root){
+    const vars = {};
+    for(const name of ['--success-bg','--success-ink','--success-edge','--missed-bg','--missed-ink','--missed-edge','--accent-rgb']){
+        vars[name] = root.style.getPropertyValue(name);
+    }
+    const boot = JSON.stringify({theme:root.dataset.theme,palette:root.dataset.palette,vars,
+        bg:document.querySelector('meta[name="theme-color"]').content});
+    try { if(localStorage.getItem('hbtrk:boot')!==boot) localStorage.setItem('hbtrk:boot',boot); } catch {}
 }
 
 function applyStatusColors(root){
@@ -4183,16 +4211,10 @@ replayWelcome.onclick = ()=>{
     showWelcome({preferences,t,apply:setVisibleModes,replay:true});
 };
 function startPrompts(){
-    const launch=document.getElementById('launchMark')?.getAnimations?.().find(a=>a.animationName==='launch-fade');
-    if(launch && launch.playState!=='finished'){
-        const user=currentUser?.uid;
-        const resume=()=>{
-            if(initialSynced && currentUser?.uid===user && !document.querySelector('dialog[open]')) showOpeningPrompt();
-        };
-        launch.finished.then(resume,resume);
-        return;
-    }
-    showOpeningPrompt();
+    const user=currentUser?.uid;
+    launched.then(()=>{
+        if(initialSynced && currentUser?.uid===user && !document.querySelector('dialog[open]')) showOpeningPrompt();
+    });
 }
 function showOpeningPrompt(){
     if(!welcomePending) return goalUI.maybePrompt();
@@ -4538,7 +4560,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         if(notes) preferredNoteDay ??= d.getDate();
         const firstLine = monthly ? month : weekday+' '+day;
         const secondLine = monthly ? year : (preferences.language === 'es' ? 'de ' : '')+month;
-        dayTitle.replaceChildren(firstLine,document.createElement('br'),secondLine);
+        dayTitle.replaceChildren(firstLine+' ',document.createElement('br'),secondLine);
         dayTitle.setAttribute('aria-label',monthly ? month+' '+year : parts.map(part=>part.value).join(''));
         dayTitleSub.textContent = monthly ? '' : year;
         if(!monthly) markHoliday(dayTitle,dateKey);
@@ -4600,6 +4622,13 @@ function rememberCalendarPosition(){
 document.addEventListener('scrollend', event => {
     if(event.target === document || event.target.classList?.contains('compact-calendar-wrap')) rememberCalendarPosition();
 }, { capture:true, passive:true });
+if(!('onscrollend' in window)){
+    let idle;
+    document.addEventListener('scroll', event => {
+        clearTimeout(idle);
+        if(event.target === document || event.target.classList?.contains('compact-calendar-wrap')) idle = setTimeout(rememberCalendarPosition,160);
+    }, { capture:true, passive:true });
+}
 window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
     if(homePage.classList.contains('hidden') || !calendarAnchor?.isConnected) return;
     const anchor = calendarAnchor;
@@ -4633,6 +4662,7 @@ appTitle.addEventListener('click',() => {
 });
 
 function refreshOpenSummaries(){
+    yearGoalsUI.refresh();
     if(!monthModal.classList.contains('hidden') && monthModal.dataset.year){
         const scrollTop = monthSummary.scrollTop;
         openMonthModal(Number(monthModal.dataset.year), Number(monthModal.dataset.month), { focus:false });
@@ -4655,6 +4685,18 @@ function recapNode(tag, text, className = ''){
 function recapStats(period,today = formatDateKey(new Date())){
     return buildRecap({period,today,habits:data.habits,tasks:data.tasks,
         goals:goalUI.overview(),yearGoals:data.yearGoals,isActive:isHabitActiveOn,isDone:isHabitDone});
+}
+
+function yearGoalsTitle(stats){
+    return stats.annual ? t('Ce que je veux accomplir cette année') : t('Objectifs de l’année')+' · '+stats.period.slice(0,4);
+}
+function refreshYearStats(config){
+    const {year,month} = config.root.dataset;
+    const annual = config===yearConfig;
+    const stats = recapStats(annual ? year : formatDateKey(new Date(year,month,1)).slice(0,7));
+    if(!stats.yearGoals) return;
+    stats.yearGoalsTitle = yearGoalsTitle(stats);
+    config.presentation?.update(stats,data.monthlyNotes || {});
 }
 
 let recapTicket=0;
@@ -4700,25 +4742,9 @@ async function displayRecap(period, config, focus){
         return best ? Math.round(best * 100) : null;
     };
     if(stats.yearGoals){
-        stats.yearGoalsTitle=stats.annual ? t('Ce que je veux accomplir cette année') : t('Objectifs de l’année')+' · '+period.slice(0,4);
-        stats.saveGoal=(id,previous,next)=>{
-            if(!initialSynced || currentUser?.uid!==owner || !equal(data.yearGoals?.[id],previous)){
-                showToast(t('Modification sur un autre appareil. Rouvre le formulaire.'));
-                return false;
-            }
-            const goals={...data.yearGoals};
-            if(next) goals[id]=next;
-            else delete goals[id];
-            if(!validYearGoals(goals)) return false;
-            data.yearGoals=goals;
-            persistDebounced(350).then(saved=>{
-                if(!saved && !root.classList.contains('hidden')) refreshOpenSummaries();
-            });
-            displayRecap(period,config,false);
-            return true;
-        };
+        stats.yearGoalsTitle = yearGoalsTitle(stats);
     }
-    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,record,monthlyNotes:data.monthlyNotes});
+    renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes});
     root.classList.remove('hidden');
     root.classList.add('flex');
     config.presentation.update(stats,data.monthlyNotes || {});
@@ -4998,15 +5024,7 @@ function canvasToDownload(canvas, filename){
     return new Promise((resolve, reject) => {
         canvas.toBlob(blob => {
             if(!blob){ reject(new Error('Image vide')); return; }
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            resolve();
+            saveFile(blob,filename).then(resolve,reject);
         }, 'image/png');
     });
 }
@@ -5187,6 +5205,24 @@ menuJobs.prepend(icon('clock'));
 menuJobs.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.manageJobs(); };
 
 const goalDialog = document.getElementById('goalDialog');
+const yearGoalsUI = createYearGoalsUI({
+    dialog:goalDialog, t, createId:makeTaskId,
+    currentYear:() => String(new Date().getFullYear()),
+    read:() => data.yearGoals || {},
+    write:async patch => {
+        if(!initialSynced) return false;
+        const goals = applyGoalPatch(data.yearGoals,patch);
+        if(!validYearGoals(goals)) return false;
+        data.yearGoals = goals;
+        const saved = await persistDebounced(GROUPED_DELAY);
+        yearGoalsUI.refresh();
+        // The open report keeps its scroll; only its presentation needs new figures.
+        for(const config of [monthConfig,yearConfig]){
+            if(!config.root.classList.contains('hidden')) refreshYearStats(config);
+        }
+        return saved;
+    }
+});
 const goalUI = createGoalUI({
     dialog:goalDialog, translate:t, monthName:monthNameLong,
     today:()=>formatDateKey(new Date()),
@@ -5230,6 +5266,7 @@ goalDialog.addEventListener('close', () => {
     if(goalDialog.returnValue === 'saved' && initialSynced && (currentUser || localPreviewMode)) goalUI.maybePrompt();
 });
 document.getElementById('menuGoals').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.start(!dayPage.classList.contains('hidden') ? focusedDateKey?.slice(0,7) : expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)).slice(0,7) : null); };
+document.getElementById('menuYearGoals').onclick = () => { closeNavPanel(); if(initialSynced) yearGoalsUI.start(); };
 document.getElementById('menuAchievements').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.achievements(); };
 
 function repaintGoals(animate=false){
@@ -5383,9 +5420,9 @@ function clearRealtimeSubscription(){
     }
 }
 
-function scheduleRealtimeReconnect(){
+function scheduleRealtimeReconnect(error){
     clearTimeout(snapshotRetryTimer);
-    const delay = Math.min(30000, 1000 * (2 ** Math.min(snapshotRetryAttempt++, 5)));
+    const delay = retryDelay(error, snapshotRetryAttempt++);
     snapshotRetryTimer = window.setTimeout(() => {
         snapshotRetryTimer = null;
         ensureRealtimeSubscription();
@@ -5536,7 +5573,8 @@ function applyRealtimeSnapshot(snap){
 }
 
 function ensureRealtimeSubscription(){
-    if(!currentUser || !docRef || unsubSnap) return;
+    // The first load may start hidden; later reconnections wait for the user.
+    if(!currentUser || !docRef || unsubSnap || (document.hidden && initialSynced)) return;
     const subscribedRef = docRef;
     const generation = snapshotGeneration;
     const isCurrent = () => docRef === subscribedRef && generation === snapshotGeneration && syncClient;
@@ -5581,7 +5619,7 @@ function ensureRealtimeSubscription(){
         console.error('onSnapshot error', error);
         unsubSnap = null;
         syncClient?.failRead(error);
-        scheduleRealtimeReconnect();
+        scheduleRealtimeReconnect(error);
     });
 }
 
@@ -5594,8 +5632,9 @@ async function initFirebaseAll(){
             loadFirestore().catch(()=>{ /* The auth callback reports any load error. */ });
         }
     } catch { /* Storage access is checked again by the journal. */ }
-    auth = getAuth(app);
-    await setPersistence(auth, browserLocalPersistence);
+    // HBTRK only signs in by email. getAuth() would also load the Google popup
+    // frame at every start on Safari and phones. IndexedDB keeps older sessions.
+    auth = initializeAuth(app,{persistence:[browserLocalPersistence,indexedDBLocalPersistence]});
     let authEpoch=0;
     onAuthStateChanged(auth, async user => {
         const previousUserId = currentUser?.uid || null;
@@ -5610,6 +5649,7 @@ async function initFirebaseAll(){
         resetScheduledPersistence();
         initialSynced = false;
         goalUI.reset();
+        yearGoalsUI.reset();
         workUI.clearSelection();
         clearHabitSelection();
         notesUI.close();
@@ -5812,20 +5852,17 @@ function initLocalPreview(){
             location.reload();
         }
     });
-    const mark=document.getElementById('launchMark');
-    const life=new AbortController();
-    function finishLaunch(){
-        life.abort();
-        mark?.remove();
-    }
-    if(!mark || reduced.matches) finishLaunch();
-    else {
-        for(const type of ['pointerdown','keydown','wheel']) window.addEventListener(type,finishLaunch,{passive:true,signal:life.signal});
-        mark.addEventListener('animationend',event=>{
-            if(event.target===mark) finishLaunch();
-        },{signal:life.signal});
-        setTimeout(finishLaunch,1200);
-    }
+    bindDevice();
+    launched = runLaunch({
+        mark:document.getElementById('launchMark'),
+        ready:() => !document.documentElement.classList.contains('opening') || authModal.classList.contains('flex'),
+        target:() => headerEl.classList.contains('hidden') ? null : appTitle.querySelector('.brand-wordmark'),
+        reveal:() => {
+            if(dayPage.classList.contains('hidden')) return;
+            enter(dayTitle);
+            enter(dayHabitsList);
+        }
+    });
     // Warm up the same transform/opacity path as a real page entry, off the input path.
     const warm=()=>{
         if(reduced.matches || document.hidden) return;

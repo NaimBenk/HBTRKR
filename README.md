@@ -19,6 +19,10 @@ Un aperçu local sans connexion Firebase est disponible à l’adresse suivante 
 http://127.0.0.1:4173/?preview=1
 ```
 
+## Styles et démarrage
+
+`src/controls.css`, chargé en dernier, fixe les tailles, arrondis et états communs des boutons, champs et fenêtres. Tout nouveau contrôle doit s’y conformer. Les survols sont réservés aux souris avec `@media(hover:hover)`. L’introduction est en CSS dans `index.html` ; `src/launch.mjs` attend les données puis mène le logo à l’en-tête. Les modules importés par `app.js` sont préchargés dans `index.html`, et un test vérifie que la liste est complète.
+
 ## Vérifier la version
 
 ```powershell
@@ -81,6 +85,8 @@ La construction Netlify inscrit le même identifiant de commit dans la page et d
 
 La vue Habitudes affiche les objectifs du mois. Leur bilan s’ouvre à la première visite après la fin du mois. Un objectif peut être reconduit et rejoint **Réussites** après trois mois consécutifs réussis. L’apparence, la langue et les couleurs de statut sont propres à ce navigateur.
 
+**☰ → Objectifs de l’année** ouvre la liste de l’année, avec des flèches pour préparer la suivante. Coche un objectif pour le valider. Touche sa poignée pour le modifier, le monter, le descendre, l’indenter ou le supprimer, ou fais-la glisser. Vers la droite, l’objectif entre dans le groupe du dessus. L’objectif placé au-dessus devient alors un titre, sans case à cocher et hors du total. Une ligne commençant par `-` s’ajoute directement sous le dernier titre. Au clavier, **Alt + flèches** déplace et indente la ligne. La même liste apparaît dans le bilan annuel et celui de décembre.
+
 Le menu **Options** regroupe le thème, les palettes claires et sombres, la police, la langue et les couleurs. La couleur de réussite s’applique aussi aux sélections, aux boutons principaux et aux graphiques. Les couleurs choisies pour les jours, les repères dorés et les alertes restent indépendants.
 
 Clique sur le titre du mois ou de l’année pour ouvrir le bilan. **Télécharger PNG** enregistre le bilan complet sans les notes. En vue normale, touche les barres ou utilise les flèches du clavier pour consulter les valeurs.
@@ -122,6 +128,10 @@ Le calendrier reste dans `fourpill-v3` avec le contrat d’écriture v4. Aucune 
 - Le reçu et le calendrier restent atomiques. Le retour de transaction et l’écoute temps réel peuvent confirmer la même révision dans les deux ordres. Une révision v4 déjà confirmée ne déclenche pas une seconde écriture du cache.
 
 Le test `node --test scripts/sync.test.mjs` fournit une mesure reproductible sur 2 000 tâches synthétiques. Il compare la taille estimée des champs avant et après compactage et la taille JSON du correctif transmis au SDK. Ces chiffres excluent les index, le protocole réseau et le reçu. Les lectures continuent à charger le document entier et le nombre d’opérations facturables par transaction reste inchangé.
+
+### Consommation Firestore
+
+Chaque envoi coûte deux lectures, deux écritures et une lecture d’écoute, quel que soit le nombre de coches. Les coches sont donc regroupées : l’envoi part 1,5 s après la dernière, au plus tard 6 s après la première, et immédiatement si la page est masquée ou fermée. Le journal local reste écrit à chaque geste. Une page masquée depuis 5 minutes arrête son écoute et la reprend au retour. En cas de quota épuisé ou de droits refusés, les nouvelles tentatives s’espacent de 1 à 15 minutes.
 
 ### Emplacements Firestore et droits d'accès
 

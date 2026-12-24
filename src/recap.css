@@ -49,7 +49,7 @@
 .recap-tip p { font-size:.89rem; margin-top:.18rem; overflow-wrap:anywhere; }
 .tip-next { display:flex; align-items:center; gap:.35rem; padding:.45rem .6rem .45rem .9rem; min-height:2.42rem;
   background:var(--control); font-size:.75rem; font-weight:700; border-radius:2rem; margin-inline-start:auto; white-space:nowrap; align-self:center; }
-.tip-next:hover { background:var(--hover); }
+@media(hover:hover) { .tip-next:hover { background:var(--hover); } }
 [dir="rtl"] .tip-next svg { transform:scaleX(-1); }
 .recap-stories, .recap-details { padding:1rem calc(var(--gutter,2rem) - .4rem); display:grid; gap:1rem; }
 .recap-privacy { font-size:.82rem; color:var(--frost-muted); }
@@ -98,7 +98,8 @@
   border-radius:.3em; font-size:inherit; border:0; padding:0;
 }
 button.recap-col { cursor:crosshair; }
-button.recap-col:hover, button.recap-col:focus-visible { background:var(--control); }
+button.recap-col:focus-visible { background:var(--control); }
+@media(hover:hover) { button.recap-col:hover { background:var(--control); } }
 .recap-bar { width:100%; min-height:2px; border-radius:.32em .32em .06em .06em; background:var(--success-edge); }
 .is-year .recap-bar { width:78%; }
 .is-week .recap-bar { width:66%; }
@@ -197,7 +198,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 :where(:root[data-motion=full]) {
   .summary-card .play-chart .recap-bar { transform-origin:bottom; animation:grow-bar .32s cubic-bezier(.22,.8,.25,1) var(--delay,0ms) backwards; }
   .summary-card .play-chart .recap-meter i { transform-origin:left; animation:grow-meter .28s ease-out; }
-  .recap-col:hover .recap-bar { filter:brightness(1.13); }
+  @media(hover:hover) { .recap-col:hover .recap-bar { filter:brightness(1.13); } }
 }
 @keyframes grow-bar { from { transform:scaleY(.04); opacity:.5; } }
 @keyframes grow-meter { from { transform:scaleX(.04); } }
@@ -250,7 +251,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .goal-line strong { text-align:end; }
 .goal-line .recap-meter { height:.28em; margin:0; grid-column:1/-1; background:var(--hover); }
 .goal-more { align-self:center; font-size:.82em; font-weight:750; color:var(--accent); padding:.6em 1em; background:var(--control); border-radius:2rem; }
-.goal-more:hover { background:var(--hover); }
+@media(hover:hover) { .goal-more:hover { background:var(--hover); } }
 :where(:root[data-motion=full]) {
   .summary-card .play-chart .goal-line { animation:surface-in .31s cubic-bezier(.2,.8,.25,1) var(--line-delay,40ms) backwards; }
   .goal-line:nth-child(2) { --line-delay:85ms; }
@@ -308,8 +309,7 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 }
 .is-presenting .stage-pager { display:flex; align-items:center; gap:.2rem; order:2; }
 .stage-pager bdi { direction:ltr; font-size:.79rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.stage-pager button:enabled:hover { background:var(--hover); }
-.stage-pager button:disabled { opacity:.32; cursor:default; }
+@media(hover:hover) { .stage-pager button:enabled:hover { background:var(--hover); } }
 .stage-prev,.stage-next:dir(rtl) { rotate:180deg; }
 .stage-prev:dir(rtl) { rotate:none; }
 .is-presenting .recap-tabs { order:1; width:clamp(25rem,43vw,34rem); margin:0; }
@@ -492,18 +492,54 @@ button.recap-col:hover, button.recap-col:focus-visible { background:var(--contro
 .stage-sheet:not(.portrait) .recap-goals + .recap-scores small { font-size:14px; }
 .stage-board > :is(.recap-figure,.recap-notes,.stage-empty) { grid-column:1/-1; }
 
-.year-checklist { padding:1rem; border:1px solid var(--frost-edge); border-radius:1rem; margin-block:1rem; }
-.year-checklist header { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin-bottom:.65rem; }
-.year-checklist header bdi { color:var(--accent); font-weight:750; font-size:.85em; white-space:nowrap; }
-.year-checklist h3 { font-weight:800; }
-.year-checklist form .app-input { padding:.55rem .85rem; border-radius:1.4rem; border:1px solid var(--frost-edge); }
-.year-checklist form .app-button { width:2.5rem; height:2.5rem; padding:0; font-size:1.2rem; }
-.year-checklist label { min-height:2.45rem; cursor:pointer; }
-.year-checklist label span { white-space:pre-wrap; }
-.year-checklist :is(div,label,form) { display:flex; align-items:center; gap:.75rem; }
-.year-checklist :is(label,.app-input) { flex:1; min-width:0; overflow-wrap:anywhere; }
-.year-checklist input[type=checkbox] { accent-color:var(--accent); width:1.15rem; height:1.15rem; flex:none; }
-.year-checklist input:checked + span { text-decoration:line-through; color:var(--frost-muted); }
-.year-checklist form { margin-top:.75rem; }
-
-.recap-body.exporting .year-checklist :is(form,button) { display:none; }
+.year-checklist { display:grid; gap:.7rem; text-align:start; }
+.recap-block.year-checklist { padding:1rem; border:1px solid var(--frost-edge); border-radius:1rem; margin-block:1rem; }
+.year-checklist header { display:flex; align-items:baseline; justify-content:space-between; gap:.6rem; }
+.year-checklist header h3 { font-weight:800; }
+.year-checklist header bdi { color:var(--accent); font-weight:750; font-size:.85em; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.year-progress { height:4px; border-radius:4px; background:var(--control); overflow:hidden; }
+.year-progress[hidden] { display:none; }
+.year-progress::before { content:""; display:block; height:100%; border-radius:inherit; background:var(--accent); transform:scaleX(var(--level,0)); transform-origin:left; }
+.year-progress:dir(rtl)::before { transform-origin:right; }
+.year-goals { display:grid; gap:.12rem; }
+.year-goals li { position:relative; display:flex; align-items:center; gap:.35rem; min-height:2.75rem; border-radius:.9rem; padding-inline-start:.45rem; }
+.year-goals li.is-child { margin-inline-start:1.55rem; }
+.year-goals li.is-child::before {
+  content:""; position:absolute; inset-inline-start:-.75rem; top:-.2rem; height:calc(50% + .2rem); width:.6rem; pointer-events:none;
+  border-inline-start:1px solid var(--connector); border-bottom:1px solid var(--connector); border-end-start-radius:.4rem;
+}
+.year-goals li.is-child + li.is-child::before { top:-1.5rem; height:calc(50% + 1.5rem); }
+.year-goals li.is-group { margin-top:.35rem; }
+.year-goals li.is-group:first-child { margin-top:0; }
+.year-goals :is(label,strong) { flex:1; min-width:0; overflow-wrap:anywhere; line-height:1.35; padding-block:.5rem; }
+.year-goals label { display:flex; align-items:center; gap:.75rem; min-height:2.75rem; cursor:pointer; }
+.year-goals strong { font-weight:800; font-size:1.02em; }
+.year-goals li > bdi { color:var(--frost-muted); font-size:.78rem; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.year-goals input[type=checkbox] { accent-color:var(--accent); width:1.2rem; height:1.2rem; flex:none; }
+.year-goals input:checked + span { text-decoration:line-through; color:var(--frost-muted); }
+.year-goals .year-edit { flex:1; min-width:0; min-height:2.5rem; padding:.35rem .7rem; border:1px solid var(--frost-edge); border-radius:.8rem; }
+.year-grip { flex:none; cursor:grab; touch-action:none; -webkit-touch-callout:none; }
+.year-grip:active { cursor:grabbing; }
+.year-goals li.is-selected { background:rgba(var(--accent-rgb),.12); box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.5); }
+.year-goals li.is-selected .year-grip { color:var(--accent); }
+.year-goals li.is-dragging { opacity:.5; }
+.year-goals li:is(.drop-before,.drop-after)::after {
+  content:""; position:absolute; inset-inline:0; height:3px; border-radius:3px; background:var(--frost-focus); pointer-events:none; z-index:1;
+}
+.year-goals li.drop-before::after { top:-2px; }
+.year-goals li.drop-after::after { bottom:-2px; }
+.year-goals li.drop-indent:not(.is-child)::after { inset-inline-start:1.55rem; }
+.year-checklist .selection-tools { position:sticky; bottom:.35rem; z-index:2; justify-self:center; --target:2.6rem; }
+.year-checklist .selection-tools[hidden],.year-checklist.is-selecting form { display:none; }
+.year-checklist form { display:flex; align-items:flex-end; gap:.5rem; }
+.year-checklist form .app-input { flex:1; min-width:0; min-height:2.75rem; line-height:1.4; resize:none; padding:.62rem 1rem; border-radius:1.4rem; border:1px solid var(--frost-edge); }
+.year-checklist form .app-button { flex:none; width:2.75rem; height:2.75rem; min-height:0; padding:0; border-radius:50%; }
+.year-checklist .tutorial-hint { font-size:.78rem; line-height:1.45; }
+.goal-year { flex:1; text-align:center; font-size:1.05rem; font-weight:750; font-variant-numeric:tabular-nums; }
+.year-body { min-width:0; }
+.recap-body.exporting .year-checklist .no-export { display:none; }
+:where(:root[data-motion=full]) {
+  .year-progress::before { transition:transform .35s cubic-bezier(.2,.85,.2,1); }
+  .year-goals li { transition:background-color .18s,box-shadow .18s,opacity .15s; }
+  .year-goals input:checked { animation:mark-in .2s ease-out; }
+}

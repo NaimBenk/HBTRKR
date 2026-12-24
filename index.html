@@ -2,16 +2,16 @@
 <html lang="fr" class="opening" data-release="20261218-3">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="HBTRK réunit habitudes, tâches quotidiennes et bilans dans un calendrier annuel clair.">
 
   <title>HBTRK</title>
 
   <!-- Icône navigateur -->
-  <link rel="icon" type="image/png" href="/ico.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 
   <!-- Icône iOS écran d'accueil -->
-  <link rel="apple-touch-icon" href="/ico.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
@@ -39,35 +39,42 @@
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
-    /* A single vector mark. Its 31 ticks trace the month before the check lands. */
+    /* Launch: the tick is drawn while the 31 days of the month light up, then it
+       slides into the wordmark. src/launch.mjs flies the result to the header. */
     #launchMark { display:none; }
     @media(prefers-reduced-motion:no-preference) {
       :root:not([data-motion=reduced]) #launchMark {
-        position:fixed; inset:0; z-index:9999; display:grid; place-content:center;
-        justify-items:center; gap:1.05rem; pointer-events:none; color:var(--accent);
-        background:var(--bg); animation:launch-fade .29s ease-in-out .83s both;
+        position:fixed; inset:0; z-index:9999; display:grid; place-items:center; pointer-events:none;
+        direction:ltr; color:var(--frost-ink); animation:launch-safety .3s 9s both;
       }
-      #launchMark::before {
-        content:""; position:absolute; inset:0; margin:auto; width:min(36rem,100vmin); aspect-ratio:1;
-        background:radial-gradient(closest-side,currentColor,transparent);
-        animation:launch-halo 1.06s ease-out both;
+      .launch-shade { position:absolute; inset:0; background:var(--bg); }
+      .launch-shade::after {
+        content:""; position:absolute; inset:0; margin:auto; width:min(34rem,110vmin); aspect-ratio:1; opacity:0;
+        background:radial-gradient(closest-side,rgba(var(--accent-rgb),.2),transparent);
+        animation:launch-glow 1s ease-out .1s both;
       }
-      #launchMark svg { width:7.25rem; overflow:visible; animation:launch-in .68s cubic-bezier(.16,.88,.25,1) both; }
-      #launchMark .arc { stroke-dasharray:1; animation:launch-trace .74s cubic-bezier(.52,.01,.16,1) both; }
-      #launchMark .tip { transform-origin:60px 60px; animation:launch-orbit .74s cubic-bezier(.52,.01,.16,1) both; }
-      #launchMark path { stroke-dasharray:1; animation:launch-trace .34s cubic-bezier(.42,0,.2,1) .23s both; }
-      #launchMark path + path { animation-delay:.34s; animation-duration:.23s; }
-      #launchMark .tick { transform-origin:60px 60px; animation:launch-tick .5s ease .21s both; }
-      #launchMark strong { direction:ltr; color:var(--frost-ink); font:900 1.13rem/1 system-ui,sans-serif;
-        letter-spacing:.25em; padding-inline-start:.25em; animation:launch-name .47s cubic-bezier(.18,.84,.23,1) .26s both; }
+      .launch-logo { position:relative; width:min(14.5rem,60vw); aspect-ratio:124/28; will-change:transform; }
+      .launch-logo svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; fill:none; }
+      .launch-check { color:var(--accent); transform-origin:10.9% 50%; animation:launch-check .8s cubic-bezier(.3,.8,.25,1) both; }
+      .launch-check path { stroke-dasharray:1; animation:launch-draw .3s cubic-bezier(.45,0,.2,1) .08s both; }
+      .launch-check path + path { --rest:.5; animation-delay:.3s; animation-duration:.16s; }
+      .launch-logo .launch-ring { inset:auto; left:50%; top:50%; width:9.25rem; height:9.25rem; margin:-4.625rem; color:var(--accent); animation:launch-ring .74s ease-out both; }
+      .launch-sweep { stroke-dasharray:1; animation:launch-draw .46s cubic-bezier(.4,0,.3,1) both; }
+      .launch-word path { fill:currentColor; animation:launch-letter .3s cubic-bezier(.16,.9,.25,1) calc(.52s + var(--i)*.035s) both; }
+      .launch-word { animation:launch-breathe 1.5s ease-in-out 1.7s infinite; }
     }
-    @keyframes launch-trace { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
-    @keyframes launch-orbit { from { transform:rotate(0); } to { transform:rotate(360deg); } }
-    @keyframes launch-tick { 0% { transform:scale(.8); } 65% { transform:scale(1.09); } 100% { transform:scale(1); } }
-    @keyframes launch-in { from { opacity:0; transform:scale(.7); } to { opacity:1; transform:scale(1); } }
-    @keyframes launch-halo { 0% { opacity:0; transform:scale(.38); } 60% { opacity:.15; } 100% { opacity:0; transform:scale(1.1); } }
-    @keyframes launch-name { from { opacity:0; transform:translateY(.6em); } to { opacity:1; transform:none; } }
-    @keyframes launch-fade { to { opacity:0; visibility:hidden; } }
+    @keyframes launch-draw { from { stroke-dashoffset:1; opacity:0; } 2% { opacity:var(--rest,1); } to { stroke-dashoffset:0; opacity:var(--rest,1); } }
+    @keyframes launch-check {
+      from { transform:translateX(39.1%) scale(2.2); }
+      48% { transform:translateX(39.1%) scale(2.5); }
+      58% { transform:translateX(39.1%) scale(2.78); }
+      to { transform:none; }
+    }
+    @keyframes launch-ring { from { opacity:0; transform:rotate(-24deg) scale(.86); } 22%,62% { opacity:.55; transform:none; } to { opacity:0; transform:scale(1.32); } }
+    @keyframes launch-letter { from { opacity:0; transform:translateX(-9px); } to { opacity:1; transform:none; } }
+    @keyframes launch-glow { 55% { opacity:1; } to { opacity:.45; } }
+    @keyframes launch-breathe { 50% { opacity:.45; } }
+    @keyframes launch-safety { to { opacity:0; visibility:hidden; } }
     .opening .app-header,.opening .day-bottom-stack { visibility:hidden; }
     * { scrollbar-width:none !important; }
     *::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
@@ -158,11 +165,10 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   font-size: .75rem;
   font-weight: 750;
 }
-.app-button:hover { border-color: var(--frost-muted); background:var(--hover); color:var(--frost-ink); }
+@media(hover:hover) { .app-button:hover { border-color: var(--frost-muted); background:var(--hover); color:var(--frost-ink); } }
 .app-button.hidden { display: none; }
 .app-button--ghost { background: transparent; border-color: transparent; }
 .app-button--compact { min-height: 2rem; padding: .35rem .7rem; }
-.app-button:disabled { cursor: not-allowed; opacity: .5; }
 .dayToggle { min-width: 0; border: 1px solid var(--frost-edge); }
 body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) { overflow: hidden; }
 
@@ -171,8 +177,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   background:var(--control);
   transition: background .18s ease, transform .12s ease, border-color .18s ease;
 }
-.compact-add-task:hover { background:var(--hover); border-color: var(--frost-muted); }
-.compact-add-task:active { transform: scale(.97); }
+@media(hover:hover) { .compact-add-task:hover { background:var(--hover); border-color: var(--frost-muted); } }
 .compact-month-card {
   overflow: hidden;
   border: 1px solid var(--frost-edge);
@@ -200,7 +205,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   letter-spacing: -.045em;
   line-height: 1;
 }
-.year-title-button:hover { color: var(--accent); background: rgba(var(--accent-rgb),.065); }
+@media(hover:hover) { .year-title-button:hover { color: var(--accent); background: rgba(var(--accent-rgb),.065); } }
 .month-task-card {
   min-width: 0;
   border: 1px solid var(--frost-edge);
@@ -208,7 +213,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   box-shadow: 0 8px 24px rgba(0,0,0,.13);
   transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease;
 }
-.month-task-card:hover { border-color: var(--frost-muted); background: var(--card); }
+@media(hover:hover) { .month-task-card:hover { border-color: var(--frost-muted); background: var(--card); } }
 .month-task-card.is-current-month:not(.is-expanded) { border-color: rgba(255,215,0,.34); box-shadow: 0 10px 28px rgba(0,0,0,.18), inset 0 0 0 1px rgba(255,215,0,.055); }
 .month-task-card.is-expanded {
   grid-column: 1 / -1;
@@ -227,7 +232,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   font-weight: 850;
   text-align: start;
 }
-.month-name-button:hover { color:var(--frost-ink); background:var(--control); }
+@media(hover:hover) { .month-name-button:hover { color:var(--frost-ink); background:var(--control); } }
 .month-task-card.is-expanded .month-title-row { min-height: 2.25rem; flex-wrap: wrap; }
 .month-task-card.is-expanded .month-name-button { padding-inline:.5rem; font-size:1.04rem; text-transform:capitalize; }
 .month-expand-button {
@@ -242,7 +247,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   color: var(--frost-muted);
   box-shadow: inset 0 1px rgba(255,255,255,.035);
 }
-.month-expand-button:hover { color:var(--frost-ink); border-color:rgba(var(--accent-rgb),.38); background:rgba(var(--accent-rgb),.1); }
+@media(hover:hover) { .month-expand-button:hover { color:var(--frost-ink); border-color:rgba(var(--accent-rgb),.38); background:rgba(var(--accent-rgb),.1); } }
 .expanded-month-controls { display:flex; align-items:center; gap:.55rem; margin-inline-start:auto; }
 .expanded-month-mode-toggle { flex:0 0 auto; padding:.15rem; }
 .expanded-month-mode-option { min-width:4.4rem; padding:.34rem .58rem; font-size:.64rem; }
@@ -298,9 +303,9 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   white-space: nowrap;
   transition: background .15s ease, color .15s ease, border-color .15s ease, transform .1s ease;
 }
-.compact-task:hover { transform: translateY(-1px); border-color: var(--frost-muted); }
+@media(hover:hover) { .compact-task:hover { transform: translateY(-1px); border-color: var(--frost-muted); } }
 .compact-add-task { width: 100%; margin-top: .32rem; padding: .38rem .42rem; border-radius: .45rem; color: var(--frost-muted); font-size: .68rem; text-align: start; }
-.compact-add-task:hover { background:var(--control); color:var(--frost-ink); }
+@media(hover:hover) { .compact-add-task:hover { background:var(--control); color:var(--frost-ink); } }
 .compact-habit-list { display:grid; gap:.28rem; }
 .compact-habit-row {
   position:relative;
@@ -340,14 +345,14 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   line-height:1.22;
   text-align:left;
 }
-.compact-habit:hover { transform:translateY(-1px); border-color:var(--frost-muted); background:var(--hover); }
+@media(hover:hover) { .compact-habit:hover { transform:translateY(-1px); border-color:var(--frost-muted); background:var(--hover); } }
 .habit-toggle-button.is-best-streak {
   color:#211a02 !important;
   border-color:rgba(255,224,92,.72) !important;
   background:linear-gradient(135deg,#f7dc67 0%,var(--gold) 48%,var(--gold-deep) 100%) !important;
   box-shadow:inset 0 1px rgba(255,255,255,.38),0 5px 18px rgba(255,215,0,.2) !important;
 }
-.habit-toggle-button.is-best-streak:hover { filter:brightness(1.04); }
+@media(hover:hover) { .habit-toggle-button.is-best-streak:hover { filter:brightness(1.04); } }
 .compact-habit-name { min-width:0; overflow-wrap:anywhere; }
 .compact-habit-streak { padding:.15rem .28rem; border-radius:999px; background:var(--control); font-size:.52rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .compact-habit-empty { padding:.55rem .35rem; color:var(--frost-muted); font-size:.6rem; text-align:center; }
@@ -422,8 +427,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   transition: color .15s ease, transform .15s ease;
 }
 .compact-day-color { width: 1rem; height: 1rem; font-size: .72rem; }
-.compact-day-color:hover,
-.mobile-day-color:hover { transform: scale(1.16); }
+@media(hover:hover) { .compact-day-color:hover, .mobile-day-color:hover { transform: scale(1.16); } }
 .compact-day-color[data-day-color="default"], .mobile-day-color[data-day-color="default"] { color:#8fa9c2; }
 .compact-day-color[data-day-color="green"], .mobile-day-color[data-day-color="green"] { color: #31d874; }
 .compact-day-color[data-day-color="blue"], .mobile-day-color[data-day-color="blue"] { color: #60a5fa; }
@@ -443,6 +447,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
   border-radius: 999px;
   background: var(--frost-base);
   box-shadow: 0 10px 30px rgba(0,0,0,.48), inset 0 1px rgba(255,255,255,.04);
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   animation: color-picker-in .14s cubic-bezier(.2,.8,.2,1) both;
 }
@@ -462,8 +467,8 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 .day-color-option[data-color="orange"] { background:var(--orange); }
 .day-color-option[data-color="red"] { background: #f87171; }
 .day-color-option[data-color="gray"] { background: #94a3b8; }
-.day-color-option:hover,
 .day-color-option:focus-visible { transform: scale(1.14); border-color: var(--frost-ink); }
+@media(hover:hover) { .day-color-option:hover { transform: scale(1.14); border-color: var(--frost-ink); } }
 .day-color-option.is-selected { border-color: var(--frost-ink); box-shadow: 0 0 0 2px rgba(var(--accent-rgb),.72), inset 0 0 0 2px rgba(0,0,0,.24); }
 @keyframes color-picker-in { from { opacity: 0; transform: translateY(-.2rem) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
@@ -549,7 +554,6 @@ html { scroll-behavior: smooth; }
 #dayPage.is-current-day #dayTitle { color:var(--frost-ink); text-shadow:0 0 24px rgba(255,215,0,.14); }
 button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { transition-property: color, background-color, border-color, opacity, box-shadow, transform, filter; transition-duration: .18s; transition-timing-function: cubic-bezier(.2,.8,.2,1); }
-button:active:not(:disabled) { transform: scale(.97); }
 
 .month-task-card.is-expanded {
   box-sizing:border-box;
@@ -594,8 +598,7 @@ button:active:not(:disabled) { transform: scale(.97); }
 .task-name { min-width: 0; }
 .compact-task .task-status-mark { margin-inline-end:.28rem; }
 #dayPage:not(.hidden) { animation: page-enter .28s cubic-bezier(.2,.8,.2,1) both; }
-.day-cell:hover { transform: translateY(-1px); }
-.day-cell:active { transform: scale(.9); }
+@media(hover:hover) { .day-cell:hover { transform: translateY(-1px); } }
 .modal-card { animation: modal-enter .26s cubic-bezier(.2,.8,.2,1) both; }
 
 @keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
@@ -780,30 +783,81 @@ button:active:not(:disabled) { transform: scale(.97); }
   <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
   <link rel="stylesheet" href="./src/work.css?v=20261218-3">
   <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/controls.css?v=20261218-3">
+  <!-- Flat list of the static imports of app.js, checked by scripts/release.test.mjs. -->
+  <link rel="modulepreload" href="./app.js?v=20261218-3">
+  <link rel="modulepreload" href="./src/firestore-storage.mjs">
+  <link rel="modulepreload" href="./src/task-tree.mjs">
+  <link rel="modulepreload" href="./src/work.mjs">
+  <link rel="modulepreload" href="./src/holidays.mjs">
+  <link rel="modulepreload" href="./src/work-ui.mjs">
+  <link rel="modulepreload" href="./src/icons.mjs">
+  <link rel="modulepreload" href="./src/dialog.mjs">
+  <link rel="modulepreload" href="./src/sync-model.mjs">
+  <link rel="modulepreload" href="./src/schedule-gestures.mjs">
+  <link rel="modulepreload" href="./src/calendar-pan.mjs">
+  <link rel="modulepreload" href="./src/motion.mjs">
+  <link rel="modulepreload" href="./src/selection.mjs">
+  <link rel="modulepreload" href="./src/welcome.mjs">
+  <link rel="modulepreload" href="./src/mode-wheel.mjs">
+  <link rel="modulepreload" href="./src/preferences.mjs">
+  <link rel="modulepreload" href="./src/notes-ui.mjs">
+  <link rel="modulepreload" href="./src/disclosure.mjs">
+  <link rel="modulepreload" href="./src/notebook.mjs">
+  <link rel="modulepreload" href="./src/launch.mjs">
+  <link rel="modulepreload" href="./src/device.mjs">
+  <link rel="modulepreload" href="./src/habit-form.mjs">
+  <link rel="modulepreload" href="./src/picker.mjs">
+  <link rel="modulepreload" href="./src/sync-client.mjs">
+  <link rel="modulepreload" href="./src/sync-errors.mjs">
+  <link rel="modulepreload" href="./src/monthly-goals.mjs">
+  <link rel="modulepreload" href="./src/recap.mjs">
+  <link rel="modulepreload" href="./src/year-goals.mjs">
+  <link rel="modulepreload" href="./src/episode.mjs">
+  <link rel="modulepreload" href="./src/release.mjs">
+  <link rel="modulepreload" href="./src/goal-ui.mjs">
+  <link rel="modulepreload" href="./src/year-goals-ui.mjs">
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js" crossorigin>
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js" crossorigin>
   <script>
     try {
+      const root=document.documentElement;
       const prefs=JSON.parse(localStorage.getItem('hbtrk:appearance'));
-      if(prefs?.theme==='light') document.documentElement.dataset.theme='light';
-      if(prefs?.motion==='reduced') document.documentElement.dataset.motion='reduced';
+      if(prefs?.theme==='light') root.dataset.theme='light';
+      if(prefs?.motion==='reduced') root.dataset.motion='reduced';
+      // Colours computed by the last session, so the first frame already matches.
+      const boot=JSON.parse(localStorage.getItem('hbtrk:boot'));
+      if(boot && boot.theme===(prefs?.theme==='light' ? 'light' : 'dark')){
+        root.dataset.theme=boot.theme;
+        root.dataset.palette=boot.palette;
+        for(const name in boot.vars) root.style.setProperty(name,boot.vars[name]);
+        document.querySelector('meta[name="theme-color"]').content=boot.bg;
+      }
     } catch {}
   </script>
 </head>
 <body class="antialiased min-h-screen">
   <div id="launchMark" aria-hidden="true">
-    <svg viewBox="0 0 120 120" fill="none" stroke="currentColor">
-      <circle cx="60" cy="60" r="55" pathLength="31" stroke-dasharray=".17 .83" stroke-width="4" opacity=".32"/>
-      <circle cx="60" cy="60" r="46" stroke-width="1.5" opacity=".16"/>
-      <circle class="arc" cx="60" cy="60" r="46" stroke-width="1.5" transform="rotate(-90 60 60)" pathLength="1"/>
-      <g class="tip" stroke="none" fill="currentColor">
-        <circle cx="60" cy="14" r="7" opacity=".2"/>
-        <circle cx="60" cy="14" r="3"/>
-      </g>
-      <g class="tick" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
-        <path pathLength="1" d="M37 63 53 79 83 40"/>
-        <path pathLength="1" opacity=".5" d="M39 43 49 53"/>
-      </g>
-    </svg>
-    <strong>HBTRK</strong>
+    <div class="launch-shade"></div>
+    <div class="launch-logo">
+      <svg class="launch-ring" viewBox="0 0 120 120" stroke="currentColor">
+        <mask id="launchSweep" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+          <circle class="launch-sweep" cx="60" cy="60" r="54" pathLength="1" stroke="#fff" stroke-width="12" transform="rotate(-90 60 60)"/>
+        </mask>
+        <circle cx="60" cy="60" r="54" pathLength="31" stroke-dasharray=".2 .8" stroke-width="6" mask="url(#launchSweep)"/>
+      </svg>
+      <svg class="launch-check" viewBox="0 0 124 28" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">
+        <path pathLength="1" d="M3 15.5 10 23 24 5"/>
+        <path pathLength="1" d="M4 6.5 8.5 11"/>
+      </svg>
+      <svg class="launch-word" viewBox="0 0 124 28">
+        <path fill-rule="evenodd" style="--i:0" d="M33 5h4.8v6.8h6.4V5H49v18h-4.8v-7.1h-6.4V23H33z"/>
+        <path fill-rule="evenodd" style="--i:1" d="M52 5h8.6c4.2 0 6 2 6 4.7 0 1.8-1 3.2-2.6 3.8 2.1.5 3.3 2 3.3 4.2 0 3.6-2.6 5.3-6.5 5.3H52z M56.6 8.6v3.6h3.1c1.5 0 2.2-.7 2.2-1.8 0-1.2-.8-1.8-2.2-1.8z M56.6 15.5v3.9h3.5c1.6 0 2.4-.7 2.4-2s-.9-1.9-2.4-1.9z"/>
+        <path fill-rule="evenodd" style="--i:2" d="M68.3 5h15.8v4.1h-5.5V23h-4.8V9.1h-5.5z"/>
+        <path fill-rule="evenodd" style="--i:3" d="M86 5h8.3c4.6 0 7.1 2.3 7.1 6.1 0 2.6-1.4 4.5-3.6 5.5l4.3 6.4h-5.5L93 17.3h-2.3V23H86z M90.7 9v4.5h3.4c1.7 0 2.6-.9 2.6-2.3S95.8 9 94.1 9z"/>
+        <path fill-rule="evenodd" style="--i:4" d="M104 5h4.8v7.4l6.3-7.4h5.8l-7 7.8 7.4 10.2h-5.8l-4.9-6.9-1.8 2V23H104z"/>
+      </svg>
+    </div>
   </div>
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
@@ -1074,7 +1128,8 @@ button:active:not(:disabled) { transform: scale(.97); }
       <button type="button" class="nav-action" id="menuReport" hidden><span>Partager le relevé</span></button>
     </section>
     <section class="nav-section goals-links">
-      <h3>Habitudes</h3>
+      <h3>Objectifs</h3>
+      <button type="button" id="menuYearGoals" class="nav-action" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>Objectifs de l’année</span></button>
       <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
       <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
     </section>

@@ -1,0 +1,72 @@
+/* One grammar for every control, loaded last.
+   Size: --control for a main action or a field, --control-s for a compact one.
+   Shape: pills for actions, circles for icons, --field-radius for anything typed or picked.
+   States: --press while pressed, --disabled when unavailable, --hover with a mouse only. */
+:root {
+  --control-h:2.75rem; --control-s:2.4rem; --field-radius:1rem; --press:.96; --disabled:.4;
+  --dialog-pad:1.15rem;
+}
+
+/* Actions */
+.app-button { gap:.45rem; min-height:var(--control-s); font-size:.8rem; }
+.app-button .line-icon { width:1.05rem; height:1.05rem; }
+.app-button--compact { min-height:2.25rem; }
+.close-button { width:2.5rem; height:2.5rem; }
+.note-action { width:2.6rem; height:2.6rem; }
+.nav-action,#navPanel .nav-action { min-height:var(--control-h); }
+#storageUsage { padding-block:0; }
+#storageUsage summary { display:flex; align-items:center; min-height:var(--control-h); }
+#storageUsage summary::before { content:""; width:.42rem; height:.42rem; margin-inline:.1rem .6rem; border:solid var(--frost-muted); border-width:0 1.6px 1.6px 0; rotate:-45deg; transition:rotate .18s; }
+#storageUsage[open] summary::before { rotate:45deg; }
+
+/* Pressed and unavailable */
+button:active:not(:disabled),.glass-toolbar > button:active:not(:disabled),[role=button]:active { transform:scale(var(--press)); }
+button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDock button:disabled { opacity:var(--disabled); cursor:default; }
+.schedule-slot:active:not(:disabled),.desktop-layout .mode-wheel > button:active:not(:disabled),
+:root:not(.desktop-layout) .mode-wheel > button:active,.compact-date #todayBtn:active { transform:none; }
+.month-task-card:not(.is-expanded):active { --press:.987; }
+.day-cell:active { --press:.9; }
+
+/* Typed or picked */
+.app-input,.goal-input,.goal-select,.choice-trigger,#textInputForm .app-input,.habit-field .app-input,.note-dialog textarea,
+.work-form .app-input:not([type=checkbox]),.work-panel select,.year-checklist form .app-input {
+  min-height:var(--control-h); border-radius:var(--field-radius); border:1px solid var(--frost-edge); padding-inline:.9rem;
+}
+.goal-month-nav .choice-trigger { border:0; min-height:2.5rem; padding-inline:.2rem; }
+:is(.app-input,.goal-input,.goal-select,.note-dialog textarea,.work-panel select):focus,
+#textInputForm .app-input:focus { outline:2px solid var(--frost-focus); outline-offset:-2px; border-color:transparent; }
+.schedule-number .app-input { padding-inline:.5rem; }
+.goal-choice,.palette-grid button,.mode-choices label { min-height:var(--control-h); border-radius:var(--field-radius); }
+:is(.goal-choice,.mode-choices,.work-fields,.year-goals) input[type=checkbox] { width:1.2rem; height:1.2rem; accent-color:var(--accent); }
+.dayToggle { height:var(--control-s); border-radius:.8rem; }
+.slot-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(.18rem,1vw,.38rem); }
+.slot-days button { max-width:none; font-size:.8rem; }
+.slot-colors button { border-radius:.8rem; height:var(--control-s); max-width:none; }
+.preference-slider .mobile-mode-option,#habitFrequency button,.work-tabs button,.recap-tabs .mobile-mode-option { min-height:2.25rem; }
+
+/* Dialogs share the same margins, title and full-width actions */
+.goal-dialog,.note-dialog,.work-dialog:not(:has(.time-report)),#textInputForm,#addHabitForm { padding:var(--dialog-pad); border-radius:var(--panel-radius); }
+:is(.goal-dialog-header,.work-form,.job-manager,.time-report,.input-heading,.note-dialog) :is(h2,h3) { font-size:1.15rem; font-weight:800; line-height:1.3; }
+.goal-dialog-header { display:grid; align-content:center; min-height:var(--control-h); padding-inline-end:3.25rem; }
+.goal-actions,.work-form > footer,.input-actions,.note-actions { gap:.6rem; }
+.goal-dialog .goal-actions .app-button,.work-form > footer .app-button,.input-actions button,.note-actions .app-button,
+#addHabitForm .input-actions button,.job-manager > .app-button {
+  flex:1; width:auto; min-height:var(--control-h); font-size:.86rem; padding-inline:.6rem; margin:0;
+}
+.goal-dialog .goal-actions .app-button--ghost { background:var(--control); border-color:var(--frost-edge); }
+.job-manager > .app-button { justify-content:flex-start; border-radius:var(--field-radius); padding-inline:1rem; }
+.job-manager .work-entry { align-items:center; row-gap:.1rem; font-weight:650; font-size:.9rem; padding:.7rem 1rem; }
+.job-manager .work-entry > small { grid-column:1; text-align:start; font-weight:500; }
+.job-manager .work-entry svg { grid-area:1/2/3/3; width:1.05rem; height:1.05rem; }
+
+/* Calendar titles and phone wheels keep a full thumb-sized target */
+@media(pointer:coarse) {
+  .close-button { width:var(--control-h); height:var(--control-h); }
+  .month-expand-button { width:2.35rem; height:2.35rem; }
+  .month-name-button { min-height:2.35rem; min-width:2.75rem; padding-inline:.6rem; }
+  .year-title-button { min-height:2.6rem; padding-inline:.5rem; }
+}
+:root:not(.desktop-layout) .mode-wheel { height:2.5rem; }
+.compact-date #todayBtn { height:2rem; }
+@media(max-width:480px) { .day-cell { min-height:2.1rem; } .year-placeholder { min-block-size:216rem; } }
+@media(max-width:350px) { :root { --dialog-pad:.9rem; } }

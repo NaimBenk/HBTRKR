@@ -1,4 +1,5 @@
 import { shiftMonth } from './monthly-goals.mjs';
+import { yearRows } from './year-goals.mjs';
 
 const pad = number => String(number).padStart(2,'0');
 const daysIn = key => {
@@ -136,9 +137,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
     const stats={...now,annual,period,future,previous,earlier,delta:change(now,previous),task:rate(task),goal:rate(goal),rise,fall};
     // December closes the same year as the annual report, independently of next month's plan.
     if(annual || period.endsWith('-12')){
-        const prefix=period.slice(0,4)+'-';
-        stats.yearGoals=Object.entries(yearGoals).filter(([id])=>id.startsWith(prefix))
-            .sort(([,a],[,b])=>a.created-b.created);
+        stats.yearGoals=yearRows(yearGoals,period.slice(0,4));
     }
     return stats;
 }

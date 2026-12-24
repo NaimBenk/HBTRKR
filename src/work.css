@@ -7,15 +7,15 @@
 .wheel-menu { position:fixed; margin:0; inset:auto; display:grid; border-radius:1.55rem; width:min(15rem,94vw); max-height:94dvh; overflow:auto; background:var(--panel); }
 .wheel-menu > button { justify-content:flex-start; padding-inline:1rem; gap:.75rem; }
 .wheel-menu > [aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); }
-.wheel-menu > .aimed,.wheel-menu > button:hover,.mode-wheel > button:hover { background:var(--hover); }
+.wheel-menu > .aimed { background:var(--hover); }
+@media(hover:hover) { .wheel-menu > button:hover, .mode-wheel > button:hover { background:var(--hover); } }
 .mode-choices { grid-template-columns:1fr; }
 .mode-choices > div { display:grid; grid-template-columns:1fr 2.45rem 2.45rem; gap:.25rem; }
 #jobOrderSection { margin-block:1rem; }
 #jobOrder span { align-self:center; font-size:.84rem; padding-inline:.8rem; overflow-wrap:anywhere; }
 .mode-choices label { justify-content:flex-start; padding-inline:.8rem; gap:.65rem; }
 .mode-choices button { display:grid; place-items:center; border-radius:50%; }
-.mode-choices button:disabled,.week-nav button:disabled { opacity:.28; cursor:default; }
-.mode-choices button:enabled:hover { background:var(--hover); }
+@media(hover:hover) { .mode-choices button:enabled:hover { background:var(--hover); } }
 @media(max-width:350px){
   .mode-wheel { --target:2.1rem; }
   .mode-wheel button:nth-child(2) svg:first-child { display:none; }
@@ -57,13 +57,13 @@
 .pay-card > strong { font-size:clamp(1.35rem,6vw,2rem); font-weight:800; letter-spacing:-.03em; overflow-wrap:anywhere; }
 .pay-card > bdi,.work-entry > bdi { font-weight:750; color:var(--frost-ink); }
 .work-entry { text-align:start; border-radius:1rem; padding:.75rem 1rem; overflow-wrap:anywhere; }
-.work-entry:hover { background:var(--hover); }
+@media(hover:hover) { .work-entry:hover { background:var(--hover); } }
 .work-entry > :nth-child(even) { text-align:end; }
 .work-details { padding:.65rem 1rem; font-weight:650; }
 .work-details summary { cursor:pointer; overflow-wrap:anywhere; }
 .work-details .pay-card { margin-top:.6rem; }
 .work-dialog { margin:auto; width:min(28rem,calc(100% - 1.5rem)); max-height:94dvh; border-radius:var(--panel-radius); padding:1.1rem; color:var(--frost-ink); }
-.work-dialog::backdrop { background:var(--shade); backdrop-filter:blur(4px); }
+.work-dialog::backdrop { background:var(--shade); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
 #welcome { width:min(25rem,calc(100% - 1.5rem)); padding:1.25rem; }
 #welcomeTitle { font-size:1.28rem; line-height:1.2; letter-spacing:-.02em; text-wrap:balance; font-weight:800; outline:none; }
 #welcome header { align-items:flex-start; }
@@ -75,7 +75,7 @@
   background:var(--control); border:1px solid var(--frost-edge); border-radius:1rem;
 }
 .welcome-modes button { font-size:.92rem; font-weight:650; }
-.welcome-modes button:hover { background:var(--hover); }
+@media(hover:hover) { .welcome-modes button:hover { background:var(--hover); } }
 .welcome-modes button[aria-pressed=true] { border-color:var(--success-edge); background:var(--success-bg); color:var(--success-ink); }
 .welcome-modes button svg:last-child { margin-inline-start:auto; }
 .welcome-modes button[aria-pressed=false] svg:last-child { visibility:hidden; }
@@ -85,7 +85,6 @@
 #welcome footer button { flex:1; min-height:2.65rem; font-size:.84rem; padding:.5rem .3rem; }
 #welcome footer [hidden] { display:none; }
 #skipWelcome { background:none; border-color:transparent; color:var(--frost-muted); }
-#nextWelcome:disabled { opacity:.5; }
 .work-form h2 { font-size:1.18rem; font-weight:800; }
 .work-fields { margin-block:.85rem; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; font-size:.8rem; }
 .work-fields label { display:grid; gap:.34rem; font-weight:650; min-width:0; }
@@ -114,7 +113,7 @@
 .schedule-grid { --day-width:0px; position:relative; display:grid; grid-template-rows:2.65rem calc(var(--hour)*24); isolation:isolate; }
 .schedule-date { position:sticky; top:0; grid-row:1; z-index:4; background:var(--panel); font-size:.8rem; font-weight:750; }
 .schedule-date .line-icon { display:inline; width:1em; margin-inline-start:.35em; }
-.schedule-date[aria-current] { color:var(--success-ink); background:var(--success-bg); }
+.week > .schedule-date[aria-current] { color:var(--success-ink); background:var(--success-bg); }
 .schedule-scale { color:var(--frost-muted); }
 .schedule-scale span { height:var(--hour); display:block; font-size:.7rem; line-height:1; text-align:center; }
 .schedule-scale span:not(:first-child) { translate:0 -.5em; }
@@ -175,7 +174,7 @@
 .schedule-slot.short { padding-block:0; font-size:.7rem; white-space:nowrap; text-overflow:ellipsis; }
 .schedule-slot.short small { display:none; }
 .schedule-slot.short strong { white-space:nowrap; text-overflow:ellipsis; line-height:1.04; }
-.schedule-slot:hover { outline:1px solid var(--tone); }
+@media(hover:hover) { .schedule-slot:hover { outline:1px solid var(--tone); } }
 @media(max-width:639px){
   .work-panel { padding-right:calc(var(--dock-size) + .1rem); }
   .work-row .app-button { padding-inline:.55rem; font-size:.72rem; }
@@ -286,7 +285,7 @@ body > .time-report { display:none; }
 :root:not(.desktop-layout) #dayPage .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 19rem),55rem); }
 :root:not(.desktop-layout,.tutorial-off) #dayPage .schedule-hint + .schedule-frame .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 22.5rem),55rem); }
 .badging .empty-shift { font-size:.8rem; padding:.6rem 1rem; border-radius:.85rem; }
-.badging .empty-shift:enabled:hover { color:var(--frost-ink); }
+@media(hover:hover) { .badging .empty-shift:enabled:hover { color:var(--frost-ink); } }
 .work-panel.badging { gap:.45rem; }
 .pay-card small { overflow-wrap:anywhere; }
 
@@ -315,7 +314,6 @@ body > .time-report { display:none; }
 .share-pay .line-icon { width:1.15rem; height:1.15rem; }
 #actionDock .erase-notes { margin:0; padding:0; color:var(--missed-ink); }
 #actionDock .erase-notes span { display:none; }
-#actionDock .share-pay:disabled { opacity:.45; }
 .mode-wheel { position:relative; }
 .desktop-layout :is(#mobileDayModeToggle,#homeModeToggle) {
   --target:2.375rem; width:clamp(13.5rem,calc(100vw - 27rem),23.75rem);
@@ -336,7 +334,7 @@ body > .time-report { display:none; }
   width:calc(var(--focus)*1.03rem); height:1.03rem;
   margin-inline-end:calc(var(--focus)*.36rem); opacity:var(--focus); flex:none;
 }
-.desktop-layout .mode-wheel > button[aria-pressed=false]:hover { color:var(--frost-ink); }
+@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { color:var(--frost-ink); } }
 .desktop-layout :is(#mobileDayModeToggle,#homeModeToggle):has(> button[hidden]) { max-width:16.5rem; }
 @media(max-width:755px){
   .desktop-layout .mode-wheel > button[aria-pressed=true] { min-width:5.25rem; }
@@ -378,9 +376,10 @@ body > .time-report { display:none; }
   position:absolute; inset-block:0; left:0; width:var(--label-width);
   color:color-mix(in srgb,var(--success-ink) calc(var(--focus)*100%),var(--frost-muted));
 }
-.desktop-layout .mode-wheel > button[aria-pressed=true]:is(:hover,:active) { background:var(--success-bg); }
+.desktop-layout .mode-wheel > button[aria-pressed=true]:active { background:var(--success-bg); }
+@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=true]:is(:hover,:active) { background:var(--success-bg); } }
 .desktop-layout .mode-wheel > button:active:not(:disabled) { transform:none; }
-.mode-wheel.travelling > button[aria-pressed=false]:hover { background:transparent; }
+@media(hover:hover) { .mode-wheel.travelling > button[aria-pressed=false]:hover { background:transparent; } }
 .desktop-layout .mode-wheel.travelling > button[aria-pressed=true] {
   background:color-mix(in srgb,var(--success-bg) 22%,transparent); box-shadow:none;
 }
@@ -445,7 +444,7 @@ body > .time-report { display:none; }
   border-inline:3px solid transparent;
   background-clip:padding-box;
 }
-.desktop-layout .mode-wheel > button[aria-pressed=false]:hover { background-clip:padding-box; }
+@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { background-clip:padding-box; } }
 
 .schedule-slot[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); }
 /* Allow the last row to scroll clear of the shared selection toolbar. */

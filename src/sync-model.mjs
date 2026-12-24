@@ -369,7 +369,7 @@ export async function initializeDocument({ run, target, legacy, marker, normaliz
 // Both reads and both writes share ONE Firestore transaction. Receipt high-water
 // marks make a retry after a lost acknowledgement harmless, even weeks later.
 export function isCheck(change){
-    return (change.kind==='value' && change.table==='completions') ||
+    return (change.kind==='value' && ['completions','yearGoals','dayColors'].includes(change.table)) ||
         (change.kind==='field' && change.table==='tasks' && change.field==='status');
 }
 

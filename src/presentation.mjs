@@ -1,3 +1,4 @@
+import { yearCount } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { move } from './motion.mjs';
@@ -100,9 +101,11 @@ function details(stats,t,habitsOnly){
     const {goal,task,rows,annual} = stats;
     const sections = [];
     if(stats.yearGoals?.length){
-        sections.push({title:stats.yearGoalsTitle,rows:stats.yearGoals.map(([,g])=>({
-            title:g.text,value:g.done?'✓':'○',rate:g.done?100:0,caption:''
-        }))});
+        sections.push({title:stats.yearGoalsTitle,rows:stats.yearGoals.map(({key,goal,group,parent})=>{
+            if(!group) return {title:(parent ? '– ' : '')+goal.text,value:goal.done?'✓':'○',rate:goal.done?100:0,caption:''};
+            const {done,total} = yearCount(stats.yearGoals,key);
+            return {title:goal.text,value:done+' / '+total,rate:100*done/total,caption:''};
+        })});
     }
     if(!habitsOnly && goal.rows.length){
         sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({

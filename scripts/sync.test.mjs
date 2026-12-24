@@ -1,3 +1,5 @@
+import { validYearGoals } from '../src/year-goals.mjs';
+import { retryDelay } from '../src/sync-errors.mjs';
 import { validWork } from '../src/work.mjs';
 import { validEpisodes } from '../src/episode.mjs';
 import { holidayName } from '../src/holidays.mjs';
@@ -18,7 +20,7 @@ const appSource = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const pureApp = appSource.slice(appSource.indexOf('const HABIT_STATUS'), appSource.indexOf('function showToast'));
 const functions = ['normalizeHabitName','nextDateKey'].map(name => appSource.match(new RegExp(`function ${name}\\([^]*?\\n\\}`))[0]).join('\n');
 const dates = appSource.split('\n').filter(line => /^const (formatDateKey|parseDateKey) =/.test(line)).join('\n');
-const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork, validEpisodes });
+const appModel = runInNewContext(`${pureApp}\n${dates}\n${functions}\n({normalizeData,exportableData,validateBackupData,resumeHabit})`, { habitId, repairTaskParents, restoreNestedParents, taskParent, normalizeMonthlyGoals, validWork, validEpisodes, validYearGoals });
 const normalize = raw => clone(appModel.normalizeData(raw));
 
 test('merged tasks retain their line breaks in backups and on reload',()=>{
@@ -1071,4 +1073,18 @@ test('storage families include all compact bytes without exposing values',()=>{
     const stats=storageBreakdown(base());
     assert.equal(stats.size,storageBytes(encodeDocument(base())));
     assert.equal(stats.groups.reduce((n,[,size])=>n+size,0),stats.size);
+});
+
+test('yearly goals of a group are independent edits and exhausted quotas are not hammered',()=>{
+    const before=normalize({habits:[],tasks:[],completions:{},yearGoals:{'2027-a':{text:'Santé',done:false,created:1}}});
+    const after=clone(before);
+    after.yearGoals['2027-b']={text:'Courir',done:true,created:2,parent:'2027-a',order:5};
+    const changes=changesBetween(before,after);
+    assert.equal(changes.length,1);
+    assert.deepEqual(applyChanges(before,changes).data.yearGoals,after.yearGoals);
+    assert.throws(()=>normalize({...before,yearGoals:{'2027-a':{text:'x',done:false,created:1,parent:3}}}));
+    assert.equal(retryDelay(new Error('network'),0),1000);
+    assert.equal(retryDelay({code:'unavailable'},9),30000);
+    assert.equal(retryDelay({code:'resource-exhausted'},0),60000);
+    assert.equal(retryDelay({code:'firestore/permission-denied'},9),900000);
 });

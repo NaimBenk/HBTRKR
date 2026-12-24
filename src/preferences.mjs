@@ -1,6 +1,14 @@
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Objectifs','Goals','الأهداف','Objetivos'],
+    ['Objectifs atteints','Goals achieved','الأهداف المحققة','Objetivos logrados'],
+    ['Aucun objectif pour cette année.','No goals for this year.','لا توجد أهداف لهذه السنة.','No hay objetivos para este año.'],
+    ['Glisse la poignée vers la droite pour ranger un objectif dans un groupe. Celui du dessus devient un titre, sans case à cocher. Tu peux aussi commencer une ligne par « - ».','Drag the handle right to put a goal in a group. The one above becomes a title without a checkbox. You can also start a line with “-”.','اسحب المقبض جانباً لوضع الهدف داخل مجموعة. يصبح الهدف الذي فوقه عنواناً بلا خانة اختيار. يمكنك أيضاً بدء السطر بـ «-».','Desliza el asa a la derecha para agrupar un objetivo. El de arriba pasa a ser un título sin casilla. También puedes empezar una línea con « - ».'],
+    ['Modifier l’objectif','Edit goal','تعديل الهدف','Editar objetivo'],
+    ['Mettre dans le groupe','Move into group','نقل إلى المجموعة','Meter en el grupo'],
+    ['Sortir du groupe','Move out of group','إخراج من المجموعة','Sacar del grupo'],
+    ['Déplacer ou modifier','Move or edit','نقل أو تعديل','Mover o editar'],
     ['Objectifs de l’année','Yearly goals','أهداف السنة','Objetivos del año'],
     ['Stockage estimé','Estimated storage','المساحة التقديرية','Almacenamiento estimado'],
     ['Autres données','Other data','بيانات أخرى','Otros datos'],

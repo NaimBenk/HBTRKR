@@ -553,11 +553,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const chosen = new Set(old?.days.length ? old.days : [weekday(date)]);
         for(let i=0;i<7;i++){
             const key = offsetDate('2026-01-05',i);
-            const toggle = action(dateLabel(key,{weekday:'narrow'}),()=>{
+            const toggle = action(dateLabel(key,{weekday:locale().startsWith('ar') ? 'narrow' : 'short'}).slice(0,2),()=>{
                 if(chosen.has(i)) chosen.delete(i);
                 else chosen.add(i);
                 toggle.setAttribute('aria-pressed',String(chosen.has(i)));
-            },null,'');
+            },null,'dayToggle');
             toggle.title = dateLabel(key,{weekday:'long'});
             toggle.setAttribute('aria-label',toggle.title);
             toggle.setAttribute('aria-pressed',String(chosen.has(i)));

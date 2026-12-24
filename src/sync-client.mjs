@@ -1,5 +1,6 @@
 import { WRITER_VERSION, equal, habitId, isCheck, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
 import { checkStorage } from './firestore-storage.mjs';
+import { retryDelay } from './sync-errors.mjs';
 
 // Every unacknowledged batch has its own immutable localStorage key. Two tabs
 // cannot overwrite one another's queue; only the server acknowledgement removes it.
@@ -305,7 +306,7 @@ export class SyncClient {
             if(this.stopped) return false;
             this.writeError = error;
             this.status();
-            this.retryTimer = setTimeout(() => this.flush(), Math.min(30000, 1000 * 2 ** Math.min(this.retryAttempt++,5)));
+            this.retryTimer = setTimeout(() => this.flush(), retryDelay(error,this.retryAttempt++));
             return false;
         }
     }
