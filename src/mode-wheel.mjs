@@ -1,5 +1,5 @@
 import { icon } from './icons.mjs';
-import { reduced, trackDial, dialMomentum, morphPanel } from './motion.mjs';
+import { reduced, morphPanel } from './motion.mjs';
 
 const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes',goals:'Objectifs'};
 const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes',goals:'summit'};
@@ -44,27 +44,49 @@ export function createDrum(duration=modeSnap){
     return {viewport,drum,preview};
 }
 
+// The wheel answers in the frame of the gesture; the view it asked for is built
+// just after, once, even if several modes went by. Heavy pages never hold it back.
+function afterPaint(run){
+    let frame, timer;
+    const cancel = ()=>{ cancelAnimationFrame(frame); clearTimeout(timer); };
+    return {
+        cancel,
+        schedule(delay=0){
+            cancel();
+            frame = requestAnimationFrame(()=>{ timer = setTimeout(run,delay); });
+            // A hidden tab has no frames: do not keep the change waiting.
+            if(document.hidden){ cancel(); run(); }
+        }
+    };
+}
+
 export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideContent}){
-    const reel = document.createElement('div');
-    reel.className = 'mode-reel';
-    reel.setAttribute('aria-hidden','true');
-    for(let i=0;i<5;i++) reel.append(document.createElement('span'));
-    const previous = button('next',''), next = button('next',''), current = button('list','');
+    const label = mode => t(labels[mode]);
+    const current = button('list','');
     current.setAttribute('aria-haspopup','true');
     current.setAttribute('aria-expanded','false');
     current.setAttribute('aria-live','polite');
-    root.replaceChildren(previous,current,next,reel);
+    const strip = document.createElement('span');
+    const {viewport,drum,preview} = createDrum();
+    strip.append(viewport);
+    current.replaceChildren(strip);
+    root.replaceChildren(current);
+
+    // On a computer every mode is in sight, one click away.
+    const rail = document.createElement('div');
+    rail.className = 'mode-rail';
+    rail.setAttribute('role','group');
+
     const menu = document.createElement('div');
     menu.className = 'wheel-menu glass-toolbar';
     menu.popover = 'manual';
-    let clickTimer, opened = false;
+    let opened = false;
     const hide = ()=>{
         if(opened) return;
         menu.hidePopover();
         root.classList.remove('is-open');
     };
     const close = ()=>{
-        clearTimeout(clickTimer);
         if(!opened) return;
         opened = false;
         menu.inert = true;
@@ -73,12 +95,9 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         if(morph) morph.finished.then(hide,hide);
         else hide();
     };
-    document.addEventListener('pointerdown',event=>{
-        if(!root.contains(event.target) && !menu.contains(event.target)) close();
-    });
-    document.addEventListener('focusin',event=>{
-        if(!root.contains(event.target) && !menu.contains(event.target)) close();
-    });
+    const outside = event=>{ if(!root.contains(event.target) && !menu.contains(event.target)) close(); };
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('focusin',outside);
     window.addEventListener('resize',close);
     document.addEventListener('keydown',event=>{
         if(event.key==='Escape' && opened){
@@ -87,116 +106,74 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         }
     });
     document.body.append(menu);
-    let pointer, ignoreClick = false, lastWheel = 0;
-    const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
+
     const at = delta => {
         const list = modes();
         return list[(list.indexOf(root.dataset.selectedMode)+delta%list.length+list.length)%list.length];
     };
-    const label = mode => t(labels[mode]);
-    function modeLabel(node,mode,centered){
-        if(node.dataset.key!==mode || node.textContent!==label(mode)){
-            const text=document.createElement('b');
-            text.textContent=label(mode);
-            node.className='mode-label';
-            node.dataset.key=mode;
-            node.replaceChildren(icon(symbols[mode]),text);
-        }
-        node.toggleAttribute('data-central',centered);
-    }
     function distanceTo(mode){
         const list=modes(), from=list.indexOf(root.dataset.selectedMode);
-        // The goals page leaves the wheel as soon as it closes.
+        // The goals page leaves the list as soon as it closes.
         if(from<0) return 1;
         const delta=list.indexOf(mode)-from;
         return Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
     }
-    const choose = (mode,step=distanceTo(mode),vertical=false) => {
-        close();
+    let shown, travel = 0, vertical = false;
+    const content = afterPaint(()=>{
+        const mode = root.dataset.selectedMode, step = travel;
+        travel = 0;
+        if(mode===shown) return;
+        shown = mode;
         select(mode);
         if(step) slideContent(step,vertical);
-        current.focus({preventScroll:true});
-    };
-    const strip = document.createElement('span');
-    const modeSpeed = 1.8;
-    const {viewport,drum,preview} = createDrum();
-    strip.append(viewport);
-    // Offset is measured in labels relative to the selected mode. A new click
-    // starts from the visible position, even while the previous move is settling.
-    let frame, offset=0;
-    const columns = ()=>Math.min(3,modes().length);
-    function stopTravel(){
-        cancelAnimationFrame(frame);
-        offset=0;
-        root.classList.remove('travelling');
+    });
+    function choose(mode,step=distanceTo(mode),isVertical=false){
+        close();
+        const again = mode===root.dataset.selectedMode;
+        if(!again){
+            travel = step;
+            vertical = isVertical;
+            paint(mode);
+        } else if(!phone()) return centerToday();
+        else if(shown===mode) return select(mode);
+        // While the finger is still turning the wheel, only the mode it rests on is built.
+        content.schedule(root.classList.contains('is-scrubbing') ? 60 : 0);
     }
-    function paint(position){
-        offset=position;
-        const axis=rtl(), count=columns();
-        const center=count===3 ? 1 : axis===1 ? 0 : 1;
-        root.style.setProperty('--label-width',100/count+'%');
-        root.classList.add('travelling');
-        for(let i=0;i<reel.children.length;i++){
-            const item=reel.children[i];
-            const index=i-2-Math.round(position);
-            const distance=(index+position)*axis;
-            const focus=Math.max(0,1-Math.abs(distance));
-            modeLabel(item,at(index),focus>=.5);
-            item.style.transform='translate3d('+(center+distance)*100+'%,0,0)';
-            item.style.setProperty('--focus',focus);
-        }
-    }
-    function settle(from,gliding=false){
-        cancelAnimationFrame(frame);
-        if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
-        const duration=(150+Math.min(1.5,Math.abs(from))*190) / modeSpeed;
-        // The new view renders in this same task: count from the first frame it leaves free.
-        let start;
-        function tick(now){
-            start ??= now;
-            const progress=(now-start)/duration;
-            if(progress>=1 || reduced.matches) return stopTravel();
-            const eased=gliding ? 1-(1-progress)**3 : progress*progress*(3-2*progress);
-            paint(from*(1-eased));
-            frame=requestAnimationFrame(tick);
-        }
-        paint(from);
-        frame=requestAnimationFrame(tick);
-    }
-    root.renderMode = mode => {
+    function paint(mode){
         const direction=distanceTo(mode);
         const changed = root.dataset.selectedMode !== mode;
         root.dataset.selectedMode = mode;
-        for(const [item,key] of [[previous,at(-1)],[next,at(1)],[current,mode]]){
-            item.setAttribute('aria-label',label(key));
-            item.title = label(key);
+        current.setAttribute('aria-label',label(mode));
+        current.title = label(mode);
+        for(const [i,node] of [...drum.children].entries()){
+            const value=label(at(i-1));
+            if(node.textContent!==value) node.textContent=value;
         }
-        if(!phone()){
-            const help=t('Clic pour revenir à aujourd’hui, double-clic pour choisir un mode');
-            current.title=label(mode)+' · '+help;
-            current.setAttribute('aria-description',help);
-        } else current.removeAttribute('aria-description');
-        previous.hidden = modes().length<3;
-        for(const [item,key] of [[previous,at(-1)],[current,mode],[next,at(1)]]){
-            item.setAttribute('aria-pressed',String(item===current));
-            if(phone() && item===current){
-                if(strip.parentElement!==current) current.replaceChildren(strip);
-                for(const [i,node] of [...drum.children].entries()){
-                    const value=label(at(i-1));
-                    if(node.textContent!==value) node.textContent=value;
-                }
-                if(changed && !root.classList.contains('is-scrubbing') && !reduced.matches){
-                    preview(-Math.sign(direction),false,true);
-                    preview(0,true);
-                }
-                continue;
-            }
-            const text=item.querySelector('.mode-label') || document.createElement('span');
-            modeLabel(text,key,item===current);
-            if(!text.parentNode) item.replaceChildren(text);
+        if(phone() && changed && !root.classList.contains('is-scrubbing') && !reduced.matches){
+            preview(-Math.sign(direction),false,true);
+            preview(0,true);
         }
-        if(phone() || reduced.matches) stopTravel();
-        else if(changed && pointer?.axis!=='x' && root.offsetWidth) settle(offset+direction);
+        const list = modes();
+        if([...rail.children].map(item=>item.dataset.mode+item.title).join()!==list.map(key=>key+label(key)).join()){
+            rail.replaceChildren(...list.map(key=>{
+                const item = button(symbols[key],label(key));
+                item.className = 'rail-button';
+                item.dataset.mode = key;
+                item.append(label(key));
+                item.onclick = ()=>choose(key);
+                return item;
+            }));
+        }
+        for(const item of rail.children) item.setAttribute('aria-pressed',String(item.dataset.mode===mode));
+    }
+    // Called by the application once its own state is settled: it always has the last word.
+    root.renderMode = mode => {
+        // A refresh of the view being left must not undo a change on its way.
+        if(mode===shown && mode!==root.dataset.selectedMode && travel) return;
+        content.cancel();
+        travel = 0;
+        shown = mode;
+        paint(mode);
     };
     function open(focus=false){
         const bounds = root.getBoundingClientRect();
@@ -205,7 +182,10 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
             item.dataset.mode = mode;
             item.setAttribute('aria-pressed',String(mode===root.dataset.selectedMode));
             item.append(label(mode));
-            item.onclick = ()=>choose(mode);
+            item.onclick = event=>{
+                choose(mode);
+                if(!event.detail) current.focus({preventScroll:true});
+            };
             return item;
         }));
         opened = true;
@@ -221,100 +201,24 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         morphPanel(menu,root,true,menu.children);
         if(focus) menu.querySelector('[aria-pressed=true]').focus({preventScroll:true});
     }
+    const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     function keyboard(event){
         const delta = {ArrowLeft:-rtl(),ArrowRight:rtl(),ArrowUp:-1,ArrowDown:1}[event.key];
         if(!delta && !['Home','End'].includes(event.key)) return;
         event.preventDefault();
         const list = modes(), index = list.indexOf(event.target.dataset.mode || root.dataset.selectedMode);
         const mode = delta ? list[(index+delta+list.length)%list.length] : list.at(event.key==='Home'?0:-1);
-        if(menu.contains(event.target)) menu.querySelector('[data-mode='+mode+']').focus();
-        else choose(mode);
+        const group = event.currentTarget;
+        if(group===root) choose(mode);
+        else group.querySelector('[data-mode='+mode+']').focus();
     }
-    root.onkeydown = menu.onkeydown = keyboard;
-    root.onclick = event=>{
-        if(ignoreClick && event.detail) return;
-        const target = event.target.closest('button');
-        clearTimeout(clickTimer);
-        if(phone() || (target===current && !event.detail)){
-            opened ? close() : open(true);
-        } else if(target===current){
-            if(opened) close();
-            else if(event.detail===2) open(true);
-            else if(event.detail===1) clickTimer=setTimeout(centerToday,320);
-        } else if(target){
-            const step=target===next ? 1 : -1;
-            choose(at(step),step);
-        }
-    };
-    bindDial(root,(step,vertical)=>{
+    root.onkeydown = menu.onkeydown = rail.onkeydown = keyboard;
+    root.onclick = ()=>{ opened ? close() : open(true); };
+    bindDial(root,(step,isVertical)=>{
         const mode = at(step);
-        if(mode!==root.dataset.selectedMode) choose(mode,vertical ? step : -step,vertical);
+        if(mode!==root.dataset.selectedMode) choose(mode,isVertical ? step : -step,isVertical);
     },preview);
-    root.onwheel = event=>{
-        if(phone() || event.ctrlKey || event.metaKey) return;
-        event.preventDefault();
-        const delta = Math.abs(event.deltaX)>Math.abs(event.deltaY) ? event.deltaX*rtl() : event.deltaY;
-        if(!delta || performance.now()-lastWheel<230) return;
-        lastWheel = performance.now();
-        choose(at(Math.sign(delta)));
-    };
-    function cancelDrag(){
-        if(pointer?.axis==='x') settle(offset);
-        pointer=null;
-    }
-    root.onpointerdown = event=>{
-        if(!event.isPrimary || event.button!==0) return;
-        ignoreClick = false;
-        if(phone()) return;
-        clearTimeout(clickTimer);
-        pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,step:current.offsetWidth,time:event.timeStamp};
-    };
-    root.onpointermove = event=>{
-        if(pointer?.id!==event.pointerId) return;
-        const dx = event.clientX-pointer.x, dy = event.clientY-pointer.y;
-        if(!pointer.axis && Math.max(Math.abs(dx),Math.abs(dy))>6){
-            pointer.axis = Math.abs(dy)>Math.abs(dx) ? 'y' : 'x';
-            root.setPointerCapture(event.pointerId);
-            ignoreClick = true;
-        }
-        if(pointer.axis==='x'){
-            if(pointer.origin===undefined){
-                cancelAnimationFrame(frame);
-                pointer.origin=offset;
-            }
-            trackDial(pointer,dx*rtl()/pointer.step,event.timeStamp);
-            paint(pointer.origin+pointer.position);
-            return;
-        }
-        if(pointer.axis!=='y' || dy>-18) return;
-        if(!opened) open();
-        if(event.clientY>root.getBoundingClientRect().top-50) return;
-        for(const item of menu.children){
-            const rect = item.getBoundingClientRect();
-            item.classList.toggle('aimed',event.clientX>=rect.left && event.clientX<=rect.right &&
-                event.clientY>=rect.top && event.clientY<=rect.bottom);
-        }
-    };
-    root.onpointerup = event=>{
-        if(pointer?.id!==event.pointerId) return;
-        const dx = event.clientX-pointer.x;
-        const axis = pointer.axis;
-        if(axis==='x'){
-            const position=pointer.origin+dx*rtl()/pointer.step;
-            const drift=dialMomentum(pointer,event.timeStamp);
-            const step=Math.round(-position-drift);
-            const mode=at(step);
-            if(mode!==root.dataset.selectedMode) choose(mode,step);
-            settle(position+step,drift*(position+step)<0);
-        }
-        pointer=null;
-        if(axis==='y' && opened){
-            const item = menu.querySelector('.aimed');
-            if(item && event.clientY<root.getBoundingClientRect().top-50) choose(item.dataset.mode);
-        }
-    };
-    root.onlostpointercapture = cancelDrag;
-    root.onpointercancel = ()=>{ cancelDrag(); close(); };
+    root.rail = rail;
 }
 
 export function modeOrderControls(checks,preferences,t,save){

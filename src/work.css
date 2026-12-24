@@ -10,7 +10,7 @@
 .wheel-menu > button { justify-content:flex-start; padding-inline:1rem; gap:.75rem; }
 .wheel-menu > [aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); }
 .wheel-menu > .aimed { background:var(--hover); }
-@media(hover:hover) { .wheel-menu > button:hover, .mode-wheel > button:hover { background:var(--hover); } }
+@media(hover:hover) { .wheel-menu > button:hover { background:var(--hover); } }
 .mode-choices { grid-template-columns:1fr; }
 .mode-choices > div { display:grid; grid-template-columns:1fr 2.45rem 2.45rem; gap:.25rem; }
 #jobOrderSection { margin-block:1rem; }
@@ -19,8 +19,6 @@
 .mode-choices button { display:grid; place-items:center; border-radius:50%; }
 @media(hover:hover) { .mode-choices button:enabled:hover { background:var(--hover); } }
 @media(max-width:350px){
-  .mode-wheel { --target:2.1rem; }
-  .mode-wheel button:nth-child(2) svg:first-child { display:none; }
 }
 
 #dayHabitsList.work-host { max-width:70rem; }
@@ -187,7 +185,6 @@
 }
 
 #modesTitle + .tutorial-hint { color:var(--frost-muted); font-size:.8rem; line-height:1.45; }
-.desktop-layout #dayHabitsList.work-host { max-width:min(70rem,calc(var(--workspace) - 9rem)); }
 @media(max-width:350px){
   .work-panel { padding-right:2.5rem; }
   .work-row .app-button { font-size:.68rem; padding-inline:.42rem; }
@@ -199,14 +196,6 @@
 #actionDock #noteScope button { overflow:hidden; gap:.15rem; }
 #actionDock #noteScope span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 #actionDock #noteScope button span { min-height:0; }
-.mode-wheel { overflow:hidden; gap:0; padding:.2rem; }
-.mode-wheel > button:not([hidden]) { flex:1; min-width:0; overflow:hidden; color:var(--frost-muted); }
-.mode-wheel > button[hidden] { display:none; }
-.mode-wheel > button[aria-pressed=true] {
-  --focus:1; background:var(--success-bg); color:var(--success-ink);
-  box-shadow:inset 0 0 0 1px var(--success-edge),inset 0 2px var(--frost-inset);
-}
-.mode-wheel > button[aria-pressed=false] { --focus:0; }
 .work-tabs { width:100%; min-width:0; }
 .work-tabs button { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:.65rem .25rem; }
 .job-manager { display:grid; gap:.6rem; }
@@ -238,8 +227,8 @@
 .time-report p { font-size:.8rem; }
 body > .time-report { display:none; }
 @media print {
-  html:has(body > .time-report),body:has(> .time-report) { background:white!important; overflow:visible!important; height:auto!important; margin:0; padding:0; }
-  body:has(> .time-report) > :not(.time-report) { display:none!important; }
+  .is-printing,.is-printing body { background:white!important; overflow:visible!important; height:auto!important; margin:0; padding:0; }
+  .is-printing body > :not(.time-report) { display:none!important; }
   .work-dialog:has(.time-report)::backdrop { display:none; }
   body > .time-report { display:block; color:black; padding:0; }
   .report-summary { margin-top:1rem; background:none; border-color:#ccc; }
@@ -250,17 +239,10 @@ body > .time-report { display:none; }
 
 /* Work views use the day shell without its day-specific controls. */
 #dayPage:is([data-content-mode=badging],[data-content-mode=schedule]) .mobile-day-subline,
-#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack :is(#dayAdd,#mobileDayColor),
-#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack #dockCapsule:not(:has(#undoButton:enabled,#redoButton:enabled)),
 .work-links:not(:has(button:not([hidden]))) { display:none; }
-#dayPage:not(.hidden):is([data-content-mode=badging],[data-content-mode=schedule]) + .day-bottom-stack #dockCapsule { --base-steps:0; }
 #workScope { pointer-events:auto; min-width:0; }
 #workScope[hidden] { display:none; }
-.desktop-layout:has(.app-header-inner > #workScope:not([hidden]) button:nth-child(3)) { --workspace:60rem; }
-.app-header-inner > #workScope { grid-area:1/3; justify-self:end; margin-inline-end:3.35rem; width:min(19rem,calc(100% - 3.8rem)); overflow-x:auto; scrollbar-width:thin; }
 #workScope .work-tabs { user-select:none; -webkit-user-select:none; }
-.app-header-inner #workScope .work-tabs { height:2.8rem; }
-.app-header-inner #workScope:has(button:nth-child(4)) .work-tabs { min-width:calc(var(--mode-count)*4.2rem); }
 #actionDock #workScope { max-height:min(48dvh,21rem); overflow-y:auto; scrollbar-width:none; border-radius:2rem; }
 #actionDock :is(#workScope,#workFilter) .work-tabs {
   width:var(--dock-size); height:min(45dvh,calc(var(--mode-count)*6.8rem));
@@ -291,14 +273,6 @@ body > .time-report { display:none; }
 .work-panel.badging { gap:.45rem; }
 .pay-card small { overflow-wrap:anywhere; }
 
-/* Fill the space below the title and leave the undo controls outside the week. */
-.desktop-layout #dayPage[data-content-mode=schedule] { height:100dvh; }
-.desktop-layout #dayPage[data-content-mode=schedule] #dayHabitsList {
-  flex:1; min-height:13rem; padding-bottom:0; max-width:min(70rem,100% - 7rem);
-}
-.desktop-layout #dayPage[data-content-mode=schedule]:not(.hidden) + .day-bottom-stack #actionDock {
-  right:max(1rem,calc((100vw - 70rem)/2 - 3.75rem));
-}
 .desktop-layout .work-panel.schedule { display:flex; flex-direction:column; height:100%; min-height:0; }
 .desktop-layout .schedule-frame { flex:1; min-height:0; container-type:size; }
 .desktop-layout .schedule-scroll { height:100%; max-height:none; }
@@ -308,7 +282,7 @@ body > .time-report { display:none; }
 .desktop-layout .schedule-slot small { font-size:.65rem; }
 #actionDock #workScope:has(button:nth-child(5)) .work-tabs { touch-action:pan-y; }
 
-.pay-card:has(.share-pay) > :first-child { grid-area:1/1; align-self:center; }
+.pay-card.can-share > :first-child { grid-area:1/1; align-self:center; }
 .pay-card .share-pay {
   grid-area:1/2; place-self:center end; margin-block:-.4rem;
   width:2.5rem; height:2.5rem; min-height:0; border-radius:50%; padding:0;
@@ -316,79 +290,6 @@ body > .time-report { display:none; }
 .share-pay .line-icon { width:1.15rem; height:1.15rem; }
 #actionDock .erase-notes { margin:0; padding:0; color:var(--missed-ink); }
 #actionDock .erase-notes span { display:none; }
-.mode-wheel { position:relative; }
-.desktop-layout #mobileDayModeToggle {
-  --target:2.375rem; width:clamp(13.5rem,calc(100vw - 27rem),23.75rem);
-  --wing:clamp(.45rem,calc(8vw - 3.25rem),1.15rem);
-  --arrow-gap:clamp(.65rem,calc(5vw - 1.7rem),.95rem);
-}
-.mode-label {
-  display:flex; align-items:center; justify-content:center;
-  font-size:.83rem; line-height:1.25; letter-spacing:-.01em;
-}
-.mode-label b { font-weight:650; }
-.desktop-layout .mode-wheel > button[aria-pressed=false] b {
-  mask-image:linear-gradient(to var(--outer-edge),black 55%,#0009 88%,transparent);
-}
-.mode-wheel > button:first-child,.mode-wheel:dir(rtl) > button:nth-child(3) { --outer-edge:left; }
-.mode-wheel > button:nth-child(3),.mode-wheel:dir(rtl) > button:first-child { --outer-edge:right; }
-.mode-label .line-icon {
-  width:calc(var(--focus)*1.03rem); height:1.03rem;
-  margin-inline-end:calc(var(--focus)*.36rem); opacity:var(--focus); flex:none;
-}
-@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { color:var(--frost-ink); } }
-.desktop-layout #mobileDayModeToggle:has(> button[hidden]) { max-width:16.5rem; }
-@media(max-width:755px){
-  .desktop-layout .mode-wheel > button[aria-pressed=true] { min-width:5.25rem; }
-  .mode-label { font-size:.77rem; }
-  .mode-label .line-icon { width:1.15rem; height:1.15rem; margin:0; opacity:1; }
-  .mode-label[data-central] .line-icon,.mode-label:not([data-central]) b { display:none; }
-}
-@media(min-width:756px) and (max-width:780px){
-  .mode-label { font-size:.78rem; }
-}
-.desktop-layout .mode-wheel > button { position:relative; cursor:grab; }
-.desktop-layout .mode-wheel > button[aria-pressed=false]::before {
-  content:""; position:absolute; width:.38rem; height:.38rem; border:solid currentColor;
-  border-width:0 1.5px 1.5px 0; opacity:.8;
-}
-.desktop-layout .mode-wheel > button:first-child { padding-inline-start:var(--wing); }
-.desktop-layout .mode-wheel > button:nth-child(3) { padding-inline-end:var(--wing); }
-.desktop-layout .mode-wheel > button:first-child::before { inset-inline-start:var(--arrow-gap); rotate:135deg; }
-.desktop-layout .mode-wheel > button:nth-child(3)::before { inset-inline-end:var(--arrow-gap); rotate:-45deg; }
-.desktop-layout .mode-wheel:dir(rtl) > button:first-child::before { rotate:-45deg; }
-.desktop-layout .mode-wheel:dir(rtl) > button:nth-child(3)::before { rotate:135deg; }
-.desktop-layout .mode-wheel.travelling > button[aria-pressed=false]::before { opacity:0; }
-.desktop-layout .mode-wheel > button:active { cursor:grabbing; }
-.mode-reel {
-  display:none; position:absolute; inset:.2rem; pointer-events:none; overflow:hidden;
-  inset-inline-end:calc(.2rem + var(--wing));
-  mask-image:linear-gradient(90deg,transparent,#000 17% 83%,transparent);
-}
-.mode-wheel:not(:has(> button[hidden])) .mode-reel { inset-inline-start:calc(.2rem + var(--wing)); }
-.mode-wheel.travelling .mode-reel { display:block; }
-.mode-wheel.travelling button span { visibility:hidden; }
-.mode-reel .mode-label .line-icon {
-  width:1.03rem; margin-inline-end:.36rem;
-  transform:scale(var(--focus));
-}
-.mode-reel .mode-label b { transform:translateX(calc((var(--focus) - 1)*.695rem)); }
-.mode-reel:dir(rtl) .mode-label b { transform:translateX(calc((1 - var(--focus))*.695rem)); }
-.mode-reel span {
-  position:absolute; inset-block:0; left:0; width:var(--label-width);
-  color:color-mix(in srgb,var(--success-ink) calc(var(--focus)*100%),var(--frost-muted));
-}
-.desktop-layout .mode-wheel > button[aria-pressed=true]:active { background:var(--success-bg); }
-@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=true]:is(:hover,:active) { background:var(--success-bg); } }
-.desktop-layout .mode-wheel > button:active:not(:disabled) { transform:none; }
-@media(hover:hover) { .mode-wheel.travelling > button[aria-pressed=false]:hover { background:transparent; } }
-.desktop-layout .mode-wheel.travelling > button[aria-pressed=true] {
-  background:color-mix(in srgb,var(--success-bg) 22%,transparent); box-shadow:none;
-}
-:where(:root[data-motion=full]) {
-  &.desktop-layout .mode-wheel > button[aria-pressed=true] { transition:background-color .12s,box-shadow .12s; }
-}
-
 .schedule-scroll { touch-action:pinch-zoom; }
 #workFilter { pointer-events:auto; min-width:0; }
 #actionDock #workFilter .work-tabs { height:clamp(13rem,28dvh,15rem); user-select:none; -webkit-user-select:none; }
@@ -417,11 +318,9 @@ body > .time-report { display:none; }
 :root:not(.desktop-layout) .schedule.expanded .schedule-slot small { font-size:.61rem; }
 :root:not(.desktop-layout) .schedule-rail { width:var(--gutter); }
 :root:not(.desktop-layout) .schedule-scale span { font-size:.65rem; }
-:root:not(.desktop-layout) .mode-wheel { padding:0; height:2.25rem; }
-:root:not(.desktop-layout) .mode-wheel > button:not([aria-pressed=true]) { display:none; }
-:root:not(.desktop-layout) .mode-wheel > button[aria-pressed=true] {
-  box-shadow:none;
-  width:100%; height:100%; min-width:0; padding:0 .9rem; border:0; background:transparent;
+.mode-wheel { position:relative; overflow:hidden; gap:0; padding:0; height:2.5rem; }
+.mode-wheel > button {
+  flex:1; width:100%; height:100%; min-width:0; padding:0 .9rem; overflow:hidden; box-shadow:none; border:0; background:transparent;
   color:var(--frost-ink); cursor:ew-resize; font-size:.78rem;
 }
 .mode-viewport { display:grid; align-items:center; width:6.25rem; max-width:100%; height:100%; overflow:hidden; }
@@ -433,20 +332,14 @@ body > .time-report { display:none; }
 .mode-drum b:last-child { position:absolute; inset:100% 0 auto; }
 .mode-drum.horizontal b:first-child { inset:0; inset-inline:100% -100%; }
 .mode-drum.horizontal b:last-child { inset:0; inset-inline:-100% 100%; }
-:root:not(.desktop-layout) .mode-wheel button span { height:100%; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem; mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent); }
-:root:not(.desktop-layout) .mode-wheel.is-scrubbing > button[aria-pressed=true] { background:var(--success-bg); color:var(--success-ink); }
-:root:not(.desktop-layout) .mode-wheel.is-scrubbing span::before,:root:not(.desktop-layout) .mode-wheel.is-scrubbing span::after { opacity:.85; }
+.mode-wheel button span { height:100%; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem; mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent); }
+.mode-wheel.is-scrubbing > button { background:var(--success-bg); color:var(--success-ink); }
+.mode-wheel.is-scrubbing span::before,.mode-wheel.is-scrubbing span::after { opacity:.85; }
 @media(max-height:600px){
   #actionDock:has(.expand-schedule) #workScope .work-tabs { height:min(29dvh,calc(var(--mode-count)*5rem)); }
   #actionDock:has(#workFilter:not([hidden])) { max-height:calc(100dvh - 2rem); overflow-y:auto; scrollbar-width:none; pointer-events:auto; }
-  #actionDock:has(#workFilter:not([hidden])) > * { flex-shrink:0; }
+  #actionDock > * { flex-shrink:0; }
 }
-
-.desktop-layout .mode-wheel > button[aria-pressed=false] {
-  border-inline:3px solid transparent;
-  background-clip:padding-box;
-}
-@media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { background-clip:padding-box; } }
 
 .schedule-slot[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); }
 /* Allow the last row to scroll clear of the shared selection toolbar. */

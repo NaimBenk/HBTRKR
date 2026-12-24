@@ -1,6 +1,6 @@
 import { treeRows, revealParent } from './disclosure.mjs';
 import { selectedTaskGroup, treeActions } from './task-tree.mjs';
-import { copyAction, renderActions, selectionActions } from './selection.mjs';
+import { copyAction, renderActions, selectionActions, toggleSelection, selectionHead, allAction } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
@@ -207,7 +207,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             section.append(erase);
         }
         const ids = new Set();
-        const state = {list,reset:()=>{ ids.clear(); paint(); }};
+        let anchor = null;
+        const state = {list,reset:()=>{ ids.clear(); anchor = null; paint(); }};
         const entries = () => orderedNotes(notebook(month));
 
         async function save(next,id){
@@ -248,8 +249,16 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(!ids.size) return;
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
-            const actions = single ? [['edit',goals ? 'Modifier l’objectif' : 'Modifier la note',()=>edit(month,note)],copyAction(note.text,t,notify)] :
-                selectionActions(rows,ids,'text',save,t,notify);
+            const editing = ['edit',goals ? 'Modifier l’objectif' : 'Modifier la note',()=>edit(month,note)];
+            const actions = single ? [editing,copyAction(note.text,t,notify)] : selectionActions(rows,ids,'text',save,t,notify);
+            // A title selected with its group can still be renamed.
+            if(!single && selectionHead(rows,ids)) actions[0] = editing;
+            if(rows.length > 1) actions.push(allAction(rows,ids,next=>{ for(const id of next) ids.add(id); paint(); }));
+            if(goals){
+                const checkable = rows.filter(item=>ids.has(item.id) && goal.checkable(item,rows));
+                const done = checkable.length > 0 && checkable.every(item=>item.done);
+                actions.push(['check',done ? 'Décocher' : 'Cocher',()=>save(rows.map(item=>checkable.includes(item) ? {...item,done:!done} : item),note.id),!checkable.length,done]);
+            }
             for(const [name,key,plan] of treeActions(direction=>noteStep(rows,ids,direction))){
                 actions.push([name,key,()=>save(plan.list,note.id),!plan]);
             }
@@ -257,10 +266,12 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 !single || note.kind === 'separator',!!note.important],['trash','Supprimer',()=>remove(note),!single]);
             renderActions(tools,t,actions);
         }
-        function select(id){
+        function select(id,range = false){
             if(active !== state){ clear(); active = state; }
-            if(ids.has(id)) ids.delete(id);
-            else ids.add(id);
+            const next = toggleSelection(entries(),ids,id,range ? anchor : null);
+            ids.clear();
+            for(const key of next) ids.add(key);
+            anchor = id;
             if(ids.size) paint();
             else clear();
         }
@@ -326,7 +337,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 const plan = noteStep(entries(),group,event.key === 'ArrowUp' ? 'up' : 'down');
                 if(plan) save(plan.list,note.id);
             };
-            copy.onclick = () => ids.size ? select(note.id) : copy.dataset.status ? goal.check(note.id,copy) : edit(month,note);
+            copy.onclick = event => ids.size || event.shiftKey || event.ctrlKey || event.metaKey ? select(note.id,event.shiftKey) : copy.dataset.status ? goal.check(note.id,copy) : edit(month,note);
             copy.oncontextmenu = event => event.preventDefault();
             gestures({row,copy,line,reveal,marks:goals ? goalMarks : noteMarks,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),
@@ -469,7 +480,8 @@ function gestures({row,copy,line,reveal,marks,list,ids,select,note,clear,entries
         copy.setPointerCapture(id);
         if(!press.selected) timer = setTimeout(()=>{
             if(!row.isConnected) return finish(false);
-            select(note.id);
+            // Holding a second row extends the selection up to it.
+            select(note.id,ids.size > 0);
             press.selected = suppress = true;
         },380);
     };

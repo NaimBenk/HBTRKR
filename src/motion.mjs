@@ -129,24 +129,50 @@ export function enter(element, direction = 0, vertical = false){
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
 }
-export function markChange(button,checked,record=false){
-    // A mouse press already scales the button through :active. Let it return
-    // directly to rest without starting a second press on click.
-    if(globalThis.matchMedia?.('(hover:hover) and (pointer:fine)').matches) return;
-    const peak = record ? 1.045 : checked ? 1.022 : 1;
-    move(button,[
-        {transform:'scale(.966)',filter:'brightness(.97)'},
-        {transform:'scale('+peak+')',filter:record ? 'brightness(1.22)' : 'brightness(1.07)',offset:.52},
-        {transform:'none',filter:'none'}
-    ],record ? 380 : 230);
+// The tick is drawn and its label moves over with it; clearing plays it backwards.
+function markDraw(button,checked){
+    for(const ghost of button.querySelectorAll('.is-leaving')) ghost.remove();
+    if(reduced.matches || document.hidden || !button.animate) return;
     const mark = button.querySelector('.task-status-mark');
-    if(mark) move(mark,[{opacity:0,transform:'scale(.64) rotate(-12deg)'},{opacity:1,transform:'none'}],210);
+    // A cross takes the place of the tick: nothing has to move.
+    if(mark && !checked){ move(mark,[{opacity:0,transform:'scale(.6) rotate(-45deg)'},{opacity:1,transform:'none'}],210); return; }
+    const habit = button.classList.contains('habit-toggle-button');
+    const host = (habit && button.querySelector('.compact-habit-name')) || button;
+    const style = getComputedStyle(host);
+    const closed = {width:0,marginInlineEnd:style.display.includes('flex') ? '-'+(parseFloat(style.columnGap) || 0)+'px' : 0,clipPath:'inset(0 100% 0 0)'};
+    const easing = 'cubic-bezier(.3,.7,.2,1)';
+    if(checked){
+        const drawn = [closed,{clipPath:'inset(0 60% 0 0)',offset:.4},{clipPath:'inset(0)'}];
+        if(mark) move(mark,drawn,260);
+        else if(habit) host.animate(drawn,{duration:260,easing,pseudoElement:'::before'});
+        return;
+    }
+    // The tick of a monthly goal sits apart and never moves its label.
+    if(button.classList.contains('is-goal') && host === button) return;
+    const ghost = document.createElement('span');
+    ghost.className = 'task-status-mark is-leaving';
+    ghost.setAttribute('aria-hidden','true');
+    host.prepend(ghost);
+    ghost.animate([{clipPath:'inset(0)',opacity:1},{...closed,opacity:.4}],{duration:190,easing,fill:'forwards'});
+    setTimeout(()=>ghost.remove(),190);
+}
+export function markChange(button,checked,record=false){
+    markDraw(button,checked);
+    if(checked) move(button.parentElement,[{boxShadow:'0 0 0 0 rgba(var(--accent-rgb),.45)'},{boxShadow:'0 0 0 .5rem rgba(var(--accent-rgb),0)'}],420);
     button.classList.remove('record-pulse');
     if(record && !reduced.matches){
         button.classList.add('record-pulse');
         button.addEventListener('animationend',()=>button.classList.remove('record-pulse'),{once:true});
         feedback(button.querySelector('.compact-habit-streak') || button.querySelector('.habit-goal-badge'));
     }
+    // A mouse press already scales the button through :active. Let it return
+    // directly to rest without starting a second press on click.
+    if(globalThis.matchMedia?.('(hover:hover) and (pointer:fine)').matches) return;
+    move(button,[
+        {transform:'scale(.966)'},
+        {transform:'scale('+(record ? 1.04 : checked ? 1.018 : 1)+')',offset:.52},
+        {transform:'none'}
+    ],record ? 380 : 240);
 }
 export function revealMonth(card,expanded){
     // Avoid animating the height of weeks of content while scrolling to today.

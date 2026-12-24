@@ -4,7 +4,7 @@ import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
-import { copyAction, renderActions, selectionActions, shiftSelection } from './src/selection.mjs';
+import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelectionKeys } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
@@ -31,7 +31,7 @@ function loadRecap(){
 }
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
-import { validYearGoals, applyGoalPatch, goalPatch, goalNotes } from './src/year-goals.mjs';
+import { validYearGoals, applyGoalPatch, goalPatch, goalNotes, yearTrophies } from './src/year-goals.mjs';
 import { createYearGoalsUI } from './src/year-goals-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
@@ -1121,34 +1121,34 @@ function refreshHomeMonthCard(year, month, { animate = true } = {}){
     return replacement;
 }
 
-function scrollExpandedMonthIntoView(year, month, dateKey = null){
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        const card = expandedMonthCard(year, month);
-        if(!card?.classList.contains('is-expanded') || homePage.classList.contains('hidden')) return;
-        const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
-        if(focusedDay && !focusedDay.classList.contains('is-focused-day')){
-            const previous = card.querySelector('.is-focused-day');
-            previous?.classList.remove('is-focused-day');
-            previous?.removeAttribute('tabindex');
-            focusedDay.classList.add('is-focused-day');
-            focusedDay.tabIndex = -1;
+// The calendar and the day share the window's scroll. Coming back, the month is
+// placed in the same task that shows it, so no frame ever shows another year.
+let calendarShownAt = 0;
+function placeExpandedMonth(year, month, dateKey = null, smooth = false){
+    const card = expandedMonthCard(year, month);
+    if(!card?.classList.contains('is-expanded') || homePage.classList.contains('hidden')) return;
+    const focusedDay = dateKey ? card.querySelector(`.compact-day[data-date-key="${dateKey}"]`) : null;
+    if(focusedDay){
+        const previous = card.querySelector('.is-focused-day');
+        if(previous && previous !== focusedDay){
+            previous.classList.remove('is-focused-day');
+            previous.removeAttribute('tabindex');
         }
-        const target = focusedDay || card;
-        // Don't animate through years of lazy calendar placeholders on entry.
-        const farAway = Math.abs(target.getBoundingClientRect().top) > window.innerHeight * 1.5;
-        const behavior = farAway ? 'instant' : calendarScrollBehavior();
-        const tall = focusedDay && focusedDay.offsetHeight > window.innerHeight-180;
-        target.scrollIntoView({ block:focusedDay && !tall ? 'center' : 'start', inline:'nearest', behavior });
-        if(!focusedDay) return;
-        const wrap = focusedDay.closest('.compact-calendar-wrap');
-        if(wrap){
-            const dayBounds = focusedDay.getBoundingClientRect();
-            const wrapBounds = wrap.getBoundingClientRect();
-            const targetLeft = wrap.scrollLeft + dayBounds.left - wrapBounds.left - (wrap.clientWidth - dayBounds.width) / 2;
-            wrap.scrollTo({ left:targetLeft, behavior });
-        }
-        focusedDay.querySelector('.compact-day-number')?.focus({ preventScroll:true });
-    }));
+        focusedDay.classList.add('is-focused-day');
+        focusedDay.tabIndex = -1;
+    }
+    const target = focusedDay || card;
+    // Don't animate through years of lazy calendar placeholders.
+    const near = Math.abs(target.getBoundingClientRect().top) <= window.innerHeight * 1.5;
+    const behavior = smooth && near ? calendarScrollBehavior() : 'instant';
+    const tall = focusedDay && focusedDay.offsetHeight > window.innerHeight-180;
+    target.scrollIntoView({ block:focusedDay && !tall ? 'center' : 'start', inline:'nearest', behavior });
+    const wrap = focusedDay?.closest('.compact-calendar-wrap');
+    if(wrap && wrap.scrollWidth > wrap.clientWidth){
+        const day = focusedDay.getBoundingClientRect(), box = wrap.getBoundingClientRect();
+        wrap.scrollTo({ left:wrap.scrollLeft + day.left - box.left - (wrap.clientWidth - day.width) / 2, behavior });
+    }
+    focusedDay?.querySelector('.compact-day-number')?.focus({ preventScroll:true });
 }
 
 function syncHomeModeControl(){
@@ -1160,7 +1160,7 @@ function syncHomeModeControl(){
     dayMode.renderMode(expandedMonthMode);
 }
 
-function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
+function openExpandedMonth(year, month, mode = 'tasks', dateKey = null, unfold = false){
     if(isWorkMode(visibleMode(mode))) return openUndatedFromCalendar(year,month,dateKey,visibleMode(mode));
     if(visibleMode(mode) === 'notes' && undatedScope(preferences.noteScope)){
         return openUndatedFromCalendar(year,month,dateKey);
@@ -1180,9 +1180,9 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
         const [previousYear, previousMonth] = previousMonthKey.split('-').map(Number);
         refreshHomeMonthCard(previousYear, previousMonth);
     }
-    refreshHomeMonthCard(year, month);
+    refreshHomeMonthCard(year, month, {animate:unfold});
     syncHomeModeControl();
-    scrollExpandedMonthIntoView(year, month, targetDateKey);
+    placeExpandedMonth(year, month, targetDateKey, unfold);
 }
 
 function setExpandedMonthMode(mode, year, month){
@@ -1197,9 +1197,9 @@ function setExpandedMonthMode(mode, year, month){
     clearTaskSelection();
     expandedMonthMode = visibleMode(mode);
     closeDayColorPicker();
-    refreshHomeMonthCard(year, month);
+    refreshHomeMonthCard(year, month, {animate:false});
     syncHomeModeControl();
-    scrollExpandedMonthIntoView(year, month, expandedMonthFocusDateKey);
+    placeExpandedMonth(year, month, expandedMonthFocusDateKey);
 }
 
 function closeExpandedMonth(year, month){
@@ -1258,7 +1258,7 @@ function makeHomeMonthCard(y, m){
         month.onclick = event => {
             if(event.target.closest('.month-name-button') || !month.isConnected) return;
             const key = event.target.closest('.day-cell')?.dataset.dateKey;
-            openExpandedMonth(y,m,expandedMonthMode,key);
+            openExpandedMonth(y,m,expandedMonthMode,key,true);
         };
         titleRow.append(mtitle, expand);
     }
@@ -1744,9 +1744,8 @@ function refreshTaskSelection(){
         const tasks = tasksForDate(date);
         const first = tasks.find(task => ids.has(task.id));
         const single = ids.size === 1 ? first : null;
-        const actions = single ? [['edit','Renommer',async ()=>{
-            if(await renameTask(single)) clearTaskSelection();
-        }],copyAction(single.name,t,showToast)] : selectionActions(tasks,ids,'name',next=>{
+        const editing = ['edit','Renommer',async ()=>{ if(await renameTask(first)) clearTaskSelection(); }];
+        const actions = single ? [editing,copyAction(single.name,t,showToast)] : selectionActions(tasks,ids,'name',next=>{
             const updated = new Map(next.map(row=>[row.id,row]));
             const merged = updated.get(first.id);
             if(merged && merged.name !== first.name && findTaskNameConflict(merged.name,date,merged.parentId,first)){
@@ -1759,6 +1758,23 @@ function refreshTaskSelection(){
             rerenderTaskViews(date,true);
             persistDebounced(0);
         },t,showToast);
+        // A title selected with its group can still be renamed.
+        if(!single && selectionHead(tasks,ids)) actions[0] = editing;
+        if(tasks.length > 1) actions.push(allAction(tasks,ids,next=>{ taskSelection.ids = next; refreshTaskSelection(); }));
+        if(!single){
+            const checkable = tasks.filter(task=>ids.has(task.id) && task.kind === 'task');
+            const done = checkable.length > 0 && checkable.every(task=>task.status === TASK_STATUS.DONE);
+            actions.push(['check',done ? 'Décocher' : 'Cocher',()=>{
+                clearTaskSelection();
+                const live = new Set(checkable.map(task=>task.id));
+                for(const task of data.tasks) if(live.has(task.id)){
+                    task.status = done ? TASK_STATUS.PENDING : TASK_STATUS.DONE;
+                    syncRenderedTaskState(task);
+                }
+                refreshCompactProgress(date);
+                persistDebounced(0);
+            },!checkable.length,done]);
+        }
         for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
             actions.push([name,label,()=>{
                 commitTaskDrop(date,{...plan,date},true);
@@ -1786,9 +1802,10 @@ function clearTaskSelection(){
     refreshTaskSelection();
 }
 
-function toggleTaskSelection(task){
-    if(taskSelection?.date !== task.date) taskSelection = { date:task.date, ids:new Set() };
-    if(!taskSelection.ids.delete(task.id)) taskSelection.ids.add(task.id);
+function toggleTaskSelection(task,range = false){
+    if(taskSelection?.date !== task.date) taskSelection = { date:task.date, ids:new Set(), anchor:null };
+    taskSelection.ids = toggleSelection(tasksForDate(task.date),taskSelection.ids,task.id,range ? taskSelection.anchor : null);
+    taskSelection.anchor = task.id;
     refreshTaskSelection();
 }
 
@@ -1976,17 +1993,18 @@ function clearHabitSelection(){
     }
 }
 
-function toggleHabitSelection(habit,date){
+function toggleHabitSelection(habit,date,range = false,all = false){
     if(habitSelection?.date !== date){
         clearHabitSelection();
-        habitSelection = {date,ids:new Set()};
+        habitSelection = {date,ids:new Set(),anchor:null};
     }
-    const {ids} = habitSelection;
-    if(!ids.delete(habit.id)) ids.add(habit.id);
-    if(!ids.size) return clearHabitSelection();
     const month = date.slice(0,7);
     const featured = goalUI.featured(month);
     const rows = activeHabitRows(date,featured);
+    const ids = habitSelection.ids = all ? new Set(rows.map(item=>item.id))
+        : toggleSelection(rows,habitSelection.ids,habit.id,range ? habitSelection.anchor : null);
+    habitSelection.anchor = habit.id;
+    if(!ids.size) return clearHabitSelection();
     const selected = rows.filter(item => ids.has(item.id));
     if(!selected.length) return clearHabitSelection();
     const single = selected.length === 1 ? selected[0] : null;
@@ -2011,6 +2029,7 @@ function toggleHabitSelection(habit,date){
     };
     const actions = [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
     actions.unshift(['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date)),!single]);
+    if(rows.length > 1) actions.push(allAction(rows,ids,()=>toggleHabitSelection(habit,date,false,true)));
     const starred = selected.every(item=>featured.has(item.id));
     actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',()=>{
         clearHabitSelection();
@@ -2062,6 +2081,7 @@ function orderVisibleHabits(){
     if(calendar) animateOrder(calendar,()=>calendar.querySelectorAll('.compact-habit-list').forEach(sort),'.compact-habit-row');
 }
 
+bindSelectionKeys();
 for(const view of [homePage, dayPage]){
     view.addEventListener('click', event => {
         if(habitSelection && !event.target.closest('.habit-toggle-button')) clearHabitSelection();
@@ -2201,7 +2221,8 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
     };
     const startSelection = () => {
         if(!pointerState || pointerState.swiping || !row.isConnected) return;
-        if(!isTaskInSelection(task)) toggleTaskSelection(task);
+        // Holding a second row extends the selection up to it.
+        if(!isTaskInSelection(task)) toggleTaskSelection(task,!!taskSelection);
         pointerState.selecting = true;
         suppressTaskClick(row);
         surface.addEventListener('touchmove', preventTouchScrollWhileDragging, { passive:false });
@@ -2258,7 +2279,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         if(taskDrag?.row === row || pointerState.selecting){
             if(taskDrag?.row === row) positionTaskDrag(event.clientX, event.clientY);
             const plan = taskDrag?.row === row ? taskDrag.plan : null;
-            const closeSelection = pointerState.selecting && taskSelection?.ids.size === 1;
+            const closeSelection = pointerState.selecting && (taskSelection?.ids.size === 1 || !!selectionHead(tasksForDate(task.date),taskSelection?.ids || new Set()));
             endTaskDrag();
             releaseTaskClickSuppression(row);
             clearGesture();
@@ -2387,7 +2408,7 @@ function bindTaskRow(row, task, shell, button){
     applyTaskSelectionToRow(row, task);
     button.onclick = event => {
         if(row.dataset.suppressClick === 'true'){ event.preventDefault(); return; }
-        if(taskSelection){ toggleTaskSelection(task); return; }
+        if(taskSelection || event.shiftKey || event.ctrlKey || event.metaKey){ toggleTaskSelection(task,event.shiftKey); return; }
         if(task.kind === 'separator') return renameTask(task);
         const currentIndex = TASK_STATUS_CYCLE.indexOf(task.status);
         task.status = TASK_STATUS_CYCLE[(currentIndex + 1) % TASK_STATUS_CYCLE.length];
@@ -2507,7 +2528,7 @@ function decorateExpandedMonthDay(day, dateKey, mode){
 }
 
 function markHoliday(element,key){
-    const holiday = holidayName(key);
+    const holiday = holidayName(key) && t(holidayName(key));
     if(!holiday) return;
     const mark = icon('flag');
     mark.classList.add('holiday-mark');
@@ -2717,9 +2738,12 @@ function renderYears(){
     calendarYearObserver?.disconnect();
     calendarYearObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
         for(const entry of entries){
-            if(entry.isIntersecting && entry.target.isConnected) mountYearCalendar(entry.target);
+            if(!entry.isIntersecting) continue;
+            // A neighbouring year waits for the arrival to finish. While scrolling it is built ahead.
+            const arriving = performance.now()-calendarShownAt < 450;
+            setTimeout(()=>{ if(entry.target.isConnected && !homePage.classList.contains('hidden')) mountYearCalendar(entry.target); },arriving ? 480 : 0);
         }
-    }, { rootMargin:'140px 0px' }) : null;
+    }, { rootMargin:'500px 0px' }) : null;
     yearsContainer.replaceChildren();
     yearsContainer.classList.add('space-y-10');
     const fragment = document.createDocumentFragment();
@@ -2879,16 +2903,17 @@ let persistTimer = null;
 const redoButton = document.getElementById('redoButton');
 const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
-const headerActions = document.querySelector('.app-header-actions');
+const deskTools = document.getElementById('deskTools');
+const sideRail = document.getElementById('sideRail');
 const headerBrand = document.querySelector('.app-header-brand');
 const calendarContext = document.getElementById('calendarContext');
 function syncCalendarContext(){
-    if(!document.documentElement.classList.contains('mobile-calendar')) return;
+    if(homePage.classList.contains('hidden')) return;
     const card = expandedMonthKey && homePage.querySelector('.is-expanded.month-task-card');
     let label = '';
     if(card){
         const title = card.querySelector('.month-name-button');
-        const edge = headerBrand.parentElement.getBoundingClientRect().bottom;
+        const edge = deskTools.parentElement.getBoundingClientRect().bottom;
         if(title.getBoundingClientRect().bottom <= edge && card.getBoundingClientRect().bottom > edge){
             label = title.textContent;
         }
@@ -2898,6 +2923,7 @@ function syncCalendarContext(){
 window.addEventListener('scroll',syncCalendarContext,{passive:true});
 window.addEventListener('resize',syncCalendarContext);
 const bottomModes = document.querySelector('.mobile-day-mode');
+const bottomStack = bottomModes.parentElement;
 const dayMode = document.getElementById('mobileDayModeToggle');
 const sharePay = document.createElement('button');
 sharePay.type = 'button';
@@ -2921,6 +2947,7 @@ function placeWorkFilter(){
         if(anchor!==burgerBtn && anchor.nextElementSibling!==burgerBtn) burgerBtn.before(anchor);
         if(workFilter.nextElementSibling!==anchor) anchor.before(workFilter);
     } else if(card){
+        card.classList.toggle('can-share',!!showShare);
         if(showShare && sharePay.parentElement!==card) card.append(sharePay);
         card.after(workFilter);
     } else workFilter.remove();
@@ -2956,28 +2983,45 @@ monthNoteAdd.onclick = () => {
     const key = homePage.querySelector('.is-expanded .month-notes')?.dataset.month;
     if(key) notesUI.add(key);
 };
+// Phone: everything under the thumb. Computer: modes and menu in a side rail, and
+// the date, the scope and the actions on one line beside the title.
+let layout;
+function applyLayout(){
+    const phone = phoneViewport.matches;
+    if(layout === phone) return;
+    layout = phone;
+    document.documentElement.classList.toggle('desktop-layout',!phone);
+    sideRail.hidden = phone;
+    burgerBtn.classList.toggle('rail-button',!phone);
+    const bottomNav = document.querySelector('.day-bottom-nav');
+    if(phone){
+        bottomModes.prepend(dayMode);
+        bottomModes.after(bottomNav,actionDock);
+        actionDock.append(noteScope,workScope,burgerBtn);
+        deskTools.before(headerBrand);
+    } else {
+        sideRail.append(headerBrand,dayMode.rail,calendarSwitch,burgerBtn);
+        deskTools.append(noteScope,workScope,bottomNav,actionDock);
+    }
+}
+const calendarSwitch = document.createElement('button');
+calendarSwitch.type = 'button';
+calendarSwitch.className = 'rail-button';
+calendarSwitch.onclick = ()=>menuCalendar.onclick();
+
 function placeControls(){
     const day = !dayPage.classList.contains('hidden');
-    const mobileMonth = !day && phoneViewport.matches;
-    const showNotes = day ? mobileDayMode === 'notes' : expandedMonthMode === 'notes' && !!expandedMonthKey;
-    const docked = day || mobileMonth || showNotes;
-    document.documentElement.classList.toggle('mobile-calendar',mobileMonth);
-    if(mobileMonth) requestAnimationFrame(syncCalendarContext);
-    actionDock.hidden = !docked;
     const phone = phoneViewport.matches;
-    document.documentElement.classList.toggle('desktop-layout',!phone);
-    headerActions.hidden = phone;
-    const menuParent = phone ? actionDock : headerActions;
-    if(burgerBtn.parentElement !== menuParent) menuParent.append(burgerBtn);
-    // One wheel serves the calendar and the day, so a mode without dates never
-    // swaps the control under the finger.
-    const modeParent = phone ? bottomModes : headerActions.parentElement;
-    if(dayMode.parentElement !== modeParent){
-        if(modeParent === bottomModes) bottomModes.prepend(dayMode);
-        else headerBrand.after(dayMode);
-    }
-    const scopeParent = phone ? actionDock : headerActions.parentElement;
-    if(noteScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(noteScope);
+    const showNotes = day ? mobileDayMode === 'notes' : expandedMonthMode === 'notes' && !!expandedMonthKey;
+    applyLayout();
+    const root = document.documentElement;
+    root.dataset.view = day ? 'day' : 'home';
+    root.dataset.mode = day ? mobileDayMode : expandedMonthMode;
+    const away = !day || dayPage.hasAttribute('data-permanent');
+    bottomStack.classList.toggle('is-away',away);
+    deskTools.classList.toggle('is-away',away);
+    if(!day) requestAnimationFrame(syncCalendarContext);
+    actionDock.hidden = false;
     noteScope.hidden = !showNotes;
     const notes = day && showNotes && dayHabitsList.querySelector('.month-notes');
     const erase = notes?.eraseButton;
@@ -2985,15 +3029,15 @@ function placeControls(){
     if(previous && previous!==erase) previous.remove();
     if(erase && phone && noteScope.nextElementSibling!==erase) noteScope.after(erase);
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
-    if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
-    if(!day && docked && monthNoteAdd.parentElement !== dockCapsule) dockCapsule.append(monthNoteAdd);
-    if(mobileMonth && addHabitBtn.parentElement !== dockCapsule) dockCapsule.append(addHabitBtn);
-    if(!mobileMonth && addHabitBtn.parentElement !== headerActions) headerActions.prepend(addHabitBtn);
-    const parent = docked ? dockCapsule : headerActions;
-    if(docked && redoButton !== parent.lastElementChild) parent.append(undoButton,redoButton);
-    else if(!docked && undoButton.parentElement !== parent) parent.prepend(undoButton,redoButton);
+    if(!phone){
+        const label = t(day ? 'Calendrier' : 'Vue Jour');
+        if(calendarSwitch.title !== label){
+            calendarSwitch.title = label;
+            calendarSwitch.replaceChildren(icon(day ? 'calendar' : 'clock'),label);
+        }
+    }
 }
 phoneViewport.addEventListener('change',()=>{
     placeControls();
@@ -3005,7 +3049,9 @@ function updateUndoButton(){
         undoButton.disabled = !syncClient?.view || !syncClient.history().length;
         redoButton.disabled = !syncClient?.view || !syncClient.history('redo').length;
     } catch { undoButton.disabled = redoButton.disabled = true; }
-    dockCapsule.style.setProperty('--steps', Number(!undoButton.disabled)+Number(!redoButton.disabled));
+    const steps = Number(!undoButton.disabled)+Number(!redoButton.disabled);
+    dockCapsule.dataset.steps = steps;
+    dockCapsule.style.setProperty('--steps', steps);
 }
 
 function showInitialSyncState(showNotice=false){
@@ -3421,10 +3467,10 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
             habitSelectionBar.querySelector('button:enabled')?.focus({preventScroll:true});
         }
     };
-    btn.onclick = () => {
+    btn.onclick = event => {
     const row = btn.closest('[data-habit-row]');
     if(row?.dataset.suppressClick === 'true') return;
-    if(habitSelection){ toggleHabitSelection(h,dateKey); return; }
+    if(habitSelection || event.shiftKey || event.ctrlKey || event.metaKey){ toggleHabitSelection(h,dateKey,event.shiftKey); return; }
     const done = isHabitDone(dateKey, h.name);
     setHabitStatus(dateKey, h.name, done ? HABIT_STATUS.PENDING : HABIT_STATUS.DONE);
     clearHabitCaches(h.name);
@@ -3552,7 +3598,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
     };
     const startDrag = () => {
         if(!state || state.dragging || state.swiping || !row.isConnected) return;
-        if(!habitSelection?.ids.has(habit.id) || habitSelection.date !== dateKey) toggleHabitSelection(habit,dateKey);
+        if(!habitSelection?.ids.has(habit.id) || habitSelection.date !== dateKey) toggleHabitSelection(habit,dateKey,!!habitSelection);
         if(!habitSelection) return;
         state.dragging = true;
         suppressClick();
@@ -4086,7 +4132,34 @@ function applyPreferences(changed){
     if(init || ['theme','success','missed'].includes(changed)) applyStatusColors(root);
     if(translate || ['theme','success','missed'].includes(changed)) renderStatusSettings();
     if(translate || ['modes','modeOrder','theme','palette','lightPalette','swipeLeft','swipeRight'].includes(changed)) updateOptions(translate);
-    if(init || ['theme','palette','lightPalette','success','missed'].includes(changed)) rememberBootColors(root);
+    if(init || ['theme','palette','lightPalette','success','missed'].includes(changed)){
+        paintTabIcon(root);
+        rememberBootColors(root);
+    }
+}
+
+// The browser tab wears the current theme: its background, and the logo in the main colour.
+function paintTabIcon(root){
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const paint = canvas.getContext('2d');
+    if(!paint) return;
+    const style = getComputedStyle(root);
+    paint.fillStyle = style.getPropertyValue('--bg').trim();
+    paint.beginPath();
+    paint.roundRect?.(0,0,64,64,15);
+    paint.fill();
+    paint.translate(8.4,7.5);
+    paint.scale(1.75,1.75);
+    paint.strokeStyle = 'rgb('+style.getPropertyValue('--accent-rgb')+')';
+    paint.lineWidth = 5;
+    paint.lineCap = paint.lineJoin = 'round';
+    paint.stroke(new Path2D('M3 15.5 10 23 24 5'));
+    paint.globalAlpha = .5;
+    paint.stroke(new Path2D('M4 6.5 8.5 11'));
+    const link = document.querySelector('link[rel=icon]');
+    link.removeAttribute('sizes');
+    link.href = canvas.toDataURL('image/png');
 }
 
 // Read by the inline script of index.html, before any module is loaded.
@@ -4096,7 +4169,7 @@ function rememberBootColors(root){
         vars[name] = root.style.getPropertyValue(name);
     }
     const boot = JSON.stringify({theme:root.dataset.theme,palette:root.dataset.palette,vars,
-        bg:document.querySelector('meta[name="theme-color"]').content});
+        bg:document.querySelector('meta[name="theme-color"]').content,icon:document.querySelector('link[rel=icon]').href});
     try { if(localStorage.getItem('hbtrk:boot')!==boot) localStorage.setItem('hbtrk:boot',boot); } catch {}
 }
 
@@ -4126,8 +4199,10 @@ function slideModeContent(step,vertical){
     if(!dayPage.classList.contains('hidden')) return slidePage(dayHabitsList,dayTitle,step,vertical);
     enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step),vertical);
 }
-const wheelModes = ()=>mobileDayMode === 'goals' && !dayPage.classList.contains('hidden') ? [...preferences.modes,'goals'] : preferences.modes;
+// On a computer there is room for the yearly goals. A phone shows them while they are open.
+const wheelModes = ()=>!phoneViewport.matches || (mobileDayMode === 'goals' && !dayPage.classList.contains('hidden')) ? [...preferences.modes,'goals'] : preferences.modes;
 bindWheel(dayMode,mode=>{
+    if(mode === 'goals') return openYearGoals(String(new Date().getFullYear()));
     if(!dayPage.classList.contains('hidden')) return setMobileDayMode(mode);
     const [year,month] = (expandedMonthKey || lastMonthKey || currentYear+'-'+currentMonth).split('-').map(Number);
     if(mode===expandedMonthMode && expandedMonthKey) return goHome();
@@ -4155,7 +4230,7 @@ function updateOptions(translate = false){
     document.getElementById('gestureHelp').hidden = !swipeSettings.some(select=>select.value === 'flag');
     document.getElementById('menuPlans').hidden = !modes.includes('schedule');
     document.getElementById('menuJobs').hidden = !modes.includes('badging');
-    for(const id of ['menuGoals','menuAchievements','addHabitBtn']){
+    for(const id of ['menuGoals','addHabitBtn']){
         document.getElementById(id).hidden = !modes.includes('habits');
     }
     dayMode.hidden = wheelModes().length === 1;
@@ -4213,6 +4288,7 @@ function swipeAction(side,kind){
 }
 function gestureHint(kind){
     const labels = [t('Maintenir pour sélectionner')];
+    if(document.documentElement.classList.contains('desktop-layout')) labels.push(t('Maj + clic : tout l’intervalle'));
     for(const side of ['left','right']){
         const action = swipeAction(side,kind);
         if(action !== 'none') labels.push((side === 'left' ? '← ' : '→ ')+t(gestureLabels[action]));
@@ -4247,7 +4323,7 @@ function savePreference(key,value){
         const [year,month] = expandedMonthKey.split('-').map(Number);
         renderYears();
         mountYearCalendar(document.getElementById(`year-${year}`));
-        scrollExpandedMonthIntoView(year,month,expandedMonthFocusDateKey);
+        placeExpandedMonth(year,month,expandedMonthFocusDateKey);
     } else goHome();
     refreshOpenSummaries();
 }
@@ -4521,7 +4597,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
     // A mode without dates is a short detour: keep the calendar ready for the way back.
-    if(!returnToCalendar && yearsContainer.querySelectorAll('.month-grid').length>2){
+    if(!returnToCalendar && yearsContainer.querySelectorAll('.month-grid').length>3){
         calendarYearObserver?.disconnect();
         yearsContainer.replaceChildren();
         calendarAnchor=null;
@@ -4767,12 +4843,15 @@ function goHome(targetDate,replaceRoute = false){
     const year = today.getFullYear(), month = today.getMonth();
     if(homeRenderDirty) renderYears();
     mountYearCalendar(document.getElementById(`year-${year}`));
+    const arriving = homePage.classList.contains('hidden');
+    if(arriving) calendarShownAt = performance.now();
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
     document.getElementById('menuReport').hidden = true;
     syncViewButton();
     updateRouteHash('#/home', replaceRoute || !window.location.hash);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
+    if(!homePage.classList.contains('hidden')) enter(arriving ? expandedMonthCard(year, month) : null);
 }
 
 const modalAddHabit = document.getElementById('modalAddHabit');
@@ -5147,7 +5226,7 @@ function readNotes(month,source=data){
 const notesUI = createNotesUI({
     t,label:month=>undatedScope(month) ? notebookLabel(month) : month.length === 4 ? t('Objectifs')+' · '+month : monthLabel(month),
     notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:readNotes,
-    goal:{paint:(list,year)=>yearGoalsUI.paint(list,year),check:checkYearGoal},
+    goal:{paint:(list,year)=>yearGoalsUI.paint(list,year),check:checkYearGoal,checkable:(note,rows)=>note.kind !== 'separator' && !rows.some(row=>row.parentId === note.id)},
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
         if(month.length === 4) return writeYearGoals(month,list,focusId,action);
@@ -5258,6 +5337,14 @@ const goalUI = createGoalUI({
     readPlans:() => data.monthlyGoals,
     readHabits:() => data.habits,
     progress:month => recapStats(month).goal.rows,
+    yearTrophies:() => yearTrophies(data.yearGoals),
+    hideYearTrophy:async (id,hidden) => {
+        const goal = data.yearGoals?.[id];
+        if(!goal) return false;
+        const {trophy,...rest} = goal;
+        data.yearGoals = {...data.yearGoals,[id]:hidden ? {...rest,trophy:false} : rest};
+        return persistDebounced(0);
+    },
     enabled:() => preferences.modes.includes('habits'),
     createId:makeTaskId,
     savePlan:async (month,plan,previous,additions=[]) => {

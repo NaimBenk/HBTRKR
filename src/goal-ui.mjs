@@ -10,7 +10,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, enabled, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, yearTrophies = () => [], hideYearTrophy, enabled, savePlan, createId }){
     const prompted = new Set();
     dismissOutside(dialog,()=>{
         const form = dialog.querySelector('form');
@@ -298,15 +298,69 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             return new Set(goalsFor(month).map(goal=>findHabit(goal)?.id).filter(Boolean));
         },
         achievements(){
-            const list = node('ul',null,'goal-items');
-            for(const {title,month} of overview().achievements){
-                const item = node('li');
-                item.append(node('span',title),node('span',monthLabel(month),'goal-status goal-success'));
-                list.append(item);
+            const body = node('div',null,'trophies');
+            let folded = true;
+            // Taking one down only touches this wall: the goal keeps its own page.
+            async function setHidden(trophy,hidden){
+                if(trophy.year) return hideYearTrophy(trophy.id,hidden);
+                const plan = plans()[trophy.month];
+                const ids = (plan?.hidden || []).filter(id=>id !== trophy.id);
+                if(hidden) ids.push(trophy.id);
+                const {hidden:_,...rest} = plan;
+                return savePlan(trophy.month,ids.length ? {...rest,hidden:ids} : rest,plan);
             }
-            const body = node('div');
-            body.append(node('p',t('Trois mois consécutifs réussis'),'frost-muted'),list);
-            if(!list.children.length) body.append(node('p',t('Aucune réussite pour le moment.')));
+            function rows(trophies){
+                const list = node('ul',null,'goal-items trophy-list');
+                for(const trophy of trophies){
+                    const item = node('li');
+                    item.dataset.id = trophy.id;
+                    const medal = node('span',null,'trophy-mark');
+                    medal.append(icon(trophy.year ? 'summit' : 'trophy'));
+                    const button = node('button',null,'note-action');
+                    button.type = 'button';
+                    const label = t(trophy.hidden ? 'Remettre dans les réussites' : 'Retirer des réussites');
+                    button.title = label;
+                    button.setAttribute('aria-label',label+' · '+trophy.title);
+                    button.append(icon(trophy.hidden ? 'add' : 'cross'));
+                    button.onclick = async ()=>{
+                        button.disabled = true;
+                        const near = (item.nextElementSibling || item.previousElementSibling)?.dataset.id;
+                        if(await setHidden(trophy,!trophy.hidden) === false){ button.disabled = false; return; }
+                        paint();
+                        ([...body.querySelectorAll('li')].find(row=>row.dataset.id === near)?.querySelector('button')
+                            || dialog.querySelector('.close-button'))?.focus({preventScroll:true});
+                    };
+                    const name = node('span',trophy.title,'trophy-name');
+                    name.dir = 'auto';
+                    item.append(medal,name,node('span',trophy.year || monthLabel(trophy.month),'goal-status'),button);
+                    list.append(item);
+                }
+                return list;
+            }
+            function paint(){
+                const all = [...yearTrophies(),...overview().achievements];
+                const shown = all.filter(trophy=>!trophy.hidden), hidden = all.filter(trophy=>trophy.hidden);
+                body.replaceChildren();
+                for(const [title,help,trophies] of [
+                    ['Objectifs de l’année','',shown.filter(trophy=>trophy.year)],
+                    ['Objectifs du mois','Trois mois consécutifs réussis',shown.filter(trophy=>!trophy.year)]
+                ]){
+                    if(!trophies.length) continue;
+                    const head = node('h3',t(title));
+                    head.append(node('bdi',String(trophies.length),'goal-count'));
+                    body.append(head);
+                    if(help) body.append(node('p',t(help),'frost-muted'));
+                    body.append(rows(trophies));
+                }
+                if(!shown.length) body.append(node('p',t('Aucune réussite pour le moment.'),'frost-muted'));
+                if(!hidden.length) return;
+                const details = node('details',null,'archived-choices');
+                details.open = !folded;
+                details.ontoggle = ()=>{ folded = !details.open; };
+                details.append(node('summary',t('Retirées')+' · '+hidden.length),rows(hidden));
+                body.append(details);
+            }
+            paint();
             open(t('Réussites'), null, body);
         },
         start(month){

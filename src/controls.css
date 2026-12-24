@@ -22,8 +22,7 @@
 /* Pressed and unavailable */
 button:active:not(:disabled),.glass-toolbar > button:active:not(:disabled),[role=button]:active { transform:scale(var(--press)); }
 button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDock button:disabled { opacity:var(--disabled); cursor:default; }
-.schedule-slot:active:not(:disabled),.desktop-layout .mode-wheel > button:active:not(:disabled),
-:root:not(.desktop-layout) .mode-wheel > button:active,.compact-date #todayBtn:active { transform:none; }
+.schedule-slot:active:not(:disabled),.mode-wheel > button:active:not(:disabled),.compact-date #todayBtn:active { transform:none; }
 .month-task-card:not(.is-expanded):active { --press:.987; }
 .day-cell:active { --press:.9; }
 
@@ -66,7 +65,6 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
   .month-name-button { min-height:2.35rem; min-width:2.75rem; padding-inline:.6rem; }
   .year-title-button { min-height:2.6rem; padding-inline:.5rem; }
 }
-:root:not(.desktop-layout) .mode-wheel { height:2.5rem; }
 .compact-date #todayBtn { height:2rem; }
 @media(max-width:480px) { .day-cell { min-height:2.1rem; } .year-placeholder { min-block-size:216rem; } }
 @media(max-width:350px) { :root { --dialog-pad:.9rem; } }

@@ -16,7 +16,9 @@ export function normalizeMonthlyGoals(value){
         const review = Object.fromEntries(Object.entries(plan.review || {}).filter(([id, result]) => /^[a-zA-Z0-9-]+$/.test(id)
             && result && typeof result.success === 'boolean').map(([id,result]) => [id, {success:result.success, carry:result.carry === true}]));
         const dismissed = Array.isArray(plan.dismissed) ? plan.dismissed.filter(id => typeof id === 'string') : [];
-        months[month] = { configured:plan.configured === true, entries, review, ...(dismissed.length ? {dismissed} : {}) };
+        // Achievements the person took off the wall. The goal and its review stay.
+        const hidden = Array.isArray(plan.hidden) ? plan.hidden.filter(id => typeof id === 'string') : [];
+        months[month] = { configured:plan.configured === true, entries, review, ...(dismissed.length ? {dismissed} : {}), ...(hidden.length ? {hidden} : {}) };
     }
     return months;
 }
@@ -82,7 +84,8 @@ export function goalsByMonth(plans, through, habits){
             const {id,title} = entry;
             const result = plan?.review && Object.hasOwn(plan.review,id) ? plan.review[id] : undefined;
             const nextStreak = result?.success ? streak + 1 : result ? 0 : streak;
-            if(nextStreak >= 3 && !achievements.has(id)) achievements.set(id,{id,title,month,streak:nextStreak});
+            if(nextStreak >= 3 && !achievements.has(id)) achievements.set(id,{id,title,month,streak:nextStreak,
+                ...(plan.hidden?.includes(id) ? {hidden:true} : {})});
             const goal = {...entry,streak:nextStreak,success:result?.success ?? null,carry:result?.carry === true};
             if(carried.some(item=>item.id === id)) goal.carriedId = id;
             return goal;
@@ -103,7 +106,8 @@ export function updateGoals(plan, current, selected){
         configured:true,
         entries:selected.map(({id,title,habitId})=>({id,title,...(habitId ? {habitId} : {})})),
         review:plan?.review || {},
-        ...(dismissed.size ? {dismissed:[...dismissed]} : {})
+        ...(dismissed.size ? {dismissed:[...dismissed]} : {}),
+        ...(plan?.hidden ? {hidden:plan.hidden} : {})
     };
 }
 export function nextGoalPrompt(plans,month,seen,{manual=false,habits}={}){

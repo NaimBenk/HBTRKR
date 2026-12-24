@@ -1,5 +1,57 @@
 import { icon } from './icons.mjs';
 
+const text = row => (row.name ?? row.text ?? '').trim();
+const isTitle = row => row.kind === 'separator' && !row.parentId && !!text(row);
+
+// What a title announces: the rows that follow, up to the next title or blank line.
+export function sectionOf(rows,id){
+    const start = rows.findIndex(row=>row.id === id);
+    if(start < 0 || !isTitle(rows[start])) return [];
+    const members = [];
+    for(const row of rows.slice(start+1)){
+        if(row.kind === 'reflection' || (row.kind === 'separator' && !row.parentId)) break;
+        members.push(row.id);
+    }
+    return members;
+}
+
+// A row and everything that belongs to it, at any depth.
+export function groupOf(rows,id){
+    const ids = new Set([id,...sectionOf(rows,id)]);
+    let size;
+    do {
+        size = ids.size;
+        for(const row of rows) if(ids.has(row.parentId)) ids.add(row.id);
+    } while(ids.size > size);
+    return ids;
+}
+
+// One tap adds a row with its group, a second one keeps the row alone, a third
+// one removes it. A range adds everything in between.
+export function toggleSelection(rows,ids,id,anchor = null){
+    const next = new Set(ids);
+    if(anchor !== null && anchor !== id && rows.some(row=>row.id === anchor)){
+        const [from,to] = [anchor,id].map(key=>rows.findIndex(row=>row.id === key)).sort((a,b)=>a-b);
+        for(const row of rows.slice(from,to+1)) for(const key of groupOf(rows,row.id)) next.add(key);
+        return next;
+    }
+    const group = [...groupOf(rows,id)];
+    if(!next.has(id)) for(const key of group) next.add(key);
+    else if(group.length > 1 && group.every(key=>next.has(key))) for(const key of group.slice(1)) next.delete(key);
+    else next.delete(id);
+    return next;
+}
+
+// The row at the head of the selection, when nothing else than its group is selected.
+export function selectionHead(rows,ids){
+    const head = rows.find(row=>ids.has(row.id));
+    return head && groupOf(rows,head.id).size === ids.size ? head : null;
+}
+
+export function allAction(rows,ids,run){
+    return ['all','Tout sélectionner',()=>run(new Set(rows.map(row=>row.id))),rows.every(row=>ids.has(row.id))];
+}
+
 export function copyAction(text,t,notify){
     return ['copy','Copier le texte',async ()=>{
         try {
@@ -52,7 +104,7 @@ export function selectionActions(rows,ids,field,commit,t,notify){
 }
 
 // Merge takes the edit slot so the remaining controls never shift.
-const slots = ['edit','copy','star','up','down','indent','outdent','flag','move','duplicate','trash'];
+const slots = ['edit','all','check','copy','star','up','down','indent','outdent','flag','move','duplicate','trash'];
 const slot = name => slots.indexOf(name === 'merge' ? 'edit' : name);
 export function renderActions(bar, translate, actions){
     actions.sort(([a],[b])=>slot(a)-slot(b));
@@ -78,6 +130,8 @@ export function renderActions(bar, translate, actions){
         return button;
     });
     if(!reuse) bar.replaceChildren(...buttons);
+    bar.style.setProperty('--actions',buttons.length);
+    bar.classList.toggle('is-tall',buttons.length > 8);
     bar.hidden = false;
 }
 
@@ -95,4 +149,17 @@ export function shiftSelection(rows,ids,direction){
         [result[target],result[source]] = [result[source],result[target]];
     });
     return result;
+}
+
+// The keyboard drives whichever selection is open.
+export function bindSelectionKeys(){
+    document.addEventListener('keydown',event=>{
+        if(event.defaultPrevented || event.target.closest?.('input,textarea,select,dialog,[aria-modal=true]')) return;
+        const name = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' ? 'all'
+            : ['Delete','Backspace'].includes(event.key) ? 'trash' : null;
+        const button = name && document.querySelector('.selection-tools:not([hidden]) [data-action='+name+']');
+        if(!button) return;
+        event.preventDefault();
+        if(!button.disabled) button.click();
+    });
 }

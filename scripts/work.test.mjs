@@ -144,6 +144,20 @@ test('holiday option doubles pay, including night premiums, without changing hou
     assert.deepEqual(paySummary([{...shift,terms:enabled}]),normal);
 });
 
+test('the holiday multiplier is editable, defaults to double and can be waived for one shift',()=>{
+    const holiday = {...shift,date:'2026-12-25'};
+    const normal = paySummary([holiday]);
+    const paid = (terms,more={})=>paySummary([{...holiday,...more,terms}]);
+    const half = {...terms,doubleHoliday:true,holidayPercent:150};
+    assert.equal(paid(half).basePay,Math.round(normal.basePay*1.5));
+    assert.equal(paid({...terms,doubleHoliday:true}).pay,2*normal.pay);
+    assert.deepEqual(paid(half,{holiday:false}),normal);
+    assert.deepEqual(paid({...half,doubleHoliday:false}),normal);
+    assert.equal(validWork({record:{...holiday,terms:half,holiday:false}}),true);
+    assert.equal(validWork({record:{...holiday,terms:{...half,holidayPercent:50}}}),false);
+    assert.equal(validWork({record:{...holiday,holiday:'no'}}),false);
+});
+
 test('permanent plans repeat before and after the edit date and stay independent',()=>{
     const template = {...slot,plan:0,until:''};
     assert.equal(occurs(template,'2026-03-16'),true);

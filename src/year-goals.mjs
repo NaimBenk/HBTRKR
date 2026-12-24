@@ -13,6 +13,8 @@ export function validYearGoals(goals){
         Object.entries(goals).every(([key,g])=>/^\d{4}-[\w-]{1,128}$/.test(key) &&
             typeof g?.text==='string' && g.text.trim() && g.text.length<=200 && flag(g.done) &&
             Number.isSafeInteger(g.created) && optional(g.order,Number.isSafeInteger) && optional(g.important,flag) &&
+            // false: reached, but kept off the achievements.
+            optional(g.trophy,flag) &&
             optional(g.kind,value=>value==='separator') && optional(g.parent,value=>typeof value==='string'));
 }
 
@@ -40,6 +42,13 @@ export function yearRows(goals,year){
         return {key:note.id,goal:goals[note.id],group:note.kind==='separator' || titles.has(note.id),parent,
             depth:parent ? parents.get(parent) ? 2 : 1 : 0};
     });
+}
+
+// Every goal reached, latest year first, in the order of its page.
+export function yearTrophies(goals = {}){
+    const years = [...new Set(Object.keys(goals).map(key=>key.slice(0,4)))].sort().reverse();
+    return years.flatMap(year=>yearRows(goals,year).filter(({group,goal})=>!group && goal.done)
+        .map(({key,goal})=>({id:key,title:goal.text,year,...(goal.trophy === false ? {hidden:true} : {})})));
 }
 
 export function yearCount(rows,title){
@@ -102,6 +111,7 @@ export function goalPatch(goals = {},year,list,now = Date.now()){
         if(ids.has(note.parentId)) goal.parent = note.parentId;
         if(note.important) goal.important = true;
         if(note.kind) goal.kind = note.kind;
+        if(old?.trophy === false) goal.trophy = false;
         if(!old || ['text','done','order','parent','important','kind'].some(key=>old[key]!==goal[key])) patch[note.id] = goal;
     });
     return patch;

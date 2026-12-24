@@ -100,8 +100,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   min-height:3.25rem;
 }
 .app-header-brand { grid-column:1; display:flex; align-items:center; gap:.65rem; min-width:0; justify-self:start; }
-.app-header-actions { grid-column:3; justify-self:end; }
-.app-header-actions > button { flex-shrink:0; white-space:nowrap; }
 .app-logo { min-height:2.75rem; touch-action:manipulation; padding: .3rem .1rem; color: var(--frost-ink); letter-spacing: .055em; transition: color .18s ease, opacity .18s ease; }
 .app-logo:active { color:var(--accent); }
 @media (hover:hover) and (pointer:fine) { .app-logo:hover { color:var(--accent); } }
@@ -359,7 +357,6 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 
 .mobile-day-mode { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.6rem; }
 .mobile-day-mode > * { pointer-events:auto; }
-#dayPage.hidden + .day-bottom-stack :is(.day-bottom-nav,.mobile-day-color) { display:none; }
 .mobile-mode-toggle {
   --mode-position:0;
   position:relative;
@@ -596,11 +593,9 @@ button { transition-property: color, background-color, border-color, opacity, bo
 .compact-task .task-rollover-mark { margin-inline-end: .28rem; }
 .task-name { min-width: 0; }
 .compact-task .task-status-mark { margin-inline-end:.28rem; }
-#dayPage:not(.hidden) { animation: page-enter .28s cubic-bezier(.2,.8,.2,1) both; }
 @media(hover:hover) { .day-cell:hover { transform: translateY(-1px); } }
 .modal-card { animation: modal-enter .26s cubic-bezier(.2,.8,.2,1) both; }
 
-@keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-enter { from { opacity: 0; transform: translateY(.7rem) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .compact-task-row { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; isolation:isolate; }
@@ -777,6 +772,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
   </style>
   <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
   <link rel="stylesheet" href="./src/work.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/desktop.css?v=20261218-3">
   <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
   <link rel="stylesheet" href="./src/controls.css?v=20261218-3">
   <!-- Flat list of the static imports of app.js, checked by scripts/release.test.mjs. -->
@@ -827,6 +823,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
         root.dataset.palette=boot.palette;
         for(const name in boot.vars) root.style.setProperty(name,boot.vars[name]);
         document.querySelector('meta[name="theme-color"]').content=boot.bg;
+        if(boot.icon?.startsWith('data:image/png')) document.querySelector('link[rel=icon]').href=boot.icon;
       }
     } catch {}
   </script>
@@ -854,6 +851,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
       </svg>
     </div>
   </div>
+  <aside id="sideRail" hidden></aside>
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
       <div class="app-header-brand">
@@ -885,21 +883,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
         <button type="button" class="mobile-mode-option" data-mode="permanent" aria-pressed="false" aria-label="Permanent"><span>Permanent</span></button>
         <button type="button" class="mobile-mode-option" data-mode="temporary" aria-pressed="false" aria-label="Temporaire"><span>Temporaire</span></button>
       </div>
-      <div class="app-header-actions glass-toolbar">
-        <button id="undoButton" type="button" aria-label="Annuler la dernière modification" title="Annuler (Ctrl/Cmd + Z)" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10.5a5 5 0 0 1 0 10H12"/></svg>
-        </button>
-        <button id="redoButton" type="button" aria-label="Rétablir la dernière modification" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l5 5-5 5M20 10H9.5a5 5 0 0 0 0 10H12"/></svg>
-        </button>
-        <button id="addHabitBtn" type="button" aria-label="Ajouter une habitude" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span class="add-habit-label">Habitude</span>
-        </button>
-        <button id="burgerBtn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="navPanel">
-          <svg id="burgerIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
-        </button>
-      </div>
+      <div id="deskTools"></div>
     </div>
   </header>
 
@@ -965,10 +949,24 @@ button { transition-property: color, background-color, border-color, opacity, bo
     <div id="actionDock">
       <div id="dockCapsule" role="group" aria-label="Actions du jour">
         <button id="dayAdd" type="button" aria-haspopup="dialog" aria-label="Ajouter"></button>
+        <button id="monthNoteAdd" type="button" aria-haspopup="dialog" aria-label="Nouvelle note" hidden></button>
+        <button id="addHabitBtn" type="button" aria-label="Ajouter une habitude" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="add-habit-label">Habitude</span>
+        </button>
+        <button id="undoButton" type="button" aria-label="Annuler la dernière modification" title="Annuler (Ctrl/Cmd + Z)" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10.5a5 5 0 0 1 0 10H12"/></svg>
+        </button>
+        <button id="redoButton" type="button" aria-label="Rétablir la dernière modification" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l5 5-5 5M20 10H9.5a5 5 0 0 0 0 10H12"/></svg>
+        </button>
       </div>
       <button id="mobileDayColor" type="button" class="mobile-day-color" aria-label="Changer la couleur du jour"><span class="mobile-day-color-dot" aria-hidden="true"></span></button>
+      <button id="burgerBtn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="navPanel">
+        <svg id="burgerIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+        <span>Menu</span>
+      </button>
     </div>
-    <button id="monthNoteAdd" class="note-action note-add" type="button" aria-haspopup="dialog" aria-label="Nouvelle note" hidden></button>
 
   </div>
 
@@ -1185,7 +1183,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
     </section>
     <section class="nav-section preferences">
       <h3 id="modesTitle">Modes visibles</h3>
-      <p class="tutorial-hint">Glisse pour changer de mode. Pour voir la liste, touche le centre sur mobile ou double-clique sur ordinateur.</p>
+      <p class="tutorial-hint">Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
         <label><input type="checkbox" value="badging"><span>Salaire</span></label>
         <label><input type="checkbox" value="schedule"><span>Planning</span></label>

@@ -21,9 +21,9 @@ export function payParts({start,end,pause,terms}){
     return {regular:total-night,night};
 }
 
-export function payFactor(shift){
-    return !shift.terms.hoursOnly && shift.terms.doubleHoliday && holidayName(shift.date) ? 2 : 1;
-}
+// Percentages keep the cents exact. Jobs saved before the multiplier existed pay ×2.
+export const holidayPercent = terms => terms.hoursOnly || !terms.doubleHoliday ? 100 : terms.holidayPercent ?? 200;
+export const payPercent = shift => shift.holiday !== false && holidayName(shift.date) ? holidayPercent(shift.terms) : 100;
 
 export function paySummary(shifts){
     let regular = 0, night = 0, regularValue = 0, nightValue = 0;
@@ -31,11 +31,11 @@ export function paySummary(shifts){
         const part = payParts(shift);
         regular += part.regular;
         night += part.night;
-        const factor = payFactor(shift);
-        regularValue += part.regular*shift.terms.rate*factor;
-        nightValue += part.night*shift.terms.premium*factor;
+        const percent = payPercent(shift);
+        regularValue += part.regular*shift.terms.rate*percent;
+        nightValue += part.night*shift.terms.premium*percent;
     }
-    const basePay = Math.round(regularValue/60), nightPay = Math.round(nightValue/60);
+    const basePay = Math.round(regularValue/6000), nightPay = Math.round(nightValue/6000);
     return {regular,night,total:regular+night,basePay,nightPay,pay:basePay+nightPay};
 }
 
@@ -154,7 +154,8 @@ const dateKey = v => typeof v==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(v) &&
 const name = v => typeof v==='string' && v.trim().length>0 && v.length<=100;
 const terms = v => v && name(v.name) && (v.hoursOnly===undefined || typeof v.hoursOnly==='boolean') &&
     (!v.hoursOnly || (v.rate===0 && v.premium===0)) && number(v.rate,9999999) && number(v.premium,9999999) &&
-    (v.doubleHoliday===undefined || typeof v.doubleHoliday==='boolean') && time(v.from) && time(v.until) && v.from>v.until;
+    (v.doubleHoliday===undefined || typeof v.doubleHoliday==='boolean') &&
+    (v.holidayPercent===undefined || (number(v.holidayPercent,1000) && v.holidayPercent>=100)) && time(v.from) && time(v.until) && v.from>v.until;
 const recordId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id) && !Object.hasOwn(Object.prototype,id) && !id.startsWith('__');
 
 export function validEntry(id,item){
@@ -170,7 +171,7 @@ export function validEntry(id,item){
     }
     if(!recordId(item.job) || !terms(item.terms)) return false;
     if(id==='running') return item.type==='running' && recordId(item.entryId) && item.entryId!=='running';
-    return item.type==='shift' && time(item.end) && item.start!==item.end &&
+    return item.type==='shift' && (item.holiday===undefined || typeof item.holiday==='boolean') && time(item.end) && item.start!==item.end &&
         number(item.pause,1439) && item.pause<(item.end-item.start+1440)%1440;
 }
 

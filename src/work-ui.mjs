@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs';
 import { dismissOutside } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, payFactor, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
+import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { enter } from './motion.mjs';
 import { renderActions } from './selection.mjs';
@@ -40,7 +40,8 @@ const minuteNow = ()=>{
 };
 const duration = minutes => timeText(minutes).replace(':',' h ');
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
-const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly});
+const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
+    ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
 
 export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe}){
     let selectedJob = '', showAll = false, plan = 0;
@@ -49,6 +50,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     const dateLabel = (key,options={weekday:'short',day:'numeric',month:'short'}) =>
         new Date(key+'T12:00:00').toLocaleDateString(locale(),options);
     const money = cents => (cents/100).toLocaleString(locale(),{style:'currency',currency:'EUR'});
+    const times = percent => '×'+(percent/100).toLocaleString(locale(),{maximumFractionDigits:2});
     const error = () => t('Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
     const conflict = () => t('Modification sur un autre appareil. Rouvre le formulaire.');
     const dialog = el('dialog','glass work-dialog');
@@ -191,7 +193,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const premium = field('Tarif majoré (€/h)','number',job && !job.hoursOnly ? job.premium/100 : '',limits);
         const from = field('Majoration dès','time',timeText(job?.from ?? 1260));
         const until = field('Jusqu’à','time',timeText(job?.until ?? 0));
-        const holiday = field('Paye ×2 les jours fériés','checkbox','1',{required:false,checked:!!job?.doubleHoliday},true);
+        const holiday = field('Majorer les jours fériés','checkbox','1',{required:false,checked:!!job?.doubleHoliday},true);
+        const factor = field('Multiplicateur des jours fériés','number',(job?.holidayPercent ?? 200)/100,{required:false,min:1,max:10,step:0.01},true);
+        factor.inputMode = 'decimal';
         const hint = el('p','work-wide frost-muted',t('Laisse le tarif vide pour suivre uniquement les horaires.'));
         fields.append(hint);
         fields.append(el('p','work-wide frost-muted',t('Les anciens pointages gardent leurs tarifs. La pause est déduite des heures normales en premier.')));
@@ -204,8 +208,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             for(const input of [premium,from,until,holiday]){
                 input.disabled = input.parentElement.hidden = hoursOnly;
             }
+            factor.disabled = factor.parentElement.hidden = hoursOnly || !holiday.checked;
         }
-        rate.oninput = updateRates;
+        rate.oninput = holiday.onchange = updateRates;
         updateRates();
         show(()=>{
             if(!name.value.trim()) return job ? null : t('Nom requis');
@@ -214,9 +219,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             if(records('job').some(([other,item])=>other!==key && item.name.toLowerCase()===name.value.trim().toLowerCase())) return t('Ce nom est déjà utilisé.');
             selectedJob = key;
             const cents = hoursOnly ? 0 : Math.round(rate.valueAsNumber*100);
+            const majored = !hoursOnly && holiday.checked;
             return {type:'job',name:name.value.trim(),hoursOnly,rate:cents,
                 premium:hoursOnly || !premium.value ? cents : Math.round(premium.valueAsNumber*100),
-                doubleHoliday:!hoursOnly && holiday.checked,from:hoursOnly?1260:asMinutes(from.value),until:hoursOnly?0:asMinutes(until.value)};
+                doubleHoliday:majored,...(majored ? {holidayPercent:Math.round((factor.valueAsNumber || 2)*100)} : {}),
+                from:hoursOnly?1260:asMinutes(from.value),until:hoursOnly?0:asMinutes(until.value)};
         });
     }
 
@@ -232,6 +239,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const start = field('Arrivée','time',timeText(old?.start ?? 540));
         const end = field('Sortie','time',stale ? '' : timeText(running ? minuteNow() : old?.end ?? 1020));
         const pause = field('Pause (min)','number',old?.pause || 0,{min:0,max:1439});
+        // Offered only on a public holiday, for a job that pays more on those days.
+        const majored = field('Jour férié','checkbox','1',{required:false,checked:old?.holiday !== false},true);
+        const majoredLabel = majored.parentElement;
+        function offerHoliday(){
+            const percent = jobs.has(job.value) ? holidayPercent(jobs.get(job.value)) : 100;
+            const name = percent !== 100 && holidayName(day.value);
+            majoredLabel.hidden = !name;
+            if(name) majoredLabel.firstChild.data = t('Jour férié')+' · '+t(name)+' · '+times(percent);
+            return !!name;
+        }
         if(old && !running && read()[old.job]){
             fields.append(action(t('Autre service ce jour'),()=>{ dialog.close(); editShift(old.date); },'add','app-button work-wide'));
         }
@@ -242,7 +259,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             if(!jobs.has(job.value)) return conflict();
             const terms = termsOf(jobs.get(job.value));
             const shift = {type:'shift',job:job.value,terms,date:day.value,start:asMinutes(start.value),
-                end:asMinutes(end.value),pause:pause.valueAsNumber};
+                end:asMinutes(end.value),pause:pause.valueAsNumber,...(offerHoliday() && !majored.checked ? {holiday:false} : {})};
             if(!validEntry('preview',shift)) return t('Vérifie les horaires et les valeurs.');
             return shift;
         }
@@ -257,7 +274,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             }
             preview.textContent = duration(result.total)+' · '+money(result.pay);
             detail.textContent = (item.end<item.start?t('Sortie le lendemain')+' · ':'')+
-                duration(result.regular)+' × '+money(item.terms.rate)+' + '+duration(result.night)+' × '+money(item.terms.premium)+(payFactor(item)===2?' · '+holidayName(item.date)+' ×2':'');
+                duration(result.regular)+' × '+money(item.terms.rate)+' + '+duration(result.night)+' × '+money(item.terms.premium)+(payPercent(item)!==100?' · '+t(holidayName(item.date))+' '+times(payPercent(item)):'');
         }
         fields.oninput = estimate;
         estimate();
@@ -349,7 +366,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         box.append(head);
         for(const [key,job] of orderedJobs()){
             const item = action(job.name,()=>{ dialog.close(); editJob(key); },'edit','work-entry');
-            item.append(el('small','',job.hoursOnly?t('Horaires seuls'):money(job.rate)+'/h · '+money(job.premium)+'/h'+(job.doubleHoliday?' · ×2':'')));
+            item.append(el('small','',job.hoursOnly?t('Horaires seuls'):money(job.rate)+'/h · '+money(job.premium)+'/h'+(holidayPercent(job)!==100?' · '+t('Jour férié')+' '+times(holidayPercent(job)):'')));
             box.append(item);
         }
         box.append(action(t('Nouvel emploi'),()=>{ dialog.close(); editJob(); },'add'));
@@ -374,7 +391,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const label = dateLabel(date,{weekday:'short',day:'numeric'});
             for(const [,s] of entries){
                 shifts.push(s);
-                line([label+(payFactor(s)===2?' ×2':''),timeText(s.start),timeText(s.end)+(s.end<s.start?' +1':''),timeText(s.pause),timeText(paySummary([s]).total)]);
+                line([label+(payPercent(s)!==100?' '+times(payPercent(s)):''),timeText(s.start),timeText(s.end)+(s.end<s.start?' +1':''),timeText(s.pause),timeText(paySummary([s]).total)]);
             }
         }
         const total = paySummary(shifts);
@@ -406,7 +423,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 printSheet = sheet.cloneNode(true);
                 printSheet.prepend(el('h2','',title.textContent));
                 document.body.append(printSheet);
-                dialog.addEventListener('close',()=>printSheet.remove(),{once:true});
+                document.documentElement.classList.add('is-printing');
+                dialog.addEventListener('close',()=>{
+                    printSheet.remove();
+                    document.documentElement.classList.remove('is-printing');
+                },{once:true});
             }
             window.print();
         },'printer'));
@@ -518,7 +539,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             for(const [entry,shift] of entries){
                 const sum = paySummary([shift]);
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
-                row.append(el('strong','',dateLabel(date)+(payFactor(shift)===2?' · ×2':' ')),
+                row.append(el('strong','',dateLabel(date)+(payPercent(shift)!==100?' · '+times(payPercent(shift)):' ')),
                     shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
                     (shift.pause?' · '+t('Pause (min)')+' '+shift.pause:'')),el('small','',duration(sum.total)));
                 section.append(row);

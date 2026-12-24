@@ -1,0 +1,152 @@
+/* Computers and tablets. A side rail holds the modes and the menu; one line at the
+   top holds the title and every action, so the pointer never crosses the screen. */
+#sideRail,#deskTools { display:none; }
+.desktop-layout {
+  --rail:13.25rem;
+  --main:calc(100vw - var(--rail));
+  --workspace:min(48rem,var(--main) - 3.5rem);
+  --topbar:4.75rem;
+}
+.desktop-layout[data-mode=schedule],.desktop-layout[data-view=home] { --workspace:min(88rem,var(--main) - 3.5rem); }
+.desktop-layout .day-bottom-stack { display:contents; }
+.desktop-layout #mobileDayModeToggle { display:none; }
+
+/* Rail */
+.desktop-layout #sideRail:not([hidden]) {
+  position:fixed; inset-block:0; inset-inline-start:0; z-index:45; width:var(--rail);
+  display:flex; flex-direction:column; gap:.3rem; padding:1.15rem .8rem .9rem;
+  border-inline-end:1px solid var(--toolbar-edge); background:color-mix(in srgb,var(--panel) 42%,var(--bg));
+}
+#sideRail .app-header-brand { display:flex; align-items:center; gap:.5rem; min-height:2.6rem; padding-inline:.55rem; margin-bottom:.9rem; }
+#sideRail .sync-status { margin-inline-start:auto; }
+#sideRail .sync-status-label { display:none; }
+.mode-rail { display:grid; gap:.2rem; }
+#sideRail button.rail-button {
+  position:relative; display:flex; align-items:center; gap:.8rem; width:100%; min-height:2.7rem; padding:.3rem .85rem;
+  border:1px solid transparent; border-radius:1.35rem; background:transparent; box-shadow:none;
+  color:var(--frost-muted); font-size:.9rem; font-weight:650; text-align:start; white-space:nowrap;
+}
+#sideRail :is(.line-icon,#burgerIcon) { width:1.18rem; height:1.18rem; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#sideRail button.rail-button[aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); border-color:var(--success-edge); }
+@media(hover:hover) { #sideRail .rail-button:not([aria-pressed=true]):hover { color:var(--frost-ink); background:var(--hover); } }
+#sideRail > .rail-button:not(#burgerBtn) { margin-top:auto; }
+#sideRail #burgerBtn[aria-expanded=true] { opacity:1; color:var(--frost-ink); background:var(--hover); }
+
+/* Title and actions share the first line */
+.desktop-layout .app-header { inset-inline:var(--rail) 0; pointer-events:none; }
+.desktop-layout .app-header::before { inset-block-end:-1.4rem; }
+.desktop-layout[data-view=day] .app-header::before { display:none; }
+.desktop-layout .app-header-inner {
+  display:flex !important; align-items:center; justify-content:flex-end; box-sizing:border-box;
+  width:var(--workspace); max-width:none; min-height:var(--topbar); padding:0;
+}
+.desktop-layout[data-view=home] #calendarContext:not(:empty) { margin-inline-end:auto; color:var(--frost-ink); font-size:1.35rem; font-weight:800; letter-spacing:-.03em; }
+.desktop-layout #calendarContext::first-letter { text-transform:uppercase; }
+.desktop-layout #deskTools { position:relative; display:flex; align-items:center; gap:.55rem; pointer-events:auto; }
+#deskTools .day-bottom-nav { width:auto; }
+#deskTools .day-nav-pill.glass-toolbar { --target:2.35rem; padding:.18rem; gap:.1rem; }
+#deskTools #todayBtn { padding-inline:.85rem; }
+#deskTools.is-away .day-bottom-nav { display:none; }
+#deskTools #actionDock { position:static; flex-direction:row-reverse; width:auto; pointer-events:auto; }
+#deskTools #dockCapsule { flex-direction:row-reverse; height:var(--dock-size); width:calc((var(--steps,0) + var(--base-steps,1)) * var(--dock-size)); }
+#deskTools #mobileDayColor { position:static; }
+:where(:root[data-motion=full]) #deskTools #dockCapsule { transition:width .3s cubic-bezier(.2,.85,.18,1); }
+#deskTools :is(#noteScope,#workScope .work-tabs) { height:2.75rem; }
+#deskTools #noteScope:not([hidden]) { display:grid; grid-template-columns:repeat(3,2.75rem); }
+#deskTools #noteScope span { display:none; }
+#deskTools #noteScope .line-icon { width:1.12rem; height:1.12rem; }
+#deskTools #workScope { max-width:24rem; overflow-x:auto; scrollbar-width:none; }
+#deskTools #workScope .work-tabs { width:auto; min-width:calc(var(--mode-count)*5.4rem); }
+
+/* Content column */
+.desktop-layout :is(#homePage,#dayPage) { box-sizing:border-box; width:var(--workspace); max-width:none; margin-inline:calc(var(--rail) + (var(--main) - var(--workspace))/2) 0; padding-inline:0; }
+.desktop-layout #homePage { padding-top:var(--topbar); }
+.desktop-layout .month-task-card.is-expanded:not(:has(.month-notes)) { width:100%; max-width:100%; }
+.desktop-layout .month-task-card.is-expanded .compact-calendar { min-width:62rem; }
+.desktop-layout #dayPage { padding-top:0; }
+.desktop-layout .day-heading {
+  display:flex; align-items:baseline; gap:.85rem; width:100%; max-width:none; min-height:var(--topbar);
+  margin:0 0 .6rem; padding:1.28rem 0 0; text-align:start;
+  position:sticky; top:0; z-index:41; pointer-events:none;
+}
+.desktop-layout .day-heading::before {
+  content:""; position:absolute; z-index:-1; inset:0 -3rem -.9rem; background:linear-gradient(var(--bg) 82%,transparent);
+}
+.desktop-layout .day-heading > * { pointer-events:auto; }
+.desktop-layout #dayPage #dayTitle { padding:0; margin:0; font-size:1.85rem; line-height:1.2; letter-spacing:-.035em; white-space:nowrap; }
+.desktop-layout #dayTitle::first-letter { text-transform:uppercase; }
+.desktop-layout #dayTitle br { display:none; }
+.desktop-layout .mobile-day-subline { flex:none; align-self:center; margin-top:.35rem; }
+.desktop-layout #dayHabitsList { width:100%; max-width:none; margin-inline:0; padding-bottom:6rem; }
+.desktop-layout #dayHabitsList > * { margin-block:0 .5rem; }
+.desktop-layout .goal-notes .notes-list { gap:.5rem; }
+
+/* Rows read from the left, with less height: a list, not a thumb target */
+.desktop-layout :is(.mobile-task-main,.mobile-habit-main) { width:100%; border-radius:1.35rem; }
+.desktop-layout .mobile-task-row.is-subtask .mobile-task-main { width:calc(100% - var(--subtask-indent)); margin-inline-start:var(--subtask-indent); }
+.desktop-layout .mobile-task-row.is-subtask::before { inset-inline-start:calc(var(--subtask-indent) - .85rem); }
+.desktop-layout :is(.mobile-task-button,.habit-day-button,.habit-day-button.is-goal) {
+  justify-content:flex-start; min-height:2.95rem; padding:.5rem 1.2rem; border-radius:1.35rem;
+  font-size:1.02rem; text-align:start;
+}
+.desktop-layout .habit-day-button.is-goal { padding-inline-end:2.6rem; }
+.desktop-layout .habit-day-button.is-goal.habit-is-done::before { position:static; translate:none; }
+.desktop-layout .mobile-task-row:is(.tree-parent,.is-subtask.tree-parent) .tree-toggle { inset-inline-start:-2.3rem; width:2.2rem; }
+.desktop-layout .mobile-task-row.is-subtask.tree-parent .tree-toggle { inset-inline-start:calc(var(--subtask-indent) - 2.3rem); }
+.desktop-layout .mobile-task-row:is(.task-drop-before,.task-drop-after)::after { inset-inline:0; }
+.desktop-layout .mobile-task-row.task-drop-indent::after { inset-inline-start:2.4rem; }
+.desktop-layout .mobile-task-row.task-drop-deep::after { inset-inline-start:4.8rem; }
+.desktop-layout .mobile-task-separator { padding-inline:.2rem; justify-content:flex-start; }
+.desktop-layout .mobile-task-separator::before { display:none; }
+.desktop-layout .mobile-task-separator::after { flex:1 !important; }
+.desktop-layout :is(.mobile-habit-row.is-habit-selected,.mobile-task-row.is-task-selected:not(.task-drop-before,.task-drop-after))::after { inset-inline-start:-1rem; }
+.desktop-layout :is(.mobile-task-gesture-hint,.mobile-habit-gesture-hint) { width:100%; text-align:start; padding-inline:1.2rem; }
+.desktop-layout .month-notes { width:100%; }
+
+/* The selection bar opens right under the actions */
+.desktop-layout .mobile-day-mode { display:contents; }
+.desktop-layout .day-bottom-stack .selection-tools {
+  position:fixed; z-index:46; top:calc(var(--topbar) - .3rem); bottom:auto; margin:0; translate:none;
+  inset-inline-end:calc((var(--main) - var(--workspace))/2); left:auto; --target:2.5rem;
+}
+[dir=rtl].desktop-layout .day-bottom-stack .selection-tools { left:calc((var(--main) - var(--workspace))/2); right:auto; }
+
+/* Menu, planning */
+.desktop-layout #navPanel { inset-block:auto .8rem; inset-inline:.8rem auto; max-height:calc(100dvh - 1.6rem); }
+.desktop-layout #navPanel { left:.8rem; right:auto; }
+[dir=rtl].desktop-layout #navPanel { left:auto; right:.8rem; }
+.desktop-layout #menuCalendar { display:none; }
+.desktop-layout #dayPage[data-content-mode=schedule] { height:100dvh; }
+.desktop-layout #dayPage[data-content-mode=schedule] #dayHabitsList { flex:1; min-height:13rem; padding-bottom:0; }
+.desktop-layout .work-panel.badging { max-width:none; }
+.desktop-layout #toastStack { top:auto; bottom:1rem; }
+
+/* Narrow windows and tablets: icons only, then the title above the actions */
+@media(max-width:1120px) {
+  .desktop-layout { --rail:4.4rem; }
+  #sideRail .app-header-brand { flex-direction:column; padding:0; }
+  #sideRail #appTitle { width:1.95rem; overflow:hidden; }
+  #sideRail .brand-wordmark { flex:none; width:8.4rem; height:1.9rem; }
+  #sideRail .brand-wordmark > path { display:none; }
+  #sideRail .sync-status { margin:0; }
+  #sideRail button.rail-button { justify-content:center; padding:0; font-size:0; gap:0; }
+  #sideRail #burgerBtn span { display:none; }
+}
+@media(max-width:960px) {
+  .desktop-layout #dayPage { padding-top:var(--topbar); }
+  .desktop-layout .day-heading { padding-top:0; min-height:3rem; }
+}
+
+/* The fold arrows live in the margin: the page is clipped at the window, not at the column. */
+.desktop-layout body { overflow-x:clip; }
+.desktop-layout #dayPage { overflow-x:visible; }
+.desktop-layout #menuPane #menuStudio { background-image:none; border-start-start-radius:1.05rem; border-start-end-radius:1.05rem; }
+
+/* Seven columns side by side: the width goes to the words, not to the frames. */
+@media(max-width:1500px) {
+  .desktop-layout .month-task-card.is-expanded .compact-calendar-wrap { padding-inline:.35rem; }
+  .desktop-layout .month-task-card.is-expanded { padding-inline:0; }
+  .desktop-layout .compact-day { padding-inline:.38rem; }
+  .desktop-layout .compact-day .compact-habit { padding-inline:.42rem .3rem; font-size:.72rem; letter-spacing:-.012em; column-gap:.2rem; }
+  .desktop-layout .compact-day .compact-habit-name::before { margin-inline-end:.18em; }
+}

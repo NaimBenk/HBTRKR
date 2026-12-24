@@ -29,8 +29,7 @@ const dict = {
     'HBTRK + caméra': ['HBTRK + camera', 'HBTRK + cámara', 'HBTRK + الكاميرا'],
     'Exporter le PNG': ['Export PNG', 'Exportar PNG', 'تصدير PNG'],
     'Placement dans OBS': ['OBS layout', 'Posición en OBS', 'المواضع في OBS'],
-    'ÉP.': ['EP.', 'EP.', 'الحلقة'],
-    S: ['S', 'T', 'م'],
+    Saison: ['Season', 'Temporada', 'الموسم'],
     'Ajoute le PNG en source': ['Add the PNG as an', 'Añade el PNG como fuente', 'أضف ملف PNG كمصدر'],
     Image: ['Image', 'Imagen', 'صورة'],
     ', au-dessus des captures. Les dimensions ci-dessous sont en pixels avec un ancrage en haut à gauche.': [
@@ -60,6 +59,7 @@ let lang = 'fr',
     family = 'DM',
     face = '',
     months = [],
+    shortMonths = [],
     lastLayout = '',
     lastForm = '';
 const tr = (k) => dict[k]?.[['en', 'es', 'ar'].indexOf(lang)] ?? translate(k, lang);
@@ -99,6 +99,8 @@ function language() {
         let m = fmt.format(new Date(2026, i, 1));
         return m.charAt(0).toUpperCase() + m.slice(1);
     });
+    const short = new Intl.DateTimeFormat(locales[lang], { month: 'short' });
+    shortMonths = Array.from({ length: 12 }, (_, i) => short.format(new Date(2026, i, 1)).replace(/\.$/, ''));
     months.forEach((s, i) => $('month').add(new Option(s, i + 1)));
     $('month').value = n;
     options('themes', { dark: 'Sombre', light: 'Clair' }, 'theme');
@@ -213,16 +215,11 @@ $('accent').addEventListener('input', () => {
 });
 let duo = true,
     accent;
-function box(x, y, w, h, r, color, border) {
+function box(x, y, w, h, r, color) {
     c.beginPath();
     c.roundRect(x, y, w, h, r);
     c.fillStyle = color;
     c.fill();
-    if (border) {
-        c.strokeStyle = border;
-        c.lineWidth = 2;
-        c.stroke();
-    }
 }
 function txt(str, x, y, size, weight, color, max = 1800, align = 'left', spacing = 0) {
     c.font = weight + ' ' + size + 'px ' + family;
@@ -251,61 +248,83 @@ function brand(x, y, size) {
     }
     c.restore();
 }
+// A source shows through: a clean rounded opening and one hairline around it.
 function cut(x, y, w, h) {
-    box(x - 1, y - 1, w + 2, h + 2, 24, panel, edge);
     c.save();
     c.globalCompositeOperation = 'destination-out';
-    box(x, y, w, h, 23, '#000');
+    box(x, y, w, h, 20, '#000');
     c.restore();
+    c.beginPath();
+    c.roundRect(x - 0.5, y - 0.5, w + 1, h + 1, 20.5);
+    c.strokeStyle = edge;
+    c.lineWidth = 1;
+    c.stroke();
+}
+const width = (str, size, weight) => {
+    c.font = weight + ' ' + size + 'px ' + family;
+    return c.measureText(str).width;
+};
+// The year as one line, filled up to the month on screen.
+function timeline(n, y) {
+    const cell = 1840 / 12;
+    const at = (i) => (lang === 'ar' ? W - 40 - cell * (i - 0.5) : 40 + cell * (i - 0.5));
+    const start = lang === 'ar' ? W - 40 : 40;
+    box(40, y - 1.5, 1840, 3, 1.5, edge);
+    box(Math.min(start, at(n)), y - 1.5, Math.abs(at(n) - start), 3, 1.5, accent);
+    c.beginPath();
+    c.arc(at(n), y, 8, 0, 2 * Math.PI);
+    c.fillStyle = accent;
+    c.fill();
+    shortMonths.forEach((name, i) => {
+        const active = i + 1 === n;
+        c.globalAlpha = active || i + 1 < n ? 1 : 0.55;
+        txt(name, at(i + 1), y + 34, 21, active ? 750 : 500, active ? white : muted, cell - 12, 'center');
+        c.globalAlpha = 1;
+    });
 }
 function render() {
     updateStyle();
     styleScene();
     lastForm = formState();
-    let n = +$('month').value,
+    const n = +$('month').value,
         year = $('year').value || new Date().getFullYear(),
-        m = months[n - 1],
-        s = +$('season').value;
-    let title = $('titleInput').value.trim() || tr('Le récap'),
-        ep = (s ? tr('S') + pad(s) + '  /  ' : '') + tr('ÉP.') + ' ' + pad(n);
+        month = months[n - 1],
+        season = +$('season').value,
+        title = $('titleInput').value.trim() || tr('Le récap'),
+        episode = (season ? tr('Saison') + ' ' + season + '  ·  ' : '') + tr('Épisode') + ' ' + n;
     c.clearRect(0, 0, W, H);
     if (!duo) {
-        box(48, 44, 410, 96, 23, dark + 'f4', edge);
-        brand(74, 92, 46);
-        txt(title, 142, 75, 29, 850, white, 285);
-        txt(m + ' ' + year + '   /   ' + ep, 142, 111, 20, 650, accent, 293);
+        // Lower third, inside the safe margins and as wide as its text.
+        const line = month + ' ' + year + '  ·  ' + episode;
+        const inner = Math.min(900, Math.max(width(title, 38, 750), width(line, 23, 500)));
+        const w = inner + 138,
+            x = lang === 'ar' ? W - 72 - w : 72,
+            y = H - 72 - 120;
+        c.shadowColor = '#00000047';
+        c.shadowBlur = 36;
+        c.shadowOffsetY = 10;
+        box(x, y, w, 120, 24, dark);
+        c.shadowColor = 'transparent';
+        c.shadowBlur = c.shadowOffsetY = 0;
+        brand(x + 32, y + 60, 46);
+        txt(title, x + 102, y + 44, 38, 750, white, inner, 'left', -0.6);
+        txt(line, x + 102, y + 84, 23, 500, muted, inner);
     } else {
         c.fillStyle = dark;
         c.fillRect(0, 0, W, H);
-        let g = c.createRadialGradient(1700, 720, 20, 1700, 720, 950);
-        g.addColorStop(0, accent + '14');
-        g.addColorStop(1, accent + '00');
-        c.fillStyle = g;
-        c.fillRect(0, 0, W, H);
-        brand(42, 65, 48);
-        txt(title, 108, 65, 41, 850, white, 980, 'left', -1);
-        txt(m + ' ' + year, 1878, 65, 32, 650, white, 580, 'right');
+        brand(42, 63, 40);
+        txt(title, 100, 64, 36, 750, white, 1000, 'left', -0.6);
+        txt(episode, 1880, 64, 25, 500, muted, 600, 'right');
         cut(40, 126, 1472, 828);
         cut(1536, 126, 344, 612);
-        box(1536, 762, 344, 192, 24, panel, edge);
-        txt(
-            (s ? tr('S') + pad(s) + '  /  ' : '') + tr('Épisode').toUpperCase(),
-            1564,
-            804,
-            20,
-            800,
-            accent,
-            288,
-            'left',
-            2,
-        );
-        txt(pad(n), 1558, 880, 124, 850, white, 200, 'left', -6);
-        for (let i = 1; i <= 12; i++) {
-            let x = 40 + (i - 1) * 155,
-                active = i === n;
-            box(x, 1005, 135, active ? 6 : 4, 3, active ? accent : i < n ? accent + '62' : edge);
-            txt(pad(i), x, 1036, 18, active ? 850 : 600, active ? accent : muted);
-        }
+        box(1536, 762, 344, 192, 20, panel);
+        const right = lang === 'ar',
+            edgeX = right ? 1852 : 1564,
+            side = right ? 'right' : 'left';
+        const size = Math.min(54, (54 * 288) / width(month, 54, 750));
+        txt(month, edgeX, 838, size, 750, white, 288, side, -1);
+        txt(String(year), edgeX, 892, 28, 500, accent, 288, side);
+        timeline(n, 1004);
     }
     $('solo').setAttribute('aria-pressed', !duo);
     $('duo').setAttribute('aria-pressed', duo);
@@ -329,7 +348,7 @@ function preview() {
         v.arc(x + w / 2, y + h * 0.39, h * 0.145, 0, 2 * Math.PI);
         v.fill();
         v.beginPath();
-        v.arc(x + w / 2, y + h * 0.94, h * 0.345, Math.PI, 0);
+        v.arc(x + w / 2, y + h, h * 0.36, Math.PI, 0);
         v.fill();
         v.fillStyle = '#f0f3fa';
         v.font = '700 ' + (duo ? 24 : 36) + 'px ' + family;
