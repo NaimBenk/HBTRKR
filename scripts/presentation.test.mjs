@@ -3,22 +3,37 @@ import assert from 'node:assert/strict';
 import { splitCopy } from '../src/presentation.mjs';
 import { episodeMetrics } from '../src/episode.mjs';
 
-test('episode uses the last available earlier month per metric and never assumes a missing value is zero',()=>{
-    const history={'2026-11':{steps:50,sport:8},'2026-12':{sport:0,income:10.1},'2027-01':{steps:75},'2027-02':{steps:120}};
-    const [mental,comparison]=episodeMetrics({period:'2027-01',end:'2027-01-31'},
-        {steps:75,sport:3,income:9.9,surahs:0,history},'en-GB',s=>s);
-    assert.match(mental[0][2],/\+3 .*Dec 2026/);
-    assert.match(mental[1][2],/-€0.2 .*Dec 2026/);
-    assert.match(comparison[0][3],/\+25 .*Nov 2026/);
-    assert.equal(comparison[1].length,2);
+const metrics = (stats,data)=>{
+    const {words,figures} = episodeMetrics(stats,data,'en-GB',s=>s);
+    return {words,...Object.fromEntries(figures.map(item=>[item.name,item])),names:figures.map(item=>item.name)};
+};
+
+test('figures compare with the last earlier month that has them, never with a missing value',()=>{
+    const history={'2026-11':{steps:300,sport:8,lesson:'Dormir'},'2026-12':{sport:0,income:10.1},'2027-01':{steps:75},'2027-02':{steps:120}};
+    const result=metrics({period:'2027-01',end:'2027-01-31'},{mood:'Calm',steps:620,sport:3,income:9.9,surahs:0,history});
+    assert.equal(result.sport.delta,'+3');
+    assert.match(result.sport.previous,/^0 · Dec 2026/);
+    assert.equal(result.income.delta,'-€0.2');
+    assert.equal(result.income.tone,'is-down');
+    // Months of different lengths are compared per day.
+    assert.equal(result.steps.note,'20 pas par jour');
+    assert.equal(result.steps.delta,'+10 par jour');
+    assert.equal(result.surahs.delta,undefined);
+    assert.equal(result.balance,undefined);
+    assert.deepEqual(result.words.map(({name,value})=>[name,value]),[['mood','Calm'],['lesson','Dormir']]);
 });
 
-test('episode keeps zeroes, skips blanks and averages steps over elapsed days',()=>{
-    const stats={percent:0,delta:-8,end:'2028-02-20'};
-    const [mental,comparison]=episodeMetrics(stats,{sport:0,steps:200},'fr',s=>s);
-    assert.deepEqual(mental,[['Séances de sport','0']]);
-    assert.deepEqual(comparison,[['Pas du mois','200','10 pas par jour']]);
-    assert.deepEqual(episodeMetrics({percent:null},{},'fr',s=>s),[[],[]]);
+test('a running month never reports a drop on an unfinished total',()=>{
+    const history={'2028-01':{sport:10,steps:3100,income:900,expenses:400}};
+    const result=metrics({period:'2028-02',end:'2028-02-20'},{sport:0,steps:4000,income:300,expenses:500,history});
+    assert.equal(result.sport.delta,undefined);
+    assert.equal(result.sport.value,'0');
+    assert.equal(result.steps.delta,'+100 par jour');
+    assert.equal(result.balance.value,'-€200');
+    // Spending less is the good direction.
+    const done=metrics({period:'2028-02',end:'2028-02-29'},{expenses:300,history});
+    assert.equal(done.expenses.tone,'is-up');
+    assert.deepEqual(metrics({period:'2028-02',end:'2028-02-29'},{}),{words:[],names:[]});
 });
 
 test('presentation breaks at paragraphs, then sentences, then whole words',()=>{

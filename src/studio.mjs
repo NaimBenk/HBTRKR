@@ -233,18 +233,21 @@ function txt(str, x, y, size, weight, color, max = 1800, align = 'left', spacing
     c.fillText(str, x, y, max);
     c.letterSpacing = '0px';
 }
-function brand(x, y) {
+// The same tick as the site's logo, centred on y.
+const tick = [
+    [new Path2D('M3 15.5 10 23 24 5'), 1],
+    [new Path2D('M4 6.5 8.5 11'), 0.5],
+];
+function brand(x, y, size) {
     c.save();
-    c.translate(x, y);
-    c.lineCap = 'round';
-    c.lineWidth = 9;
-    for (let i = 0; i < 3; i++) {
-        c.strokeStyle = accent;
-        c.globalAlpha = [0.42, 1, 0.72][i];
-        c.beginPath();
-        c.moveTo(i * 15, 12);
-        c.lineTo(13 + i * 15, -12);
-        c.stroke();
+    c.translate(x, y - size / 2);
+    c.scale(size / 28, size / 28);
+    c.lineCap = c.lineJoin = 'round';
+    c.lineWidth = 5.6;
+    c.strokeStyle = accent;
+    for (const [path, alpha] of tick) {
+        c.globalAlpha = alpha;
+        c.stroke(path);
     }
     c.restore();
 }
@@ -268,9 +271,9 @@ function render() {
     c.clearRect(0, 0, W, H);
     if (!duo) {
         box(48, 44, 410, 96, 23, dark + 'f4', edge);
-        brand(72, 92);
-        txt(title, 140, 75, 29, 850, white, 285);
-        txt(m + ' ' + year + '   /   ' + ep, 140, 111, 20, 650, accent, 293);
+        brand(74, 92, 46);
+        txt(title, 142, 75, 29, 850, white, 285);
+        txt(m + ' ' + year + '   /   ' + ep, 142, 111, 20, 650, accent, 293);
     } else {
         c.fillStyle = dark;
         c.fillRect(0, 0, W, H);
@@ -279,36 +282,24 @@ function render() {
         g.addColorStop(1, accent + '00');
         c.fillStyle = g;
         c.fillRect(0, 0, W, H);
-        brand(49, 65);
-        txt(title, 118, 65, 41, 850, white, 980, 'left', -1);
+        brand(42, 65, 48);
+        txt(title, 108, 65, 41, 850, white, 980, 'left', -1);
         txt(m + ' ' + year, 1878, 65, 32, 650, white, 580, 'right');
         cut(40, 126, 1472, 828);
         cut(1536, 126, 344, 612);
         box(1536, 762, 344, 192, 24, panel, edge);
-        c.save();
-        c.clip();
-        c.translate(1853, 863);
-        for (let i = 0; i < 38; i++) {
-            c.rotate(0.085);
-            c.beginPath();
-            c.ellipse(0, 0, 120, 49, 0, 0, 2 * Math.PI);
-            c.strokeStyle = accent + '64';
-            c.lineWidth = 1.6;
-            c.stroke();
-        }
-        c.restore();
         txt(
             (s ? tr('S') + pad(s) + '  /  ' : '') + tr('Épisode').toUpperCase(),
             1564,
-            807,
-            19,
+            804,
+            20,
             800,
             accent,
-            162,
+            288,
             'left',
             2,
         );
-        txt(pad(n), 1560, 886, 99, 850, white, 160, 'left', -4);
+        txt(pad(n), 1558, 880, 124, 850, white, 200, 'left', -6);
         for (let i = 1; i <= 12; i++) {
             let x = 40 + (i - 1) * 155,
                 active = i === n;
@@ -358,33 +349,35 @@ function preview() {
                 /^\d/.test(s) ? '\u2066' + s + '\u2069' : tr(s),
                 x,
                 y,
-                sz === 26 ? 320 : sz === 32 ? 200 : 1060,
+                1060,
             );
         };
-        label('HBTRK    /    ' + tr('Bilan mensuel'), 107, 217, 26, muted);
-        label(months[$('month').value - 1] + ' ' + $('year').value, 107, 300, 65, white);
-        label('Synthèse', 1245, 296, 32, accent);
+        label('HBTRK    /    ' + months[$('month').value - 1] + ' ' + $('year').value, 111, 196, 22, muted);
+        label('Synthèse', 111, 268, 66, white);
+        label('Habitudes réalisées', 111, 348, 21, muted);
+        label('78%', 105, 472, 134, accent);
         const data = [
-            ['Habitudes réalisées', '78 %'],
             ['Jours complets', '11 / 22'],
             ['Tâches terminées', '5 / 19'],
             ['Objectifs réussis', '2 / 3'],
         ];
         data.forEach(([a, b], i) => {
-            label(a, 108 + i * 343, 410, 26, muted);
-            label(b, 108 + i * 343, 486, 58, i ? white : accent);
+            v.fillStyle = edge;
+            v.fillRect(111, 540 + i * 116, 330, 1);
+            label(a, 111, 578 + i * 116, 21, muted);
+            label(b, 111, 626 + i * 116, 40, white);
         });
         v.fillStyle = panel;
         v.beginPath();
-        v.roundRect(104, 546, 1332, 324, 26);
+        v.roundRect(490, 320, 950, 548, 26);
         v.fill();
-        label('Habitudes par jour', 142, 603, 27, white);
+        label('Habitudes par jour', 526, 372, 23, white);
         const count = new Date(+$('year').value, +$('month').value, 0).getDate();
         for (let i = 0; i < count; i++) {
-            const h = [150, 134, 168, 0, 180, 90, 90, 140, 102, 0, 159, 118, 167, 134, 155, 130, 114][i % 17];
+            const h = [150, 134, 168, 0, 180, 90, 90, 140, 102, 0, 159, 118, 167, 134, 155, 130, 114][i % 17] * 2.1;
             v.fillStyle = h ? accent : negative;
             v.beginPath();
-            v.roundRect(142 + i * (1250 / count), 824 - h, 940 / count, h + 7, 5);
+            v.roundRect(526 + i * (878 / count), 824 - h, 660 / count, h + 7, 5);
             v.fill();
         }
     } else demo(0, 0, W, H, 'Caméra');

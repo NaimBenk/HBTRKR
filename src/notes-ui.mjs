@@ -13,7 +13,12 @@ function el(tag, name, text){
     return node;
 }
 
-export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe, previewSwipe, gestureHint }){
+// A four-digit key is a year of goals: same input and gestures as the notes, with
+// the rows and the check of a task. A goal holding others is a title.
+const isYear = key => /^\d{4}$/.test(key);
+const copyOf = row => row.querySelector('.note-copy,.goal-copy');
+
+export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwipe, previewSwipe, gestureHint, goal }){
     const dialog = el('dialog','glass note-dialog');
     dialog.setAttribute('aria-labelledby','noteDialogTitle');
     document.body.append(dialog);
@@ -40,21 +45,23 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     }
 
     function edit(month, original){
+        const goals = isYear(month);
         const form = el('form');
         const head = el('div','menu-head input-heading');
-        const title = el('h2','',t(original ? 'Modifier la note' : 'Nouvelle note'));
+        const title = el('h2','',t(goals ? original ? 'Modifier l’objectif' : 'Nouvel objectif' : original ? 'Modifier la note' : 'Nouvelle note'));
         title.id = 'noteDialogTitle';
         const copy = el('div');
         copy.append(title,el('p','note-caption',label(month)));
         const close = control(null,t('Fermer'),cancel);
         close.className = 'close-button';
-        head.append(icon('notes'),copy,close);
+        head.append(icon(goals ? 'summit' : 'notes'),copy,close);
         const input = el('textarea','app-input');
         input.dir = 'auto';
         input.value = original?.text || '';
-        const monthly = month !== 'permanent' && month !== 'temporary';
-        input.placeholder = t(monthly ? 'Une anecdote, une idée ou une réflexion…' : 'Une idée, une liste…');
-        input.setAttribute('aria-label',t('Texte de la note'));
+        const monthly = !goals && month !== 'permanent' && month !== 'temporary';
+        input.placeholder = t(goals ? 'Ce que je veux accomplir cette année…' : monthly ? 'Une anecdote, une idée ou une réflexion…' : 'Une idée, une liste…');
+        input.setAttribute('aria-label',t(goals ? 'Texte de l’objectif' : 'Texte de la note'));
+        if(goals && original) input.maxLength = 200;
         const format = el('div','mobile-mode-toggle note-format');
         format.setAttribute('role','group');
         format.setAttribute('aria-label',t('Format de la note'));
@@ -67,7 +74,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         }
         const hint = el('p','note-caption tutorial-hint');
         function describe(){
-            hint.textContent = t(!format.hidden && format.dataset.selectedMode === 'reflection'
+            hint.textContent = t(goals ? 'Un objectif par ligne. « - » et « -- » pour ranger dessous : la ligne au-dessus devient un titre.'
+                : !format.hidden && format.dataset.selectedMode === 'reflection'
                 ? 'Un seul bloc, avec les sauts de ligne.'
                 : 'Une note par ligne. « . » pour un titre, « - » et « -- » pour deux niveaux de sous-notes. Une ligne vide crée une séparation.');
         }
@@ -111,7 +119,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 return;
             }
             let id = original?.id;
-            if(original && original.kind !== 'separator' && !input.value.trim()){
+            if(original && (goals || original.kind !== 'separator') && !input.value.trim()){
                 list = withoutNote(list,original.id);
                 id = null;
             } else if(original){
@@ -126,7 +134,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 }
             }
             else {
-                const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection');
+                const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection',
+                    goals ? ()=>month+'-'+crypto.randomUUID() : undefined);
                 id = entries[0].id;
                 list.push(...entries);
             }
@@ -175,15 +184,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     function panel(month){
         const section = el('section','month-notes');
         section.dataset.month = month;
+        const goals = isYear(month);
         const temporary = month === 'temporary';
         const permanent = month === 'permanent' || temporary;
-        section.setAttribute('aria-label',permanent ? label(month) : t('Notes du mois')+' · '+label(month));
+        if(goals) section.classList.add('goal-notes');
+        section.setAttribute('aria-label',permanent || goals ? label(month) : t('Notes du mois')+' · '+label(month));
         const list = el('ol','notes-list');
         const empty = el('p','notes-empty');
         empty.append(
-            icon(temporary ? 'clock' : permanent ? 'pin' : 'notes'),
-            el('span','tutorial-hint',t(temporary ? 'Ajoute une note avec +. Tu peux vider ce carnet en une fois.' : permanent ? 'Ajoute avec + une note à garder d’un mois à l’autre.' : 'Appuie sur + pour ajouter une note à ce mois.')),
-            el('span','tutorial-alt',t(temporary ? 'Aucune note temporaire.' : permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
+            icon(goals ? 'summit' : temporary ? 'clock' : permanent ? 'pin' : 'notes'),
+            el('span','tutorial-hint',t(goals ? 'Appuie sur + pour écrire ce que tu veux accomplir.' : temporary ? 'Ajoute une note avec +. Tu peux vider ce carnet en une fois.' : permanent ? 'Ajoute avec + une note à garder d’un mois à l’autre.' : 'Appuie sur + pour ajouter une note à ce mois.')),
+            el('span','tutorial-alt',t(goals ? 'Aucun objectif pour cette année.' : temporary ? 'Aucune note temporaire.' : permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
         );
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
@@ -213,7 +224,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const index = rows.findIndex(row => row.id === note.id);
             if(index < 0 || rows[index].text !== note.text) return;
             const next = withoutNote(rows,note.id);
-            if(await save(next,next[index]?.id ?? next.at(-1)?.id ?? null)) notify(t('Note supprimée'));
+            if(await save(next,next[index]?.id ?? next.at(-1)?.id ?? null)) notify(t(goals ? 'Objectif supprimé' : 'Note supprimée'));
         }
         function flag(note){
             const next = notebook(month).map(item => {
@@ -229,20 +240,20 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const rows = entries();
             for(const row of list.children){
                 const selected = ids.has(row.dataset.id);
-                row.classList.toggle('is-selected',selected);
-                const copy = row.querySelector('.note-copy');
+                row.classList.toggle(goals ? 'is-task-selected' : 'is-selected',selected);
+                const copy = copyOf(row);
                 if(ids.size) copy.setAttribute('aria-pressed',String(selected));
                 else copy.removeAttribute('aria-pressed');
             }
             if(!ids.size) return;
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
-            const actions = single ? [['edit','Modifier la note',()=>edit(month,note)],copyAction(note.text,t,notify)] :
+            const actions = single ? [['edit',goals ? 'Modifier l’objectif' : 'Modifier la note',()=>edit(month,note)],copyAction(note.text,t,notify)] :
                 selectionActions(rows,ids,'text',save,t,notify);
             for(const [name,key,plan] of treeActions(direction=>noteStep(rows,ids,direction))){
                 actions.push([name,key,()=>save(plan.list,note.id),!plan]);
             }
-            if(single) actions.push(['flag',note.important ? 'Retirer le drapeau' : 'Marquer la note',()=>flag(note),
+            if(single) actions.push(['flag',note.important ? 'Retirer le drapeau' : goals ? 'Marquer comme important' : 'Marquer la note',()=>flag(note),
                 !single || note.kind === 'separator',!!note.important],['trash','Supprimer',()=>remove(note),!single]);
             renderActions(tools,t,actions);
         }
@@ -254,17 +265,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             else clear();
         }
         const cachedRows=new WeakMap();
-        function rowFor(note){
-            const cached=cachedRows.get(note);
-            if(cached && !cached.matches('.is-swiping,.is-swipe-committing,.is-dragging,.is-selected')){
-                cached.querySelector('.tree-toggle')?.remove();
-                cached.classList.remove('tree-parent');
-                cached.hidden=false;
-                return cached;
-            }
+        function noteParts(note){
             const row = el('li','note-row');
-            cachedRows.set(note,row);
-            row.dataset.id = note.id;
             row.dataset.kind = note.kind || 'note';
             row.classList.toggle('is-spacer',!note.text);
             row.classList.toggle('is-child',!!note.parentId);
@@ -278,13 +280,37 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(!note.text) copy.setAttribute('aria-label',t('Séparateur'));
             copy.append(body);
             line.append(copy);
-            row.append(line);
             const reveal = el('div','note-reveal');
+            row.append(reveal,line);
+            return {row,line,copy,reveal};
+        }
+        // The button slides over its shell, exactly like a task of the day.
+        function goalParts(note){
+            const row = el('li','mobile-task-row');
+            const reveal = el('div','mobile-task-main');
+            const copy = el('button','goal-copy');
+            copy.type = 'button';
+            row.classList.toggle('is-subtask',!!note.parentId);
+            reveal.append(copy);
+            row.append(reveal);
+            return {row,line:copy,copy,reveal};
+        }
+        section.paintGoals = ()=>goal.paint(list,month);
+        function rowFor(note){
+            const cached=cachedRows.get(note);
+            if(cached && !cached.matches('.is-swiping,.is-swipe-committing,.is-dragging,.is-selected,.is-task-selected')){
+                cached.querySelector('.tree-toggle')?.remove();
+                cached.classList.remove('tree-parent');
+                cached.hidden=false;
+                return cached;
+            }
+            const {row,line,copy,reveal} = goals ? goalParts(note) : noteParts(note);
+            cachedRows.set(note,row);
+            row.dataset.id = note.id;
             const preview = (state,dx)=>{
                 previewSwipe(state,row,line,reveal,dx,note.kind,note.important);
-                reveal.style.width = Math.abs(dx)+'px';
+                if(!goals) reveal.style.width = Math.abs(dx)+'px';
             };
-            row.prepend(reveal);
             copy.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
             copy.onkeydown = event => {
                 if(event.shiftKey && event.code === 'Space'){
@@ -300,9 +326,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 const plan = noteStep(entries(),group,event.key === 'ArrowUp' ? 'up' : 'down');
                 if(plan) save(plan.list,note.id);
             };
-            copy.onclick = () => ids.size ? select(note.id) : edit(month,note);
+            copy.onclick = () => ids.size ? select(note.id) : copy.dataset.status ? goal.check(note.id,copy) : edit(month,note);
             copy.oncontextmenu = event => event.preventDefault();
-            gestures({row,copy,line,list,ids,select,note,entries,
+            gestures({row,copy,line,reveal,marks:goals ? goalMarks : noteMarks,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),
                 preview, swipe:async (action,dx)=>{
                     if(action === 'delete'){
@@ -337,6 +363,10 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             // Populate flat notebooks incrementally on first open. Selection, drag and
             // search can request the complete list before the next painting opportunity.
             const render = () => {
+                if(goals){
+                    list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
+                    return section.paintGoals();
+                }
                 if(focusId!==undefined || notes.length<100 || list.childElementCount || notes.some(n=>n.parentId)){
                     list.replaceChildren(...treeRows(notes,rowFor,t,month,clear));
                     return;
@@ -363,7 +393,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             else render();
             if(focusId !== undefined) requestAnimationFrame(()=>{
                 if(!section.isConnected || dialog.open || section.closest('.hidden')) return;
-                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy') || document.getElementById(section.closest('.month-task-card') ? 'monthNoteAdd' : 'dayAdd');
+                const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy,.goal-copy') || document.getElementById(section.closest('.month-task-card') ? 'monthNoteAdd' : 'dayAdd');
                 target.focus({preventScroll:true});
                 target.scrollIntoView({block:'nearest',behavior:'instant'});
             });
@@ -374,7 +404,9 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     return {panel,add:month=>edit(month),clear,close(){ clear(); dialog.close(); dialog.replaceChildren(); }};
 }
 
-function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,preview,swipe}){
+const noteMarks = ['note-before','note-after','note-indent','note-deep'];
+const goalMarks = ['task-drop-before','task-drop-after','task-drop-indent','task-drop-deep'];
+function gestures({row,copy,line,reveal,marks,list,ids,select,note,clear,entries,commit,preview,swipe}){
     let press, frame, timer, suppress = false;
     copy.addEventListener('click',event => {
         if(suppress && event.detail){ event.preventDefault(); event.stopImmediatePropagation(); }
@@ -384,7 +416,7 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
     },{passive:false});
     function locate(){
         const {x,y} = press;
-        press.marker?.classList.remove('note-before','note-after','note-indent','note-deep');
+        press.marker?.classList.remove(...marks);
         const remaining = press.targets;
         let target = remaining.find(item=>item.getBoundingClientRect().bottom > y) || remaining.at(-1);
         if(!target) return;
@@ -403,9 +435,9 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
         // A drop after a folded group points to its last (hidden) child.
         const marker = remaining.find(entry => entry.dataset.id === plan.lineId) || target;
         press.marker = marker;
-        marker.classList.add(before ? 'note-before' : 'note-after');
-        marker.classList.toggle('note-indent',plan.indent);
-        marker.classList.toggle('note-deep',plan.depth === 2);
+        marker.classList.add(marks[before ? 0 : 1]);
+        marker.classList.toggle(marks[2],plan.indent);
+        marker.classList.toggle(marks[3],plan.depth === 2);
     }
     function paint(){
         if(!row.isConnected || !ids.size) return finish(false);
@@ -421,9 +453,8 @@ function gestures({row,copy,line,list,ids,select,note,clear,entries,commit,previ
         cancelAnimationFrame(frame);
         press = null;
         if(copy.hasPointerCapture(id)) copy.releasePointerCapture(id);
-        marker?.classList.remove('note-before','note-after','note-indent','note-deep');
+        marker?.classList.remove(...marks);
         row.classList.remove('is-moving','is-swiping','is-swipe-ready');
-        const reveal = row.querySelector('.note-reveal');
         for(const key of ['swipeDirection','swipeSide','swipeVariant','swipeReady']) delete reveal.dataset[key];
         if(!(accept && thresholdReady && action === 'delete')) line.style.transform = '';
         if(!accept || !row.isConnected) return;

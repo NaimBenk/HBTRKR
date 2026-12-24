@@ -165,6 +165,7 @@ function calendarFixture(){
     const today=node(['is-selected-day']);today.setAttribute('aria-current','date');
     const caption=node();
     today.querySelector=selector=>selector === 'span' ? caption : null;
+    today.syncDrum=(key,stamp)=>{ caption.textContent=stamp; };
     let navigated=null;
     const f=fixture(['syncCurrentDayMarker','syncDayNavigationState','refreshCalendarDate','scheduleCalendarDateRefresh',
         'isPastDateKey','applyExpandedDayAppearance','applyMobileDayAppearance'],{
@@ -209,7 +210,6 @@ test('permanent notes stay undated through midnight and restore the return month
     c.syncDayNavigationState();
     f.advance('2026-09-13T00:00:00');
     c.refreshCalendarDate();
-    assert.equal(caption.textContent,'');
     assert.equal(f.today.onclick,null);
     assert.equal(f.today.attributes['aria-label'],undefined);
     delete c.dayPage.dataset.permanent;

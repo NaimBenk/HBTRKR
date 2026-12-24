@@ -38,7 +38,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
         const points = [];
         const weekdays = Array.from({length:7},() => count());
         const workweek = count(), weekend = count(), recovery = count();
-        let plannedDays = 0, perfect = 0, run = 0, longest = 0;
+        let plannedDays = 0, perfect = 0, active = 0, run = 0, longest = 0;
         for(let i = 0; i < (annual ? 12 : 1); i++){
             const month = shiftMonth(start.slice(0,7),i);
             const bucket = {...count(),key:month};
@@ -69,6 +69,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
                 }
                 if(!point.planned) continue;
                 plannedDays++;
+                if(point.done) active++;
                 if(point.planned === point.done){
                     perfect++;
                     longest = Math.max(longest,++run);
@@ -79,7 +80,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
             rate(row);
             row.months.forEach(rate);
         }
-        return {...rate(total),start,end,current,plannedDays,perfect,longest,rows,points:points.map(rate),
+        return {...rate(total),start,end,current,plannedDays,perfect,active,longest,rows,points:points.map(rate),
             recovery:rate(recovery),workweek:rate(workweek),weekend:rate(weekend),weekdays:weekdays.map(rate)};
     }
     const now = collect(0);

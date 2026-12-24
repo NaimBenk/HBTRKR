@@ -150,7 +150,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 .sync-placeholder p { margin-top:.75rem; color:var(--frost-muted); font-size:.82rem; line-height:1.6; }
 .sync-status-label { overflow:hidden; text-overflow:ellipsis; }
 @media(max-width:824px){ .sync-status-label { display:none; } .sync-status { padding:.32rem; } }
-.home-mode-control { grid-column:2; justify-self:center; }
 @keyframes sync-pulse { 50% { opacity:.45; transform:scale(.78); } }
 .app-button {
   display: inline-flex;
@@ -360,7 +359,7 @@ body:has([aria-modal="true"].flex,dialog[open],#navPanel[aria-hidden="false"]) {
 
 .mobile-day-mode { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.6rem; }
 .mobile-day-mode > * { pointer-events:auto; }
-#dayPage.hidden + .day-bottom-stack :is(#mobileDayModeToggle,.day-bottom-nav,.mobile-day-color) { display:none; }
+#dayPage.hidden + .day-bottom-stack :is(.day-bottom-nav,.mobile-day-color) { display:none; }
 .mobile-mode-toggle {
   --mode-position:0;
   position:relative;
@@ -747,10 +746,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
   .toast-stack { left:1rem; right:1rem; justify-items:center; }
   .month-task-card.is-expanded .compact-calendar-wrap { padding-inline:.55rem; }
   .month-task-card.is-expanded .compact-day { min-width:0; padding:.38rem; }
-  html.has-home-mode-control .app-header-inner { grid-template-columns:1fr auto; }
-  html.has-home-mode-control .home-mode-control { grid-column:1 / -1; grid-row:2; margin-top:.45rem; }
-  html.has-home-mode-control .app-header-actions { grid-column:2; }
-  html.has-home-mode-control #homePage { padding-top:calc(7.85rem + env(safe-area-inset-top)); }
 }
 @media (max-width: 359px) {
   .day-bottom-stack { width:calc(100% - 1rem); }
@@ -885,10 +880,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
         </div>
       </div>
       <span id="calendarContext" aria-hidden="true"></span>
-      <div id="homeModeControl" class="home-mode-control hidden">
-        <div id="homeModeToggle" class="mode-wheel glass-toolbar" role="group" aria-label="Contenu du mois" data-selected-mode="tasks">
-        </div>
-      </div>
       <div id="noteScope" class="mobile-mode-toggle" role="group" aria-label="Portée des notes" data-selected-mode="monthly" hidden>
         <button type="button" class="mobile-mode-option" data-mode="monthly" aria-pressed="true" aria-label="Mensuel"><span>Mensuel</span></button>
         <button type="button" class="mobile-mode-option" data-mode="permanent" aria-pressed="false" aria-label="Permanent"><span>Permanent</span></button>
@@ -1129,7 +1120,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
     </section>
     <section class="nav-section goals-links">
       <h3>Objectifs</h3>
-      <button type="button" id="menuYearGoals" class="nav-action" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>Objectifs de l’année</span></button>
+      <button type="button" id="menuYearGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>Objectifs de l’année</span></button>
       <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
       <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
     </section>

@@ -4,7 +4,9 @@
 .week-nav > button:first-child svg { rotate:180deg; }
 [dir=rtl] .week-nav > button:first-child svg { rotate:0deg; }
 [dir=rtl] .week-nav > button:last-child svg { rotate:180deg; }
-.wheel-menu { position:fixed; margin:0; inset:auto; display:grid; border-radius:1.55rem; width:min(15rem,94vw); max-height:94dvh; overflow:auto; background:var(--panel); }
+.wheel-menu { position:fixed; margin:0; inset:auto; display:grid; width:min(15rem,94vw); max-height:94dvh; overflow:auto; border-color:var(--frost-edge); border-radius:var(--panel-radius); background:var(--glass-fill); }
+/* The open menu stands in for its wheel, like the main menu for its button. */
+.mode-wheel.is-open { opacity:0; }
 .wheel-menu > button { justify-content:flex-start; padding-inline:1rem; gap:.75rem; }
 .wheel-menu > [aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); }
 .wheel-menu > .aimed { background:var(--hover); }
@@ -315,7 +317,7 @@ body > .time-report { display:none; }
 #actionDock .erase-notes { margin:0; padding:0; color:var(--missed-ink); }
 #actionDock .erase-notes span { display:none; }
 .mode-wheel { position:relative; }
-.desktop-layout :is(#mobileDayModeToggle,#homeModeToggle) {
+.desktop-layout #mobileDayModeToggle {
   --target:2.375rem; width:clamp(13.5rem,calc(100vw - 27rem),23.75rem);
   --wing:clamp(.45rem,calc(8vw - 3.25rem),1.15rem);
   --arrow-gap:clamp(.65rem,calc(5vw - 1.7rem),.95rem);
@@ -335,7 +337,7 @@ body > .time-report { display:none; }
   margin-inline-end:calc(var(--focus)*.36rem); opacity:var(--focus); flex:none;
 }
 @media(hover:hover) { .desktop-layout .mode-wheel > button[aria-pressed=false]:hover { color:var(--frost-ink); } }
-.desktop-layout :is(#mobileDayModeToggle,#homeModeToggle):has(> button[hidden]) { max-width:16.5rem; }
+.desktop-layout #mobileDayModeToggle:has(> button[hidden]) { max-width:16.5rem; }
 @media(max-width:755px){
   .desktop-layout .mode-wheel > button[aria-pressed=true] { min-width:5.25rem; }
   .mode-label { font-size:.77rem; }
@@ -423,7 +425,7 @@ body > .time-report { display:none; }
   color:var(--frost-ink); cursor:ew-resize; font-size:.78rem;
 }
 .mode-viewport { display:grid; align-items:center; width:6.25rem; max-width:100%; height:100%; overflow:hidden; }
-.mode-viewport:has(.horizontal) { mask-image:linear-gradient(90deg,transparent,black 16% 84%,transparent); }
+.mode-viewport:has(.horizontal.moving) { mask-image:linear-gradient(90deg,transparent,black 16% 84%,transparent); }
 .mode-drum { display:block; position:relative; height:72%; }
 .mode-drum b { display:grid; place-items:center; height:100%; }
 .mode-drum:not(.moving) b:not(:nth-child(2)) { visibility:hidden; }

@@ -29,7 +29,7 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 
 /* Typed or picked */
 .app-input,.goal-input,.goal-select,.choice-trigger,#textInputForm .app-input,.habit-field .app-input,.note-dialog textarea,
-.work-form .app-input:not([type=checkbox]),.work-panel select,.year-checklist form .app-input {
+.work-form .app-input:not([type=checkbox]),.work-panel select {
   min-height:var(--control-h); border-radius:var(--field-radius); border:1px solid var(--frost-edge); padding-inline:.9rem;
 }
 .goal-month-nav .choice-trigger { border:0; min-height:2.5rem; padding-inline:.2rem; }
@@ -37,7 +37,7 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 #textInputForm .app-input:focus { outline:2px solid var(--frost-focus); outline-offset:-2px; border-color:transparent; }
 .schedule-number .app-input { padding-inline:.5rem; }
 .goal-choice,.palette-grid button,.mode-choices label { min-height:var(--control-h); border-radius:var(--field-radius); }
-:is(.goal-choice,.mode-choices,.work-fields,.year-goals) input[type=checkbox] { width:1.2rem; height:1.2rem; accent-color:var(--accent); }
+:is(.goal-choice,.mode-choices,.work-fields) input[type=checkbox] { width:1.2rem; height:1.2rem; accent-color:var(--accent); }
 .dayToggle { height:var(--control-s); border-radius:.8rem; }
 .slot-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(.18rem,1vw,.38rem); }
 .slot-days button { max-width:none; font-size:.8rem; }

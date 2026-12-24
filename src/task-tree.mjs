@@ -173,7 +173,9 @@ export function planTreeStep(rows, ids, direction, drop = planTaskDrop){
     if(!target) return null;
     if(direction === 'indent'){
         if(target.parentId && rows.find(row=>row.id === target.parentId)?.parentId) return null;
-        return drop(rows,ids,target.id,{indent:true});
+        // Stay in place: join the end of the group, not the slot under its title.
+        const last = rows.findLast(row=>row.parentId === target.id && !movingIds.has(row.id));
+        return last ? drop(rows,ids,last.id,{parentId:target.id}) : drop(rows,ids,target.id,{indent:true});
     }
     return drop(rows,ids,target.id,{before:up,parentId:reference.parentId});
 }

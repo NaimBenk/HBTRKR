@@ -6,7 +6,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
@@ -31,7 +31,7 @@ function loadRecap(){
 }
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
-import { validYearGoals, applyGoalPatch } from './src/year-goals.mjs';
+import { validYearGoals, applyGoalPatch, goalPatch, goalNotes } from './src/year-goals.mjs';
 import { createYearGoalsUI } from './src/year-goals-ui.mjs';
 
 const preferences = readPreferences({ getItem:key => window.localStorage.getItem(key) });
@@ -734,8 +734,6 @@ const syncStatusLabel = document.getElementById('syncStatusLabel');
 const syncNotice = document.getElementById('syncNotice');
 const syncNoticeMessage = document.getElementById('syncNoticeMessage');
 const syncRetry = document.getElementById('syncRetry');
-const homeModeControl = document.getElementById('homeModeControl');
-const homeModeToggle = document.getElementById('homeModeToggle');
 const undoButton = document.getElementById('undoButton');
 const taskSelectionBar = document.getElementById('taskSelectionBar');
 
@@ -746,7 +744,8 @@ const habitSelectionBar = document.getElementById('habitSelectionBar');
 let taskDrag = null;
 const now = new Date(); let currentYear = now.getFullYear(); let currentMonth = now.getMonth();
 const phoneViewport = window.matchMedia('(max-width:639px), (pointer:coarse) and (orientation:landscape) and (max-height:639px)');
-const visibleMode = mode => preferences.modes.includes(mode) ? mode : preferences.modes[0];
+// The year of goals is a page of its own: the wheel only shows it while it is open.
+const visibleMode = mode => mode === 'goals' || preferences.modes.includes(mode) ? mode : preferences.modes[0];
 let mobileDayMode = visibleMode('tasks');
 let preferredNoteDay = null;
 let expandedMonthKey = null, lastMonthKey = null;
@@ -918,28 +917,7 @@ function displayMenuOptions(open,animate=true){
 menuOptions.onclick = () => displayMenuOptions(true);
 optionsBack.onclick = () => displayMenuOptions(false);
 document.getElementById('closeOptions').onclick = closeNavPanel;
-let menuMorph;
-function morphMenu(open) {
-    menuMorph?.cancel();
-    if(reduced.matches) return;
-    const from = burgerBtn.getBoundingClientRect();
-    const to = navPanel.getBoundingClientRect();
-    if(!from.width || !to.width) return;
-    // Reveal the glass at its final scale so its blur and tint stay constant.
-    const left = Math.min(to.width-from.width,Math.max(0,from.left-to.left));
-    const top = Math.min(to.height-from.height,Math.max(0,from.top-to.top));
-    const button = {
-        clipPath:`inset(${top}px ${to.width-left-from.width}px ${to.height-top-from.height}px ${left}px round 2rem)`,
-        transform:`translate(${from.left-to.left-left}px,${from.top-to.top-top}px)`
-    };
-    const panel = {clipPath:'inset(0px 0px 0px 0px round var(--panel-radius))',transform:'none'};
-    const duration = open ? 260 : 175;
-    const pane = optionsPane.hidden ? menuPane : optionsPane;
-    move(pane,open ? [{opacity:0},{opacity:0,offset:.55},{opacity:1}] :
-        [{opacity:1},{opacity:0,offset:.28},{opacity:0}],duration);
-    menuMorph = move(navPanel,open ? [button,panel] : [panel,button],duration);
-    return menuMorph;
-}
+const morphMenu = open => morphPanel(navPanel,burgerBtn,open,[optionsPane.hidden ? menuPane : optionsPane]);
 
 function openNavPanel() {
     closeDayColorPicker();
@@ -1025,8 +1003,9 @@ menuCalendar.onclick = () => {
         if(isWorkMode(mobileDayMode)){
             expandedMonthMode = preferences.modes.find(mode=>!isWorkMode(mode) && mode!=='notes') || visibleMode('notes');
             if(expandedMonthMode==='notes') setNoteScope('monthly');
-        } else if(dayPage.hasAttribute('data-permanent')){
+        } else if(mobileDayMode === 'goals' || dayPage.hasAttribute('data-permanent')){
             expandedMonthMode = visibleMode(expandedMonthMode === 'notes' ? 'tasks' : expandedMonthMode);
+            leaveYearGoals();
             // A notes-only calendar can display only its monthly list.
             if(expandedMonthMode === 'notes') setNoteScope('monthly');
         } else expandedMonthMode = mobileDayMode;
@@ -1176,12 +1155,9 @@ function syncHomeModeControl(){
     placeControls();
     monthNoteAdd.hidden = homePage.classList.contains('hidden') || expandedMonthMode !== 'notes' || !expandedMonthKey;
     actionDock.dataset.monthAdd = String(expandedMonthMode === 'habits' || !monthNoteAdd.hidden);
-    const visible = !homePage.classList.contains('hidden') && preferences.modes.length > 1;
-    homeModeControl?.classList.toggle('hidden', !visible);
-    document.documentElement.classList.toggle('has-home-mode-control', visible);
-    if(!visible || !homeModeToggle) return;
-    homeModeToggle.setAttribute('aria-label', t('Contenu du mois'));
-    syncModeToggleVisual(homeModeToggle, expandedMonthMode);
+    if(homePage.classList.contains('hidden')) return;
+    dayMode.setAttribute('aria-label', t('Contenu du mois'));
+    dayMode.renderMode(expandedMonthMode);
 }
 
 function openExpandedMonth(year, month, mode = 'tasks', dateKey = null){
@@ -2993,7 +2969,9 @@ function placeControls(){
     headerActions.hidden = phone;
     const menuParent = phone ? actionDock : headerActions;
     if(burgerBtn.parentElement !== menuParent) menuParent.append(burgerBtn);
-    const modeParent = !phone && day ? headerActions.parentElement : bottomModes;
+    // One wheel serves the calendar and the day, so a mode without dates never
+    // swaps the control under the finger.
+    const modeParent = phone ? bottomModes : headerActions.parentElement;
     if(dayMode.parentElement !== modeParent){
         if(modeParent === bottomModes) bottomModes.prepend(dayMode);
         else headerBrand.after(dayMode);
@@ -3010,8 +2988,6 @@ function placeControls(){
     if(workScope.parentElement !== scopeParent) (phone ? burgerBtn : headerActions).before(workScope);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
-    if(mobileMonth && homeModeControl.parentElement !== bottomModes) bottomModes.prepend(homeModeControl);
-    if(!mobileMonth && homeModeControl.parentElement === bottomModes) headerBrand.after(homeModeControl);
     if(!day && docked && monthNoteAdd.parentElement !== dockCapsule) dockCapsule.append(monthNoteAdd);
     if(mobileMonth && addHabitBtn.parentElement !== dockCapsule) dockCapsule.append(addHabitBtn);
     if(!mobileMonth && addHabitBtn.parentElement !== headerActions) headerActions.prepend(addHabitBtn);
@@ -3021,7 +2997,7 @@ function placeControls(){
 }
 phoneViewport.addEventListener('change',()=>{
     placeControls();
-    for(const wheel of [homeModeToggle,dayMode]) wheel.renderMode(wheel.dataset.selectedMode);
+    dayMode.renderMode(dayMode.dataset.selectedMode);
 });
 
 function updateUndoButton(){
@@ -3200,20 +3176,20 @@ function syncDayNavigationState(){
         todayButton.onclick = null;
         todayButton.removeAttribute('aria-current');
         todayButton.removeAttribute('aria-label');
-        todayButton.querySelector('span').textContent = '';
         return;
     }
     const today = formatDateKey(new Date());
-    const monthMode = ['notes','badging'].includes(dayPage.dataset.contentMode);
-    const selected = monthMode ? focusedDateKey.slice(0,7) === today.slice(0,7) : focusedDateKey === today;
+    const yearMode = dayPage.dataset.contentMode === 'goals';
+    const monthMode = yearMode || ['notes','badging'].includes(dayPage.dataset.contentMode);
+    const size = yearMode ? 4 : monthMode ? 7 : 10;
+    const selected = focusedDateKey.slice(0,size) === today.slice(0,size);
     const date = parseDateKey(focusedDateKey);
-    const resetLabel = t(monthMode ? 'Ce mois' : 'Aujourd’hui');
-    const label = date.toLocaleDateString(locale(),monthMode ? {month:'long',year:'numeric'} : {dateStyle:'long'});
+    const resetLabel = t(yearMode ? 'Cette année' : monthMode ? 'Ce mois' : 'Aujourd’hui');
+    const label = date.toLocaleDateString(locale(),yearMode ? {year:'numeric'} : monthMode ? {month:'long',year:'numeric'} : {dateStyle:'long'});
     const stamp = preferences.compactDay
         ? (monthMode ? label : date.toLocaleDateString(locale(),{weekday:'short',day:'numeric',month:'short'}))
         : resetLabel;
-    todayButton.querySelector('span').textContent = stamp;
-    todayButton.syncDrum?.(focusedDateKey,monthMode);
+    todayButton.syncDrum(focusedDateKey,stamp);
     todayButton.setAttribute('aria-label',preferences.compactDay ? stamp+' · '+resetLabel : resetLabel+' · '+label);
     dayPage.classList.toggle('is-current-day', selected);
     todayButton.classList.toggle('is-selected-day', selected);
@@ -3896,15 +3872,17 @@ dayAdd.onclick = () => {
     if(!focusedDateKey) return;
     if(isWorkMode(mobileDayMode)) return;
     else if(mobileDayMode === 'habits') addHabitBtn.click();
-    else if(mobileDayMode === 'notes') notesUI.add(dayHabitsList.querySelector('.month-notes').dataset.month);
+    else if(['notes','goals'].includes(mobileDayMode)) notesUI.add(dayHabitsList.querySelector('.month-notes').dataset.month);
     else addCompactTask(focusedDateKey);
 };
 
 function syncMobileDayMode(){
-    dayAdd.title = isWorkMode(mobileDayMode) ? '' : t({notes:'Nouvelle note',habits:'Ajouter une habitude',tasks:'Ajouter une tâche'}[mobileDayMode]);
+    dayAdd.title = isWorkMode(mobileDayMode) ? '' : t({notes:'Nouvelle note',habits:'Ajouter une habitude',tasks:'Ajouter une tâche',goals:'Nouvel objectif'}[mobileDayMode]);
     dayAdd.setAttribute('aria-label',dayAdd.title);
     dayPage.dataset.contentMode = mobileDayMode;
-    syncModeToggleVisual(dayMode, mobileDayMode);
+    dayMode.setAttribute('aria-label', t('Contenu du jour'));
+    dayMode.hidden = wheelModes().length === 1;
+    dayMode.renderMode(mobileDayMode);
 }
 
 function syncModeToggleVisual(toggle, mode){
@@ -4148,13 +4126,13 @@ function slideModeContent(step,vertical){
     if(!dayPage.classList.contains('hidden')) return slidePage(dayHabitsList,dayTitle,step,vertical);
     enter(homePage.querySelector('.month-task-card.is-expanded'),Math.sign(step),vertical);
 }
-const wheelOptions = {preferences,t,phone:isSmall,bindDial,centerToday,slideContent:slideModeContent};
-bindWheel(dayMode,setMobileDayMode,wheelOptions);
-bindWheel(homeModeToggle,mode=>{
+const wheelModes = ()=>mobileDayMode === 'goals' && !dayPage.classList.contains('hidden') ? [...preferences.modes,'goals'] : preferences.modes;
+bindWheel(dayMode,mode=>{
+    if(!dayPage.classList.contains('hidden')) return setMobileDayMode(mode);
     const [year,month] = (expandedMonthKey || lastMonthKey || currentYear+'-'+currentMonth).split('-').map(Number);
     if(mode===expandedMonthMode && expandedMonthKey) return goHome();
     setExpandedMonthMode(mode,year,month);
-},wheelOptions);
+},{modes:wheelModes,t,phone:isSmall,bindDial,centerToday,slideContent:slideModeContent});
 const paletteButtons = [...document.querySelectorAll('.palette-grid button')];
 const swipeSettings = ['swipeLeft','swipeRight'].map(id=>document.getElementById(id));
 
@@ -4180,10 +4158,8 @@ function updateOptions(translate = false){
     for(const id of ['menuGoals','menuAchievements','addHabitBtn']){
         document.getElementById(id).hidden = !modes.includes('habits');
     }
-    for(const toggle of [homeModeToggle,dayMode]){
-        toggle.hidden = modes.length === 1;
-        syncModeToggleVisual(toggle,visibleMode(toggle === homeModeToggle ? expandedMonthMode : mobileDayMode));
-    }
+    dayMode.hidden = wheelModes().length === 1;
+    dayMode.renderMode(visibleMode(dayPage.classList.contains('hidden') ? expandedMonthMode : mobileDayMode));
 }
 
 for(const input of modeChecks) input.onchange = () => {
@@ -4292,14 +4268,16 @@ glassRange.onchange = () => savePreference('transparency',glassRange.valueAsNumb
 
 function setMobileDayMode(mode){
     clearTaskSelection();
-    if((dayPage.hasAttribute('data-permanent') || isWorkMode(mobileDayMode)) && history.state?.returnToCalendar && !isWorkMode(mode)){
-        return returnToCalendar(mode);
-    }
+    // Undated notes have no calendar either: only a dated mode goes back to it.
+    const goalsOpen = leaveYearGoals();
+    const fromCalendar = !!history.state?.returnToCalendar && (goalsOpen || dayPage.hasAttribute('data-permanent') || isWorkMode(mobileDayMode));
+    const undated = mode === 'notes' && undatedScope(preferences.noteScope);
+    if(fromCalendar && !isWorkMode(mode) && !undated) return returnToCalendar(mode);
     preferredNoteDay = mode === 'notes' && focusedDateKey ? parseDateKey(focusedDateKey).getDate() : null;
     mobileDayMode = mode;
     closeDayColorPicker();
     if(focusedDateKey){
-        showDayPage(focusedDateKey,true);
+        showDayPage(focusedDateKey,true,false,fromCalendar);
         if(!dayMode.classList.contains('is-scrubbing')) feedback(dayAdd);
     }
 }
@@ -4340,10 +4318,11 @@ if(mobileDayColor){
 function navigateDay(step,replace=false,dial=null){
     if(!focusedDateKey || dayPage.classList.contains('hidden') || dayPage.hasAttribute('data-permanent')) return;
     const next = parseDateKey(focusedDateKey);
-    const monthly = ['notes','badging'].includes(mobileDayMode);
+    const yearly = mobileDayMode === 'goals';
+    const monthly = yearly || ['notes','badging'].includes(mobileDayMode);
     if(monthly){
         const day = preferredNoteDay ?? next.getDate();
-        next.setMonth(next.getMonth()+step,1);
+        next.setMonth(next.getMonth()+step*(yearly ? 12 : 1),1);
         next.setDate(Math.min(new Date(next.getFullYear(),next.getMonth()+1,0).getDate(),day));
     } else next.setDate(next.getDate()+step);
     const key = formatDateKey(next);
@@ -4355,17 +4334,21 @@ function navigateDay(step,replace=false,dial=null){
     } else slidePage(dayHabitsList,dayTitle,step);
 }
 
+const dialUnit = ()=>mobileDayMode==='goals' ? 'year' : ['notes','badging'].includes(mobileDayMode) ? 'month' : 'day';
 function bindDateDial(button){
+    // The slim strip is the mode wheel's twin: its drum always holds the label,
+    // so touching it changes neither the type size nor the ticks around it.
     const {viewport,drum,preview} = createDrum();
-    button.append(viewport);
-    let lastDate, timer, stampKey, dateKey;
-    function labels(key,monthly){
+    const text = button.querySelector('span');
+    let lastDate, timer, stampKey;
+    function labels(key){
+        const unit = dialUnit();
         const compact=preferences.compactDay;
         const narrow=button.clientWidth<66;
-        const id=[key,monthly,compact,narrow,locale()].join('/');
+        const id=[key,unit,compact,narrow,locale()].join('/');
         if(stampKey===id) return;
         stampKey=id;
-        const format=monthly
+        const format=unit==='year' ? {year:'numeric'} : unit==='month'
             ? (compact ? {month:'long',year:'numeric'} : narrow ? {month:'numeric'} : {month:'short',year:'numeric'})
             : (compact ? {weekday:'short',day:'numeric',month:'short'} : narrow ? {day:'numeric'} : {day:'numeric',month:'short'});
         const formatter=new Intl.DateTimeFormat(locale(),format);
@@ -4373,7 +4356,8 @@ function bindDateDial(button){
             const date=parseDateKey(key);
             // Mirror the neighbouring labels with the animation, independently of navigation.
             const offset=1-i;
-            if(monthly) date.setMonth(date.getMonth()+offset,1);
+            if(unit==='year') date.setFullYear(date.getFullYear()+offset,0,1);
+            else if(unit==='month') date.setMonth(date.getMonth()+offset,1);
             else date.setDate(date.getDate()+offset);
             node.textContent=formatter.format(date);
         }
@@ -4381,19 +4365,25 @@ function bindDateDial(button){
     function roll(offset,finish,vertical){
         clearTimeout(timer);
         if(!focusedDateKey) return;
-        if(dateKey!==focusedDateKey || !button.classList.contains('rolling')){
-            labels(focusedDateKey,['notes','badging'].includes(mobileDayMode));
-            dateKey=focusedDateKey;
-        }
+        labels(focusedDateKey);
+        if(preferences.compactDay) return preview(-offset,finish,vertical);
         button.classList.add('rolling');
         preview(-offset,finish,vertical);
-        if(finish) timer=setTimeout(()=>button.classList.remove('rolling'),preferences.compactDay ? 160 : 450);
+        if(finish) timer=setTimeout(()=>button.classList.remove('rolling'),450);
     }
-    button.syncDrum=(key,monthly)=>{
+    button.syncDrum=(key,stamp)=>{
         const old=lastDate;
         lastDate=key;
+        if(!preferences.compactDay){
+            if(viewport.parentElement!==button) button.append(viewport);
+            text.textContent=stamp;
+            return;
+        }
+        if(viewport.parentElement!==text) text.replaceChildren(viewport);
+        labels(key);
         if(!old || key===old || button.parentElement.classList.contains('is-scrubbing')) return;
-        if(preferences.compactDay && (!monthly || key.slice(0,7)!==old.slice(0,7))){
+        const size={year:4,month:7}[dialUnit()] || 10;
+        if(key.slice(0,size)!==old.slice(0,size)){
             roll(key>old?-1:1,false,true);
             roll(0,true,true);
         }
@@ -4503,7 +4493,7 @@ function syncDayProgress(){
     if(!items.length) return;
     let done = 0;
     for(const button of items) if(button.dataset.status === 'done') done++;
-    const label = t(mobileDayMode==='tasks' ? 'Tâches terminées' : 'Habitudes réalisées');
+    const label = t({tasks:'Tâches terminées',goals:'Objectifs atteints'}[mobileDayMode] || 'Habitudes réalisées');
     const count = done+' / '+items.length;
     if(dayProgress.title === label+' · '+count) return;
     dayProgress.title = label+' · '+count;
@@ -4530,7 +4520,8 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     const previousDay = fromCalendar ? null : focusedDateKey;
     if(fromCalendar || focusedDateKey !== dateKey) clearTaskSelection();
     homePage.classList.add('hidden'); dayPage.classList.remove('hidden');
-    if(yearsContainer.querySelectorAll('.month-grid').length>2){
+    // A mode without dates is a short detour: keep the calendar ready for the way back.
+    if(!returnToCalendar && yearsContainer.querySelectorAll('.month-grid').length>2){
         calendarYearObserver?.disconnect();
         yearsContainer.replaceChildren();
         calendarAnchor=null;
@@ -4540,7 +4531,8 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     syncViewButton();
     const notes = mobileDayMode === 'notes';
     const schedule = mobileDayMode==='schedule';
-    const monthly = notes || mobileDayMode==='badging';
+    const goals = mobileDayMode === 'goals';
+    const monthly = notes || goals || mobileDayMode==='badging';
     const permanent = schedule || (notes && undatedScope(preferences.noteScope));
     workScope.replaceChildren();
     workFilter.replaceChildren();
@@ -4558,19 +4550,19 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         const parts = calendarDateLabel.formatToParts(d);
         const {weekday,day,month,year} = Object.fromEntries(parts.map(({type,value})=>[type,value]));
         if(notes) preferredNoteDay ??= d.getDate();
-        const firstLine = monthly ? month : weekday+' '+day;
+        const firstLine = goals ? t('Objectifs') : monthly ? month : weekday+' '+day;
         const secondLine = monthly ? year : (preferences.language === 'es' ? 'de ' : '')+month;
         dayTitle.replaceChildren(firstLine+' ',document.createElement('br'),secondLine);
-        dayTitle.setAttribute('aria-label',monthly ? month+' '+year : parts.map(part=>part.value).join(''));
+        dayTitle.setAttribute('aria-label',monthly ? firstLine+' '+year : parts.map(part=>part.value).join(''));
         dayTitleSub.textContent = monthly ? '' : year;
         if(!monthly) markHoliday(dayTitle,dateKey);
-        if(mobileDayMode==='badging') delete dayPage.dataset.dayColor;
+        if(goals || mobileDayMode==='badging') delete dayPage.dataset.dayColor;
         else applyMobileDayAppearance(dateKey);
     }
     dayHabitsList.className='w-full max-w-2xl mx-auto mb-4 space-y-3 flex flex-col items-center';
     focusedDateKey=dateKey;
     syncMobileDayMode();
-    if(notes) dayHabitsList.replaceChildren(notesUI.panel(permanent ? preferences.noteScope : dateKey.slice(0,7)));
+    if(notes || goals) dayHabitsList.replaceChildren(notesUI.panel(permanent ? preferences.noteScope : dateKey.slice(0,goals ? 4 : 7)));
     else if(isWorkMode(mobileDayMode)){
         dayHabitsList.classList.add('work-host');
         const entering = fromCalendar || !dayHabitsList.querySelector('.work-panel.'+mobileDayMode);
@@ -4581,7 +4573,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     syncDayNavigationState();
     for(const step of [-1,1]){
         const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');
-        button.setAttribute('aria-label',t(monthly ? (step < 0 ? 'Mois précédent' : 'Mois suivant') : (step < 0 ? 'Jour précédent' : 'Jour suivant')));
+        button.setAttribute('aria-label',t(goals ? (step < 0 ? 'Année précédente' : 'Année suivante') : monthly ? (step < 0 ? 'Mois précédent' : 'Mois suivant') : (step < 0 ? 'Jour précédent' : 'Jour suivant')));
         button.onclick = () => navigateDay(step);
     }
     syncHomeModeControl();
@@ -4600,7 +4592,8 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     if(isWorkMode(mobileDayMode)){
         returnToCalendar ||= !!history.state?.returnToCalendar;
         updateRouteHash(schedule?'#/schedule':'#/badging/'+dateKey.slice(0,7),replaceRoute,{returnToCalendar,dateKey});
-    } else if(permanent) updateRouteHash('#/notes/'+preferences.noteScope,replaceRoute,{returnToCalendar,dateKey});
+    } else if(goals) updateRouteHash('#/goals/'+dateKey.slice(0,4),replaceRoute,{returnToCalendar:returnToCalendar || !!history.state?.returnToCalendar,dateKey});
+    else if(permanent) updateRouteHash('#/notes/'+preferences.noteScope,replaceRoute,{returnToCalendar,dateKey});
     else updateRouteHash(`#/${notes ? 'notes' : 'day'}/${dateKey}`,replaceRoute);
 }
 
@@ -4688,7 +4681,7 @@ function recapStats(period,today = formatDateKey(new Date())){
 }
 
 function yearGoalsTitle(stats){
-    return stats.annual ? t('Ce que je veux accomplir cette année') : t('Objectifs de l’année')+' · '+stats.period.slice(0,4);
+    return t('Objectifs')+' '+stats.period.slice(0,4);
 }
 function refreshYearStats(config){
     const {year,month} = config.root.dataset;
@@ -4779,7 +4772,6 @@ function goHome(targetDate,replaceRoute = false){
     document.getElementById('menuReport').hidden = true;
     syncViewButton();
     updateRouteHash('#/home', replaceRoute || !window.location.hash);
-    if(!phoneViewport.matches) enter(homeModeControl);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
 }
 
@@ -4865,12 +4857,16 @@ function router(){
         showDayPage(key,true,false,!!history.state?.returnToCalendar);
         return;
     }
+    if(route === 'goals'){
+        openYearGoals(a,true);
+        return;
+    }
     if(route === 'day' || route === 'notes'){
         if(route === 'notes'){
             if(mobileDayMode !== 'notes') preferredNoteDay = null;
             mobileDayMode = 'notes';
             setNoteScope(undatedScope(a) ? a : 'monthly');
-        } else if(mobileDayMode === 'notes' || isWorkMode(mobileDayMode)) mobileDayMode = 'tasks';
+        } else if(['notes','goals'].includes(mobileDayMode) || isWorkMode(mobileDayMode)) mobileDayMode = 'tasks';
         const dateKey = route === 'notes' && undatedScope(a) ? history.state?.dateKey : a;
         showDayPage(isValidDateKey(dateKey) ? dateKey : today,true);
         return;
@@ -5145,13 +5141,16 @@ function refreshNotes(month, focusId, action){
     }
 }
 function readNotes(month,source=data){
+    if(month.length === 4) return goalNotes(source.yearGoals,month);
     return (undatedScope(month) ? source[month+'Notes'] : source.monthlyNotes?.[month]) || [];
 }
 const notesUI = createNotesUI({
-    t,label:month=>undatedScope(month) ? notebookLabel(month) : monthLabel(month),
+    t,label:month=>undatedScope(month) ? notebookLabel(month) : month.length === 4 ? t('Objectifs')+' · '+month : monthLabel(month),
     notify:showToast,bindModeToggleSwipe,previewSwipe,gestureHint,read:readNotes,
+    goal:{paint:(list,year)=>yearGoalsUI.paint(list,year),check:checkYearGoal},
     write:async (month,list,focusId,action) => {
         if(!initialSynced) return false;
+        if(month.length === 4) return writeYearGoals(month,list,focusId,action);
         const change = undatedScope(month) ? {[month+'Notes']:list} : {monthlyNotes:{...data.monthlyNotes}};
         if(change.monthlyNotes){
             if(list.length) change.monthlyNotes[month] = list;
@@ -5205,23 +5204,51 @@ menuJobs.prepend(icon('clock'));
 menuJobs.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.manageJobs(); };
 
 const goalDialog = document.getElementById('goalDialog');
-const yearGoalsUI = createYearGoalsUI({
-    dialog:goalDialog, t, createId:makeTaskId,
-    currentYear:() => String(new Date().getFullYear()),
-    read:() => data.yearGoals || {},
-    write:async patch => {
-        if(!initialSynced) return false;
-        const goals = applyGoalPatch(data.yearGoals,patch);
-        if(!validYearGoals(goals)) return false;
-        data.yearGoals = goals;
-        const saved = await persistDebounced(GROUPED_DELAY);
-        yearGoalsUI.refresh();
-        // The open report keeps its scroll; only its presentation needs new figures.
-        for(const config of [monthConfig,yearConfig]){
-            if(!config.root.classList.contains('hidden')) refreshYearStats(config);
-        }
-        return saved;
+function refreshYearGoals(){
+    yearGoalsUI.refresh();
+    // The open report keeps its scroll; only its presentation needs new figures.
+    for(const config of [monthConfig,yearConfig]){
+        if(!config.root.classList.contains('hidden')) refreshYearStats(config);
     }
+}
+async function writeYearGoals(year,list,focusId,action){
+    if(list.some(note=>note.text.trim().length > 200)) throw new RangeError(t('Un objectif tient en 200 caractères.'));
+    const goals = applyGoalPatch(data.yearGoals || {},goalPatch(data.yearGoals,year,list));
+    if(!validYearGoals(goals)) return false;
+    data.yearGoals = goals;
+    if(!await persistDebounced(0)) return false;
+    refreshNotes(year,focusId,action);
+    refreshYearGoals();
+    return true;
+}
+function checkYearGoal(id,button){
+    const goal = data.yearGoals?.[id];
+    if(!goal || !initialSynced) return;
+    data.yearGoals = {...data.yearGoals,[id]:{...goal,done:!goal.done}};
+    refreshYearGoals();
+    markChange(button,!goal.done);
+    persistDebounced(GROUPED_DELAY);
+}
+// Browsing the years never moves the day you came from.
+let goalsReturn = null;
+function leaveYearGoals(){
+    if(mobileDayMode !== 'goals') return false;
+    if(goalsReturn) focusedDateKey = goalsReturn;
+    return true;
+}
+function openYearGoals(year,replace=false){
+    for(const {root,closeBtn} of [monthConfig,yearConfig]) if(!root.classList.contains('hidden')) closeBtn.click();
+    const today = formatDateKey(new Date());
+    const day = focusedDateKey || today;
+    const key = [day,today].find(date=>date.slice(0,4) === year) || (isValidDateKey(year+day.slice(4)) ? year+day.slice(4) : today);
+    const calendar = (!replace && dayPage.classList.contains('hidden')) || !!history.state?.returnToCalendar;
+    if(mobileDayMode !== 'goals') goalsReturn = focusedDateKey;
+    mobileDayMode = 'goals';
+    showDayPage(key,replace,false,calendar);
+}
+const yearGoalsUI = createYearGoalsUI({
+    t,read:() => data.yearGoals || {},setContent:setTaskButtonContent,setTitle:setTaskTitle,
+    check:checkYearGoal,open:openYearGoals
 });
 const goalUI = createGoalUI({
     dialog:goalDialog, translate:t, monthName:monthNameLong,
@@ -5266,7 +5293,7 @@ goalDialog.addEventListener('close', () => {
     if(goalDialog.returnValue === 'saved' && initialSynced && (currentUser || localPreviewMode)) goalUI.maybePrompt();
 });
 document.getElementById('menuGoals').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.start(!dayPage.classList.contains('hidden') ? focusedDateKey?.slice(0,7) : expandedMonthKey ? formatDateKey(new Date(...expandedMonthKey.split('-').map(Number),1)).slice(0,7) : null); };
-document.getElementById('menuYearGoals').onclick = () => { closeNavPanel(); if(initialSynced) yearGoalsUI.start(); };
+document.getElementById('menuYearGoals').onclick = () => { closeNavPanel(); if(initialSynced) openYearGoals(String(new Date().getFullYear())); };
 document.getElementById('menuAchievements').onclick = () => { closeNavPanel(); if(initialSynced) goalUI.achievements(); };
 
 function repaintGoals(animate=false){
@@ -5460,6 +5487,12 @@ function receiveSyncedView(value){
             const key = panel.dataset.month;
             if(!equal(readNotes(key,previous),readNotes(key))) panel.updateNotes();
         }
+        if(!equal(previous.yearGoals,next.yearGoals)){
+            const panel = dayHabitsList.querySelector('.goal-notes');
+            const year = panel?.dataset.month;
+            const outline = source=>goalNotes(source.yearGoals,year).map(({done,...note})=>note);
+            if(panel && !equal(outline(previous),outline(next))) panel.updateNotes();
+        }
         if(workChanged) workUI.refresh();
         if(goalsChanged) repaintGoals();
         else if(monthlyChanged || dates.length || !equal(previous.yearGoals,next.yearGoals)) refreshOpenSummaries();
@@ -5649,7 +5682,6 @@ async function initFirebaseAll(){
         resetScheduledPersistence();
         initialSynced = false;
         goalUI.reset();
-        yearGoalsUI.reset();
         workUI.clearSelection();
         clearHabitSelection();
         notesUI.close();

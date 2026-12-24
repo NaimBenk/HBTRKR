@@ -78,7 +78,6 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
         host.append(section);
     }
     const notebook = node('section','recap-stories no-export');
-    notebook.append(node('p','recap-privacy',t('Notes privées · hors du bilan PNG complet')));
     for(const [month, list] of Object.entries(monthlyNotes).sort(([a],[b]) => a.localeCompare(b))){
         if(!month.startsWith(stats.period) || !list.length) continue;
         const group = node('article','recap-detail');
@@ -100,8 +99,8 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
         group.append(heading,entries);
         notebook.append(group);
     }
-    if(notebook.children.length === 1){
-        const empty = node('p','recap-empty recap-privacy');
+    if(!notebook.children.length){
+        const empty = node('p','recap-empty');
         empty.append(
             node('span','tutorial-hint',t('Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.')),
             node('span','tutorial-alt',t('Aucune note pour cette période.'))
@@ -109,16 +108,17 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
         notebook.append(empty);
     }
     host.append(notebook);
-    if(stats.yearGoals && yearPanel){
-        const checklist = yearPanel(stats.period.slice(0,4),stats.yearGoalsTitle);
-        checklist.classList.add('recap-block');
-        slide.append(checklist);
-    }
+    // The year stays with the other details; the summary opens on the month itself.
+    const checklist = stats.yearGoals && yearPanel?.(stats.period.slice(0,4),stats.yearGoalsTitle);
     if(stats.future){
         slide.append(node('p','recap-empty',t('Cette période n’a pas encore commencé.')));
         slide.append(tip(tips.overview));
         emptySection('recap-rhythm','Cette période n’a pas encore commencé.');
-        emptySection('recap-details','Cette période n’a pas encore commencé.');
+        if(checklist){
+            const later = node('div','recap-details');
+            later.append(checklist);
+            host.append(later);
+        } else emptySection('recap-details','Cette période n’a pas encore commencé.');
         return;
     }
     const scores = node('div','recap-scores');
@@ -266,7 +266,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
         if(stats.fall) movement('Plus fort recul',stats.fall);
         else if(least !== (stats.rise || best) && least.planned > least.done)
             note('Le plus de validations manquées',least.habit.name,String(least.planned - least.done),-1);
-        note('Meilleure série',t('Jours complets de suite'),String(stats.longest));
+        note('Meilleure série',t('Jours complets'),String(stats.longest));
     } else if(task.planned){
         note('Tâches',t('Fait'),String(task.done));
         note('Tâches',t('Non fait'),String(task.missed),-1);
@@ -285,7 +285,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
         if(recovery.delta !== null) rebound.querySelector('.recap-value').append(badge(recovery.delta));
         score('Du lundi au vendredi',pct(workweek.percent),ratio(workweek),metrics);
         score('Samedi et dimanche',pct(weekend.percent),ratio(weekend),metrics);
-        score('Jours complets',pct(Math.round(100 * stats.perfect / stats.plannedDays)),fraction(stats.perfect,stats.plannedDays),metrics);
+        score('Jours actifs',pct(Math.round(100 * stats.active / stats.plannedDays)),fraction(stats.active,stats.plannedDays),metrics);
         const info = node('div','recap-definition');
         info.append(node('strong','',t('Reprise après un écart')),node('p','',
             t('Après une habitude manquée, à quelle fréquence l’as-tu validée dès la prochaine occasion prévue ?')));
@@ -388,6 +388,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,m
             card.append(list);
         }
     }
+    if(checklist) details.prepend(checklist);
     if(!details.children.length) details.append(node('p','recap-empty',t('Aucune donnée pour cette période.')));
     host.append(details);
 }

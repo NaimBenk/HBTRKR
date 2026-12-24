@@ -49,6 +49,7 @@ export function treeRows(items,render,t,scope,clearSelection){
         row.classList.add('tree-parent');
         row.append(button);
         const labels = scope === 'tasks' ? ['Déployer les sous-tâches','Replier les sous-tâches']
+            : /^\d{4}$/.test(scope) ? ['Déployer le groupe','Replier le groupe']
             : ['Déployer les sous-notes','Replier les sous-notes'];
         const apply = ()=>{
             const open = isOpen(item.id);

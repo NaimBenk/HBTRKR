@@ -1,8 +1,8 @@
 import { icon } from './icons.mjs';
-import { reduced, trackDial, dialMomentum } from './motion.mjs';
+import { reduced, trackDial, dialMomentum, morphPanel } from './motion.mjs';
 
-const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes'};
-const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes'};
+const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes',goals:'Objectifs'};
+const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes',goals:'summit'};
 export { labels as modeLabels, symbols as modeSymbols };
 
 function button(symbol,label){
@@ -14,7 +14,10 @@ function button(symbol,label){
     return node;
 }
 
-export function createDrum(duration=150){
+// Both phone wheels settle at the same pace.
+export const modeSnap = 72;
+
+export function createDrum(duration=modeSnap){
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const drum = document.createElement('b');
     drum.className = 'mode-drum';
@@ -41,7 +44,7 @@ export function createDrum(duration=150){
     return {viewport,drum,preview};
 }
 
-export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,slideContent}){
+export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideContent}){
     const reel = document.createElement('div');
     reel.className = 'mode-reel';
     reel.setAttribute('aria-hidden','true');
@@ -54,10 +57,21 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     const menu = document.createElement('div');
     menu.className = 'wheel-menu glass-toolbar';
     menu.popover = 'manual';
-    let clickTimer;
+    let clickTimer, opened = false;
+    const hide = ()=>{
+        if(opened) return;
+        menu.hidePopover();
+        root.classList.remove('is-open');
+    };
     const close = ()=>{
         clearTimeout(clickTimer);
-        menu.hidePopover();
+        if(!opened) return;
+        opened = false;
+        menu.inert = true;
+        current.setAttribute('aria-expanded','false');
+        const morph = morphPanel(menu,root,false,menu.children);
+        if(morph) morph.finished.then(hide,hide);
+        else hide();
     };
     document.addEventListener('pointerdown',event=>{
         if(!root.contains(event.target) && !menu.contains(event.target)) close();
@@ -67,15 +81,13 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     });
     window.addEventListener('resize',close);
     document.addEventListener('keydown',event=>{
-        if(event.key==='Escape' && menu.matches(':popover-open')){
+        if(event.key==='Escape' && opened){
             close();
             current.focus({preventScroll:true});
         }
     });
     document.body.append(menu);
-    menu.ontoggle = () => current.setAttribute('aria-expanded',String(menu.matches(':popover-open')));
     let pointer, ignoreClick = false, lastWheel = 0;
-    const modes = () => preferences.modes;
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const at = delta => {
         const list = modes();
@@ -93,8 +105,10 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         node.toggleAttribute('data-central',centered);
     }
     function distanceTo(mode){
-        const list=modes();
-        const delta=list.indexOf(mode)-list.indexOf(root.dataset.selectedMode);
+        const list=modes(), from=list.indexOf(root.dataset.selectedMode);
+        // The goals page leaves the wheel as soon as it closes.
+        if(from<0) return 1;
+        const delta=list.indexOf(mode)-from;
         return Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
     }
     const choose = (mode,step=distanceTo(mode),vertical=false) => {
@@ -105,7 +119,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
     };
     const strip = document.createElement('span');
     const modeSpeed = 1.8;
-    const {viewport,drum,preview} = createDrum(130 / modeSpeed);
+    const {viewport,drum,preview} = createDrum();
     strip.append(viewport);
     // Offset is measured in labels relative to the selected mode. A new click
     // starts from the visible position, even while the previous move is settling.
@@ -136,15 +150,18 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         cancelAnimationFrame(frame);
         if(reduced.matches || phone() || Math.abs(from)<.002) return stopTravel();
         const duration=(150+Math.min(1.5,Math.abs(from))*190) / modeSpeed;
-        const start=performance.now();
+        // The new view renders in this same task: count from the first frame it leaves free.
+        let start;
         function tick(now){
-            const progress=Math.max(0,(now-start)/duration);
+            start ??= now;
+            const progress=(now-start)/duration;
             if(progress>=1 || reduced.matches) return stopTravel();
             const eased=gliding ? 1-(1-progress)**3 : progress*progress*(3-2*progress);
             paint(from*(1-eased));
             frame=requestAnimationFrame(tick);
         }
-        tick(start);
+        paint(from);
+        frame=requestAnimationFrame(tick);
     }
     root.renderMode = mode => {
         const direction=distanceTo(mode);
@@ -191,10 +208,17 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             item.onclick = ()=>choose(mode);
             return item;
         }));
-        menu.showPopover();
-        const top = bounds.top > menu.offsetHeight+12 ? bounds.top-menu.offsetHeight-8 : bounds.bottom+8;
+        opened = true;
+        menu.inert = false;
+        current.setAttribute('aria-expanded','true');
+        menu.style.minWidth = bounds.width+'px';
+        if(!menu.matches(':popover-open')) menu.showPopover();
+        root.classList.add('is-open');
+        // The menu covers its wheel, as the main menu covers its button.
+        const top = bounds.top+bounds.height/2 > innerHeight/2 ? bounds.bottom-menu.offsetHeight : bounds.top;
         menu.style.top = Math.max(4,Math.min(innerHeight-menu.offsetHeight-4,top))+'px';
         menu.style.left = Math.max(4,Math.min(innerWidth-menu.offsetWidth-4,bounds.left+(bounds.width-menu.offsetWidth)/2))+'px';
+        morphPanel(menu,root,true,menu.children);
         if(focus) menu.querySelector('[aria-pressed=true]').focus({preventScroll:true});
     }
     function keyboard(event){
@@ -212,9 +236,9 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
         const target = event.target.closest('button');
         clearTimeout(clickTimer);
         if(phone() || (target===current && !event.detail)){
-            menu.matches(':popover-open') ? close() : open(true);
+            opened ? close() : open(true);
         } else if(target===current){
-            if(menu.matches(':popover-open')) close();
+            if(opened) close();
             else if(event.detail===2) open(true);
             else if(event.detail===1) clickTimer=setTimeout(centerToday,320);
         } else if(target){
@@ -263,7 +287,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             return;
         }
         if(pointer.axis!=='y' || dy>-18) return;
-        if(!menu.matches(':popover-open')) open();
+        if(!opened) open();
         if(event.clientY>root.getBoundingClientRect().top-50) return;
         for(const item of menu.children){
             const rect = item.getBoundingClientRect();
@@ -284,7 +308,7 @@ export function bindWheel(root,select,{preferences,t,phone,bindDial,centerToday,
             settle(position+step,drift*(position+step)<0);
         }
         pointer=null;
-        if(axis==='y' && menu.matches(':popover-open')){
+        if(axis==='y' && opened){
             const item = menu.querySelector('.aimed');
             if(item && event.clientY<root.getBoundingClientRect().top-50) choose(item.dataset.mode);
         }

@@ -44,6 +44,30 @@ export function move(element, frames, duration = 190){
     playing.set(element, animation);
     return animation;
 }
+// One gesture for every menu that belongs to a button: the button's own background
+// grows until it holds the whole panel, and shrinks back to it on close.
+const morphs = new WeakMap();
+export function morphPanel(panel,button,open,content=[]){
+    morphs.get(panel)?.cancel();
+    if(reduced.matches) return;
+    const from = button.getBoundingClientRect();
+    const to = panel.getBoundingClientRect();
+    if(!from.width || !to.width) return;
+    // Reveal the surface at its final scale so its blur and tint stay constant.
+    const left = Math.min(to.width-from.width,Math.max(0,from.left-to.left));
+    const top = Math.min(to.height-from.height,Math.max(0,from.top-to.top));
+    const closed = {
+        clipPath:`inset(${top}px ${to.width-left-from.width}px ${to.height-top-from.height}px ${left}px round 2rem)`,
+        transform:`translate(${from.left-to.left-left}px,${from.top-to.top-top}px)`
+    };
+    const opened = {clipPath:'inset(0px 0px 0px 0px round var(--panel-radius))',transform:'none'};
+    const duration = open ? 260 : 175;
+    for(const node of content) move(node,open ? [{opacity:0},{opacity:0,offset:.55},{opacity:1}] :
+        [{opacity:1},{opacity:0,offset:.28},{opacity:0}],duration);
+    const morph = move(panel,open ? [closed,opened] : [opened,closed],duration);
+    morphs.set(panel,morph);
+    return morph;
+}
 function dayRows(list){
     const rows=list.querySelector('.notes-list:not(:empty)')?.children || list.children;
     const visible=[];

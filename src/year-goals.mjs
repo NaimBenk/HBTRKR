@@ -1,149 +1,109 @@
-// Yearly goals are stored one key per goal ("2027-<id>"), so two devices can
-// edit different goals without conflict. A goal with children is only the title
-// of its group: it has no checkbox and never counts in the total.
+import { orderedNotes } from './notebook.mjs';
+import { repairTaskParents } from './task-tree.mjs';
+
+// Yearly goals are edited like a notebook but stored one key per goal
+// ("2027-<id>"), so two devices can change different goals without conflict.
+// A goal with something below it is a title: it is neither checked nor counted.
 const rank = goal => goal.order ?? goal.created;
 const optional = (value,check) => value===undefined || check(value);
+const flag = value => typeof value==='boolean';
 
 export function validYearGoals(goals){
     return !!goals && typeof goals==='object' && !Array.isArray(goals) &&
         Object.entries(goals).every(([key,g])=>/^\d{4}-[\w-]{1,128}$/.test(key) &&
-            typeof g?.text==='string' && g.text.trim() && g.text.length<=200 && typeof g.done==='boolean' &&
-            Number.isSafeInteger(g.created) && optional(g.order,Number.isSafeInteger) &&
-            optional(g.parent,value=>typeof value==='string'));
+            typeof g?.text==='string' && g.text.trim() && g.text.length<=200 && flag(g.done) &&
+            Number.isSafeInteger(g.created) && optional(g.order,Number.isSafeInteger) && optional(g.important,flag) &&
+            optional(g.kind,value=>value==='separator') && optional(g.parent,value=>typeof value==='string'));
 }
 
-// Another device may have deleted or indented the title in the meantime. Follow
-// the links up to a surviving root, and promote the goal if there is none.
-function rootOf(goals,key){
-    let current = goals[key]?.parent, found = null;
-    for(const seen = new Set([key]);current && Object.hasOwn(goals,current);current = goals[current].parent){
-        if(seen.has(current) || current.slice(0,5)!==key.slice(0,5)) return null;
-        seen.add(current);
-        found = current;
-    }
-    return found;
+const keysOf = (goals,year) => Object.keys(goals).filter(key=>key.startsWith(year+'-'));
+
+// The notes' own shape, so the same gestures, folding and moves apply.
+export function goalNotes(goals = {},year){
+    const list = keysOf(goals,year)
+        .sort((a,b)=>rank(goals[a])-rank(goals[b]) || goals[a].created-goals[b].created || a.localeCompare(b))
+        .map(id=>{
+            const {text,done,important,kind,parent} = goals[id];
+            return {id,text,done,...(important ? {important} : {}),...(kind ? {kind} : {}),...(parent ? {parentId:parent} : {})};
+        });
+    // Another device may have deleted or moved the title in the meantime.
+    repairTaskParents(list);
+    return orderedNotes(list);
 }
 
-function tree(goals,year){
-    const keys = Object.keys(goals).filter(key=>key.startsWith(year+'-'))
-        .sort((a,b)=>rank(goals[a])-rank(goals[b]) || goals[a].created-goals[b].created || a.localeCompare(b));
-    const roots = [], children = new Map();
-    for(const key of keys){
-        const root = rootOf(goals,key);
-        if(!root){ roots.push(key); continue; }
-        if(!children.has(root)) children.set(root,[]);
-        children.get(root).push(key);
-    }
-    return {roots,children};
-}
-
-export function yearRows(goals = {},year){
-    const {roots,children} = tree(goals,year);
-    return roots.flatMap(key=>{
-        const inside = children.get(key) || [];
-        return [
-            {key,goal:goals[key],group:inside.length>0,parent:null},
-            ...inside.map(child=>({key:child,goal:goals[child],group:false,parent:key}))
-        ];
+export function yearRows(goals,year){
+    const list = goalNotes(goals,year);
+    const parents = new Map(list.map(note=>[note.id,note.parentId || null]));
+    const titles = new Set(parents.values());
+    return list.map(note=>{
+        const parent = parents.get(note.id);
+        return {key:note.id,goal:goals[note.id],group:note.kind==='separator' || titles.has(note.id),parent,
+            depth:parent ? parents.get(parent) ? 2 : 1 : 0};
     });
 }
 
-export function yearCount(rows,parent){
-    const items = rows.filter(row=>!row.group && (parent===undefined || row.parent===parent));
+export function yearCount(rows,title){
+    const parents = new Map(rows.map(row=>[row.key,row.parent]));
+    const inside = key=>{
+        for(let parent = parents.get(key);parent;parent = parents.get(parent)) if(parent===title) return true;
+        return false;
+    };
+    const items = rows.filter(row=>!row.group && (title===undefined || inside(row.key)));
     return {done:items.filter(row=>row.goal.done).length,total:items.length};
 }
 
-function withParent(goal,parent){
-    const {parent:old,...rest} = goal;
-    return parent ? {...rest,parent} : rest;
+// Keep the ranks of the longest run already in order: moving one goal writes one goal.
+function ranks(ids,goals,now){
+    const known = ids.map(id=>goals[id] ? rank(goals[id]) : null);
+    const best = ids.map(()=>0), from = ids.map(()=>-1);
+    let last = -1;
+    for(let i=0;i<ids.length;i++){
+        if(known[i]===null) continue;
+        best[i] = 1;
+        for(let j=0;j<i;j++) if(best[j] && known[j]<known[i] && best[j]>=best[i]){ best[i] = best[j]+1; from[i] = j; }
+        if(last<0 || best[i]>best[last]) last = i;
+    }
+    const result = ids.map(()=>null);
+    for(let i=last;i>=0;i=from[i]) result[i] = known[i];
+    for(let i=0;i<ids.length;i++){
+        if(result[i]!==null) continue;
+        let end = i;
+        while(end<ids.length && result[end]===null) end++;
+        const count = end-i;
+        const before = i ? result[i-1] : null, after = end<ids.length ? result[end] : null;
+        let start, step = 1;
+        if(after===null) start = Math.max(now,(before ?? now-1)+1);
+        else if(before===null) start = after-count;
+        else {
+            step = Math.floor((after-before)/(count+1));
+            if(step<1){
+                const base = Math.min(...known.filter(value=>value!==null));
+                return ids.map((_,index)=>base+index*1000);
+            }
+            start = before+step;
+        }
+        for(let k=0;k<count;k++) result[i+k] = start+k*step;
+    }
+    return result;
 }
 
-// Return only the changed keys. Siblings keep their stored rank unless there is
-// no free integer left between the neighbours.
-function place(goals,siblings,keys,index,parent){
+// Only the goals that changed, for a write that merges with other devices.
+export function goalPatch(goals = {},year,list,now = Date.now()){
     const patch = {};
-    const others = siblings.filter(key=>!keys.includes(key));
-    const before = index>0 ? rank(goals[others[index-1]]) : null;
-    const after = index<others.length ? rank(goals[others[index]]) : null;
-    const gap = keys.length+1;
-    let start, step;
-    if(after===null){ start = before ?? rank(goals[keys[0]])-1; step = 1; }
-    else if(before===null){ start = after-gap; step = 1; }
-    else { start = before; step = Math.floor((after-before)/gap); }
-    if(step<1){
-        const order = [...others.slice(0,index),...keys,...others.slice(index)];
-        const base = Math.min(...order.map(key=>rank(goals[key])));
-        order.forEach((key,i)=>{
-            patch[key] = {...(keys.includes(key) ? withParent(goals[key],parent) : goals[key]),order:base+i*1000};
-        });
-        return patch;
-    }
-    keys.forEach((key,i)=>{ patch[key] = {...withParent(goals[key],parent),order:start+step*(i+1)}; });
-    return patch;
-}
-
-// Drop a goal beside another one, or inside its group with a horizontal drag.
-export function dropGoal(goals,key,anchor,{before=false,indent=false} = {}){
-    const {roots,children} = tree(goals,key.slice(0,4));
-    const own = children.get(key) || [];
-    if(!goals[key] || !goals[anchor] || anchor===key || own.includes(anchor)) return null;
-    const anchorRoot = rootOf(goals,anchor);
-    const parent = anchorRoot || (indent ? anchor : null);
-    if(parent===key) return null;
-    if(parent){
-        const siblings = (children.get(parent) || []);
-        const others = siblings.filter(item=>item!==key);
-        const index = anchorRoot ? others.indexOf(anchor)+Number(!before) : others.length;
-        // A group joining another group brings its goals to the same level.
-        return place(goals,siblings,[key,...own],index,parent);
-    }
-    const others = roots.filter(item=>item!==key);
-    return place(goals,roots,[key],others.indexOf(anchor)+Number(!before),null);
-}
-
-export function indentGoal(goals,key){
-    const {roots} = tree(goals,key.slice(0,4));
-    const index = roots.indexOf(key);
-    return index>0 ? dropGoal(goals,key,roots[index-1],{indent:true}) : null;
-}
-
-export function outdentGoal(goals,key){
-    const parent = rootOf(goals,key);
-    if(!parent) return null;
-    const {roots} = tree(goals,key.slice(0,4));
-    return place(goals,roots,[key],roots.indexOf(parent)+1,null);
-}
-
-export function stepGoal(goals,key,direction){
-    const {roots,children} = tree(goals,key.slice(0,4));
-    const siblings = children.get(rootOf(goals,key)) || roots;
-    const target = siblings[siblings.indexOf(key)+(direction==='up' ? -1 : 1)];
-    return target ? dropGoal(goals,key,target,{before:direction==='up'}) : null;
-}
-
-// Removing a title keeps the goals of its group.
-export function removeGoal(goals,key){
-    const {roots,children} = tree(goals,key.slice(0,4));
-    const inside = children.get(key);
-    if(!inside) return {[key]:null};
-    const others = roots.filter(item=>item!==key);
-    return {...place(goals,others,inside,roots.indexOf(key),null),[key]:null};
-}
-
-// One goal per line. A leading dash groups it under the previous title.
-export function addGoals(goals,year,input,makeId,now = Date.now()){
-    const {roots} = tree(goals,year);
-    const patch = {};
-    let title = roots.at(-1);
-    let order = Math.max(now,...Object.keys(goals).filter(key=>key.startsWith(year+'-')).map(key=>rank(goals[key])+1));
-    for(const line of input.split(/\r?\n/)){
-        const child = /^\s*[-–•]/.test(line);
-        const text = line.replace(/^\s*[-–•]+/,'').trim().replace(/\s+/g,' ').slice(0,200);
-        if(!text) continue;
-        const key = year+'-'+makeId();
-        patch[key] = {text,done:false,created:order++,...(child && title ? {parent:title} : {})};
-        if(!patch[key].parent) title = key;
-    }
+    const rows = list.map(note=>({...note,text:note.text.trim().replace(/\s+/g,' ')})).filter(note=>note.text);
+    const ids = new Set(rows.map(note=>note.id));
+    for(const key of keysOf(goals,year)) if(!ids.has(key)) patch[key] = null;
+    const order = ranks(rows.map(note=>note.id),goals,now);
+    rows.forEach((note,index)=>{
+        const old = goals[note.id];
+        const created = old?.created ?? order[index];
+        const goal = {text:note.text,done:!!note.done,created};
+        if(order[index]!==created) goal.order = order[index];
+        if(ids.has(note.parentId)) goal.parent = note.parentId;
+        if(note.important) goal.important = true;
+        if(note.kind) goal.kind = note.kind;
+        if(!old || ['text','done','order','parent','important','kind'].some(key=>old[key]!==goal[key])) patch[note.id] = goal;
+    });
     return patch;
 }
 
