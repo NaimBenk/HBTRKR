@@ -3,7 +3,7 @@ import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
 import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
-import { enter } from './motion.mjs';
+import { cascade, enter } from './motion.mjs';
 import { renderActions } from './selection.mjs';
 import { holidayName } from './holidays.mjs';
 
@@ -45,7 +45,21 @@ const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
     ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,prayers = () => []}){
+// Two characters stand for a job or a schedule where only an icon fits.
+export function monograms(names){
+    const small = /^(de|du|des|la|le|les|et|en|of|the|and|y|el|los|las)$/i;
+    const upper = letters=>letters.join('').toLocaleUpperCase();
+    const words = names.map(name=>{
+        const list = name.trim().split(/[\s·,/-]+/u).map(word=>word.replace(/^\p{L}[’']/u,'')).filter(word=>word && !small.test(word));
+        return list.length ? list : [name.trim()];
+    });
+    const starts = words.map(([first])=>upper(Array.from(first).slice(0,2)));
+    const initials = words.map((list,index)=>list.length>1 ? upper(list.slice(0,2).map(word=>Array.from(word)[0])) : starts[index]);
+    const alone = (list,index)=>list.indexOf(list[index])===list.lastIndexOf(list[index]);
+    return names.map((name,index)=>alone(initials,index) ? initials[index] : alone(starts,index) ? starts[index] : Array.from(starts[index])[0]+(index+1));
+}
+
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,syncModeToggleVisual,prayers = () => []}){
     let selectedJob = '', showAll = false, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -299,25 +313,44 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         });
     }
 
-    function tabs(label,items,selected,change,docked=false){
+    // A switch that offers the same choices stays in place: its bar can travel while the page is redrawn.
+    function tabs(host,label,items,selected,change){
+        const signature = JSON.stringify([label,items]), kept = host.firstElementChild;
+        const pick = value=>{
+            const place = key=>items.findIndex(([item])=>String(item)===String(key));
+            const step = place(value)-place(selected);
+            change(value);
+            cascade(document.querySelector('#dayPage .work-panel'),Math.sign(step),vertical());
+        };
+        if(kept?.dataset.signature===signature){
+            kept.pick = pick;
+            return syncModeToggleVisual(kept,String(selected));
+        }
         const group = el('div','mobile-mode-toggle work-tabs');
         group.setAttribute('role','group');
         group.setAttribute('aria-label',t(label));
         group.dataset.selectedMode = String(selected);
-        for(const [key,name] of items){
-            const item = action(name,null,null,'mobile-mode-option');
+        group.dataset.signature = signature;
+        const marks = monograms(items.map(([,name])=>name));
+        for(const [index,[key,name,symbol]] of items.entries()){
+            const item = action('',null,null,'mobile-mode-option');
+            const mark = el('b','',symbol ? undefined : marks[index]);
+            if(symbol) mark.append(icon(symbol));
+            mark.setAttribute('aria-hidden','true');
+            item.append(mark,el('span','',name));
             item.dataset.mode = String(key);
             item.title = name;
             group.append(item);
         }
-        bindModeToggleSwipe(group,change,docked ? vertical : ()=>false);
-        return group;
+        group.pick = pick;
+        bindModeToggleSwipe(group,value=>group.pick(value),vertical);
+        host.replaceChildren(group);
     }
 
     function scope(label,items,selected,change){
-        workScope.replaceChildren();
         workScope.hidden = items.length<2;
-        if(!workScope.hidden) workScope.append(tabs(label,items,selected,change,true));
+        if(workScope.hidden) workScope.replaceChildren();
+        else tabs(workScope,label,items,selected,change);
     }
 
     function plans(){
@@ -465,8 +498,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     }
 
     function renderPay(section,key){
-        workFilter.replaceChildren();
-        workFilter.hidden=true;
         const jobs = orderedJobs();
         const active = read().running;
         const period = key.slice(0,7);
@@ -485,6 +516,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         }
         if(!names.size){
             sharePay.remove();
+            workFilter.replaceChildren();
+            workFilter.hidden=true;
             section.append(el('p','work-empty frost-muted',t('Ajoute un emploi pour suivre tes horaires.')));
             return;
         }
@@ -495,6 +528,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const salary = shifts.length ? paid.length>0 : !job?.hoursOnly;
         const card = el('div','pay-card');
         const total = paySummary(shifts);
+        // The column only shows initials: the card says whose pay it is.
+        const owner = names.size>1 ? ' · '+names.get(selectedJob) : '';
         const amounts=[];
         const formatAmount=value=>preferences.hideSalary?'••••':money(value);
         function amount(tag,value){
@@ -508,7 +543,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const hidden=preferences.hideSalary;
                 toggle.title=t(hidden?'Afficher les montants':'Masquer les montants');
                 toggle.setAttribute('aria-label',toggle.title);
-                toggle.replaceChildren(t('Salaire'),icon(hidden?'eyeOff':'eye'));
+                toggle.replaceChildren(el('span','',t('Salaire')+owner),icon(hidden?'eyeOff':'eye'));
             }
             card.onclick=event=>{
                 if(sharePay.contains(event.target)) return;
@@ -519,7 +554,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             syncVisibility();
             card.append(toggle,amount('strong',total.pay),el('bdi','',duration(total.total)));
         }
-        else card.append(el('small','',t('Horaires seuls')),el('strong','',duration(total.total)));
+        else card.append(el('small','',t('Horaires seuls')+owner),el('strong','',duration(total.total)));
         if(salary && paid.length!==shifts.length) card.append(el('small','',t('Les heures sans tarif sont exclues de la paye.')));
         section.append(card);
         const grouped = new Map();
@@ -535,7 +570,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const entries = grouped.get(date) || [];
             if(entries.length || showAll) days.set(date,entries);
         }
-        workFilter.replaceChildren(tabs('Pointages',[['all','Tous les jours'],['worked','Jours travaillés']].map(([k,v])=>[k,t(v)]),showAll?'all':'worked',value=>{showAll=value==='all'; refresh();},true));
+        tabs(workFilter,'Pointages',[['all',t('Tous les jours'),'calendar'],['worked',t('Jours travaillés'),'briefcase']],showAll?'all':'worked',value=>{showAll=value==='all'; refresh();});
         placeWorkFilter();
         sharePay.title = t(salary?'Partager le salaire':'Partager les horaires');
         sharePay.setAttribute('aria-label',sharePay.title);
@@ -638,11 +673,11 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         scope('Planning',choices,plan,value=>{ plan=Number(value); refresh(); });
         share.hidden = true;
         const slots = records('slot').filter(([,slot])=>(slot.plan ?? 0)===plan);
-        const layout = tabs('Planning',[['day',t('Jour')],['week',t('Semaine')]],week?'week':'day',mode=>{
+        document.getElementById('dayTitle').textContent = choices.length>1 ? choices.find(([n])=>n===plan)[1] : t('Planning');
+        tabs(workFilter,'Planning',[['day',t('Jour'),'day'],['week',t('Semaine'),'week']],week?'week':'day',mode=>{
             state.week=mode==='week';
             section.refresh();
-        },true);
-        workFilter.replaceChildren(layout);
+        });
         placeWorkFilter();
         const shifts=scheduleShifts(records('shift'),dates);
         const dated=dates.some(key=>shifts.get(key).length);

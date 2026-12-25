@@ -6,7 +6,7 @@ import { colorPalettes, statusColors } from '../src/preferences.mjs';
 import { fromHsv, toHsv } from '../src/color-picker.mjs';
 
 const recap = options => buildRecap({
-    period:'2026-03',today:'2026-03-16',habits:[{name:'Lecture'}],tasks:[],
+    period:'2026-03',today:'2026-03-16',habits:[{name:'Lecture'}],
     goals:{periods:new Map(),achievements:[]},isActive:() => true,isDone:() => true,...options
 });
 
@@ -86,25 +86,22 @@ test('a new or rarely scheduled habit is never presented as a big gain or loss',
     assert.equal(result.fall.delta,-100);
 });
 
-test('headings, separators, future tasks and unreviewed goals are excluded from assessed counts',()=>{
-    const tasks = ['done','skipped','pending'].map(status => ({kind:'task',date:'2026-03-02',status,important:status==='done'}));
-    tasks.push({kind:'separator',name:'Titre',date:'2026-03-02'},{kind:'separator',date:'2026-03-01'},
-        {kind:'task',date:'2026-03-20',status:'done'});
+test('a goal of the month keeps its verdict for the show',()=>{
+    const goals = {periods:new Map([['2026-03',[{id:'a',title:'Lire',success:true},{id:'b',title:'Courir',success:false},{id:'c',title:'Dormir',success:null}]]]),achievements:[]};
+    assert.deepEqual(recap({habits:[],goals}).goal.rows.map(row=>[row.title,row.success]),[['Lire',true],['Courir',false],['Dormir',null]]);
+});
+
+test('unreviewed and future goals are excluded from assessed counts',()=>{
     const goals = {periods:new Map([['2026-03',[{success:true},{success:false},{success:null}]],['2026-04',[{success:true}]]]),
         achievements:[{month:'2026-03'},{month:'2026-04'}]};
-    const result=recap({habits:[],tasks,goals});
+    const result=recap({habits:[],goals});
     assert.equal(result.percent,null);
-    assert.equal(result.task.planned,3);
-    assert.equal(result.task.done,1);
-    assert.equal(result.task.priority.percent,100);
-    assert.equal(result.task.missed,2);
-    const unmarked = tasks.map(item=>item.status === 'skipped' ? {...item,status:'pending'} : item);
-    assert.deepEqual(recap({habits:[],tasks:unmarked,goals}).task,result.task);
+    assert.equal(result.task,undefined);
     assert.equal(result.goal.planned,2);
     assert.equal(result.goal.percent,50);
     assert.equal(result.goal.pending,1);
     assert.equal(result.goal.achievements.length,1);
-    const future=recap({period:'2026-04',tasks,goals});
+    const future=recap({period:'2026-04',goals});
     assert.ok(future.future);
     assert.equal(future.percent,null);
     assert.equal(future.delta,null);

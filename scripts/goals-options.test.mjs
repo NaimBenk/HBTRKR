@@ -50,7 +50,7 @@ test('a late review cannot double-count a habit or resurrect its removed star',(
 
 test('goal activity counts only scheduled days in starred months through today, separately from reviews',()=>{
     const plans = {'2026-01':{...plan,review:{'goal-one':{success:true,carry:false}}},'2026-03':plan,'2026-04':plan};
-    const stats = period => buildRecap({period,today:'2026-03-10',tasks:[],habits:[{...habit,name:'Livres'}],
+    const stats = period => buildRecap({period,today:'2026-03-10',habits:[{...habit,name:'Livres'}],
         goals:goalsByMonth(plans,'2026-04'),isActive:(_,day)=>[5,10,15].includes(+day.slice(-2)),
         isDone:(day,name)=>name === 'Livres' && day.endsWith('05')});
     const month = stats('2026-03'), year = stats('2026');
@@ -113,7 +113,7 @@ test('deleting a starred habit removes its goal from month and year, and undo re
     assert.deepEqual(saved.monthlyGoals['2026-01'].entries,[]);
     const goals = goalsByMonth(saved.monthlyGoals,'2026-01',saved.habits);
     for(const period of ['2026-01','2026']){
-        const recap = buildRecap({period,today:'2026-01-03',habits:saved.habits,tasks:[],goals,isActive:()=>false,isDone:()=>false});
+        const recap = buildRecap({period,today:'2026-01-03',habits:saved.habits,goals,isActive:()=>false,isDone:()=>false});
         assert.equal(recap.goal.rows.length,0);
         assert.equal(recap.goal.pending,0);
     }

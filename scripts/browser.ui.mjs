@@ -117,7 +117,8 @@ for(const motion of ['no-preference','reduce']) ui('every page of the presentati
         await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true}); await wait(700);
         for(let more=true;more;){
             await run(settle);
-            const state = await run("const s=document.querySelector('.stage-sheet'),b=s.querySelector('.stage-content'); return {title:s.querySelector('h2').textContent,over:Math.max(b.scrollHeight-b.clientHeight,b.scrollWidth-b.clientWidth),sheets:document.querySelectorAll('.stage-sheet').length,said:s.closest('.summary-card').querySelector('[role=status]').textContent,last:document.querySelector('.stage-next').disabled}");
+            // The page at rest: a finished entrance still counts in the scrollable size for a frame.
+            const state = await run("const s=document.querySelector('.stage-sheet'); s.classList.remove('is-entering'); const b=s.querySelector('.stage-content'); return {title:s.querySelector('h2').textContent,over:Math.max(b.scrollHeight-b.clientHeight,b.scrollWidth-b.clientWidth),sheets:document.querySelectorAll('.stage-sheet').length,said:s.closest('.summary-card').querySelector('[role=status]').textContent,last:document.querySelector('.stage-next').disabled}");
             assert.equal(state.sheets,1);
             assert.ok(state.over<=2,width+' '+state.title+' overflows by '+state.over);
             assert.ok(state.said.startsWith(state.title));
@@ -165,9 +166,14 @@ ui('the right-hand column keeps its seats from one mode to the next',{},async({r
     const bottom = {};
     for(const name of ['notes','badging','schedule']){ await mode(name); await run(settle); bottom[name] = await run(seats); }
     assert.deepEqual(bottom.schedule,bottom.badging);
-    assert.equal(bottom.notes.at(-1),bottom.badging.at(-1));
-    // The menu and the first switch never move; only a second switch comes and goes.
-    for(const seat of bottom.notes) assert.ok(bottom.badging.includes(seat),seat);
+    // The column stands on the same foot, and the menu always crowns it.
+    const foot = name=>Math.max(...bottom[name].map(seat=>Number(seat.split(' ')[0])));
+    assert.equal(foot('notes'),foot('badging'));
+    for(const name of ['notes','badging','schedule','tasks','habits']){
+        await mode(name); await run(settle);
+        assert.ok(await run("const top=node=>node.getBoundingClientRect().top; const menu=document.querySelector('#burgerBtn'); return [...document.querySelectorAll('#actionDock > *')].every(x=>!x.offsetWidth || x===menu || top(x)>top(menu) || x.getBoundingClientRect().right<menu.getBoundingClientRect().left+1)"),name);
+        assert.ok(await run("return [...document.querySelectorAll('#actionDock .mobile-mode-toggle')].every(x=>x.offsetWidth<=60)"),name);
+    }
     assert.equal(await run("return document.querySelectorAll('#actionDock .is-leaving').length"),0);
 });
 
@@ -200,6 +206,27 @@ ui('the column holds on a short phone, undo and redo included',{},async({run,mod
         assert.ok(seats[0][0]>=0 && seats.at(-1)[1]<=601,JSON.stringify(seats));
         for(let i=1;i<seats.length;i++) assert.ok(seats[i][0]>=seats[i-1][1]-1,JSON.stringify(seats));
     }
+});
+
+ui('the show tells habits, looks back and never lists a task',{},async({run,until})=>{
+    await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(400);
+    assert.doesNotMatch(await run("return document.querySelector('#monthSummary').textContent"),/Tâche/);
+    await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
+    await run("const form=document.querySelector('.episode-dialog form'); for(const [name,text] of [['worked','Me lever tôt'],['failed','Le téléphone']]) [...form.elements].find(field=>field.name.slice(5).endsWith('.'+name)).value=text; form.dispatchEvent(new Event('change'))");
+    // A photo stays in the browser and gets its page.
+    await run("const canvas=document.createElement('canvas'); canvas.width=2400; canvas.height=1200; canvas.getContext('2d').fillRect(0,0,2400,1200); const blob=await new Promise(done=>canvas.toBlob(done,'image/png')); const box=new DataTransfer(); box.items.add(new File([blob],'a.png',{type:'image/png'})); box.items.add(new File(['x'],'b.png',{type:'image/png'})); const input=document.querySelector('.episode-photo-add input'); input.files=box.files; input.dispatchEvent(new Event('change',{bubbles:true}))");
+    await until("document.querySelector('.episode-photos img')?.naturalWidth");
+    assert.equal(await run("return document.querySelector('.episode-photos img').naturalWidth"),1600);
+    assert.match(await run("return document.querySelector('.episode-help').textContent"),/^1 photo/);
+    await run("document.querySelector('.episode-dialog form').requestSubmit()"); await until("document.querySelector('.stage-sheet')");
+    const titles = [];
+    for(let more=true;more;){
+        titles.push(await run("return document.querySelector('.stage-sheet').innerText"));
+        more = await run("const next=document.querySelector('.stage-next'); if(next.disabled) return false; next.click(); return true");
+    }
+    const all = titles.join('\n');
+    assert.match(all,/Me lever tôt[^]*Le téléphone/); assert.match(all,/Le mois en photos/); assert.match(all,/Synthèse/);
+    assert.doesNotMatch(all,/Tâche|Régularité/);
 });
 
 ui('a slanted swipe moves nothing, a new slot is not pressed by the finger that made it',{},async({run,until,touch,mode})=>{

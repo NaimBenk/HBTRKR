@@ -122,7 +122,7 @@ function rows(element,depth = 0){
     const list = [...(element.children || [])].filter(child=>!child.hidden);
     return list.flatMap(child=>depth < 3 && child.children.length > 2 && child.offsetHeight > innerHeight*.45 && !child.matches('.schedule-frame,.is-whole') ? rows(child,depth+1) : child);
 }
-function cascade(element,direction = 0,vertical = false){
+export function cascade(element,direction = 0,vertical = false){
     if(!element || reduced.matches || document.hidden) return;
     const list = rows(element);
     if(!list.length) return enter(element,direction,vertical);
@@ -220,7 +220,7 @@ export function createDock(dock){
             const seat = seatOf(item), shell = ['switch','scope'].includes(seat) ? item.querySelector('.work-tabs') || item : null;
             // Distance to the thumb and height, whatever movement is still playing.
             const height = item.offsetHeight, low = dock.offsetHeight-item.offsetTop-height;
-            return [seat,{item,shell,low,height,picture:item.cloneNode(true),display:getComputedStyle(item).display,key:shell ? shell.innerText : seat === 'action' ? item.className : '',thumb:shell && thumb(shell)}];
+            return [seat,{item,shell,low,height,picture:item.cloneNode(true),display:getComputedStyle(item).display,key:shell ? [...shell.children].map(item=>item.title || item.ariaLabel || item.textContent).join() : seat === 'action' ? item.className : '',thumb:shell && thumb(shell)}];
         }));
         const side = document.documentElement.dir === 'rtl' ? -1 : 1, off = 'translateX('+side*130+'%)';
         // What leaves goes out by the edge it came from: a picture of it, the control is already gone.
@@ -269,6 +269,20 @@ export function createDock(dock){
         sync(){ frame ||= requestAnimationFrame(play); },
         replay(){ seen.clear(); this.sync(); }
     };
+}
+// Every switch answers the press. Its bar stretches on the way to the choice; when the choice
+// was already made, it leans towards its neighbour and comes back.
+export function slideBar(toggle,from,to,vertical,live,gap = '0px'){
+    if(reduced.matches || document.hidden || !toggle.offsetWidth) return;
+    const side = vertical || toggle.matches(':dir(ltr)') ? 1 : -1;
+    const at = (place,along = 1,across = 1)=>{
+        const shift = `calc(${side*place}*(100% + ${gap}))`;
+        return vertical ? `translate3d(0,${shift},0) scale(${across},${along})` : `translate3d(${shift},0,0) scale(${along},${across})`;
+    };
+    const lean = to ? -.16 : .16;
+    toggle.animate(from===to ? [{transform:at(to)},{transform:at(to+lean,1.06,.95),offset:.38},{transform:at(to-lean*.2,.98,1),offset:.72},{transform:at(to)}]
+        : [{transform:live},{transform:at(from+(to-from)*.62,1.16,.86),offset:.4},{transform:at(to+Math.sign(to-from)*.05,.97,1.02),offset:.76},{transform:at(to)}],
+        {duration:from===to ? 300 : 360,easing:'ease-out',pseudoElement:'::before'});
 }
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);

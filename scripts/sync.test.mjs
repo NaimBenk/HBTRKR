@@ -42,6 +42,11 @@ test('monthly episode drafts survive backup, sync across months, clearing and un
     assert.deepEqual(result.episodes,other);
     assert.deepEqual(applyChanges(result,inverseChanges(clear)).data.episodes,merged.episodes);
     assert.equal(appModel.validateBackupData({...backup,episodes:{'2026-12':{steps:-10}}}),false);
+    const accepted=episodes=>validEpisodes(episodes);
+    // The year has its own record, and a field of a later version never locks the account.
+    assert(accepted({'2026':{word:'Élan',q1:'Reprendre le sport',lesson:'x'.repeat(80)},'2026-12':{worked:'Oui',failed:'Non',later:'un champ à venir'}}));
+    for(const wrong of [{'2026':{word:'x'.repeat(81)}},{'2026-13':{}},{'2026-12':{mood:3}},{'2026-12':{sport:'3'}},{'2026-12':{sport:1.5}},{'2026-12':{mood:true}},{'2026-12':{later:{}}},{'2026-12':null},[]])
+        assert.equal(accepted(wrong),false,JSON.stringify(wrong));
 });
 
 test('monthly goals carry forward and unlock after three consecutive successful reviews', () => {

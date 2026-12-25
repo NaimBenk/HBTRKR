@@ -28,7 +28,7 @@ function bounds(period, today, offset){
     return {start:start + '-01',end:through + '-' + pad(endDay),current};
 }
 
-export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActive,isDone}){
+export function buildRecap({period,today,habits,goals,yearGoals={},isActive,isDone}){
     const annual = period.length === 4;
     const future = period > today.slice(0,period.length);
     function collect(offset){
@@ -96,15 +96,6 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
     const comparable = now.rows.filter(row => row.planned >= 3 && row.previous.planned >= 3);
     const rise = comparable.filter(row => row.delta > 0).sort((a,b) => b.delta - a.delta)[0];
     const fall = comparable.filter(row => row.delta < 0).sort((a,b) => a.delta - b.delta)[0];
-    const task = {...count(),missed:0,priority:count()};
-    for(const item of tasks){
-        if(future || item.kind !== 'task' || item.date < now.start || item.date > now.end) continue;
-        const done = item.status === 'done';
-        increment(task,done);
-        if(item.important) increment(task.priority,done);
-        if(!done) task.missed++;
-    }
-    rate(task.priority);
     const goal = {...count(),pending:0,achievements:[],activity:count()};
     const byHabit = new Map(now.rows.map(row=>[row.habit.id,row]));
     const lines = new Map();
@@ -119,6 +110,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
             const line = lines.get(id) || {...count(),id:entry.id,title:row?.habit.name || entry.title,months:0};
             if(!counted.has(id)){
                 line.months++;
+                line.success = entry.success;
                 counted.add(id);
                 if(bucket){
                     line.done += bucket.done;
@@ -135,7 +127,7 @@ export function buildRecap({period,today,habits,tasks,goals,yearGoals={},isActiv
     goal.rows = [...lines.values()].map(rate);
     rate(goal.activity);
     goal.achievements = goals.achievements.filter(item => item.month.startsWith(period) && item.month <= today.slice(0,7));
-    const stats={...now,annual,period,future,previous,earlier,delta:change(now,previous),task:rate(task),goal:rate(goal),rise,fall};
+    const stats={...now,annual,period,future,previous,earlier,delta:change(now,previous),goal:rate(goal),rise,fall};
     // December closes the same year as the annual report, independently of next month's plan.
     if(annual || period.endsWith('-12')){
         stats.yearGoals=yearRows(yearGoals,period.slice(0,4));

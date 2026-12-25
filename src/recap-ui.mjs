@@ -16,7 +16,7 @@ const ratio = item => fraction(item.done,item.planned);
 const tone = delta => delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
 
 export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,answer,monthlyNotes = {}}){
-    const {annual,task,goal,previous,earlier,points} = stats;
+    const {annual,goal,previous,earlier,points} = stats;
     const format = options => new Intl.DateTimeFormat(locale,{timeZone:'UTC',...options});
     const short = format({month:'short'});
     const period = format(annual ? {year:'numeric'} : {month:'long',year:'numeric'});
@@ -163,7 +163,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
     const main = score('Habitudes réalisées',pct(stats.percent),stats.planned ? ratio(stats) + ' ' + t('validations') : t('Aucune habitude planifiée'));
     if(stats.delta !== null) main.querySelector('.recap-value').append(badge(stats.delta));
     score('Jours complets',fraction(stats.perfect,stats.plannedDays),t('Toutes les habitudes'));
-    score('Tâches terminées',ratio(task),task.planned ? pct(task.percent) : t('Aucune tâche'));
+    score('Meilleure série',stats.planned ? String(stats.longest) : '—',t('Jours complets'));
     if(goal.rows.length){
         // Keep the podcast slide readable. The full list leads the detail tab.
         slide.classList.add('has-goals');
@@ -296,10 +296,6 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
         if(stats.fall) movement('Plus fort recul',stats.fall);
         else if(least !== (stats.rise || best) && least.planned > least.done)
             note('Le plus de validations manquées',least.habit.name,String(least.planned - least.done),-1);
-        note('Meilleure série',t('Jours complets'),String(stats.longest));
-    } else if(task.planned){
-        note('Tâches',t('Fait'),String(task.done));
-        note('Tâches',t('Non fait'),String(task.missed),-1);
     }
     if(notes.children.length) slide.append(notes);
     slide.append(tip(tips.overview));
@@ -378,19 +374,6 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
             card.append(item);
         }
         card.append(node('p','recap-explain',t('Seuls les jours planifiés comptent. Les progressions et reculs mis en avant exigent trois occasions par période.')));
-    }
-    if(task.planned){
-        const card = section('Tâches');
-        const track = node('div','recap-meter');
-        const facts = node('div','recap-facts');
-        for(const [key,label] of [['done','Fait'],['missed','Non fait']]){
-            const segment = node('i',key);
-            segment.style.width = 100 * task[key] / task.planned + '%';
-            track.append(segment);
-            facts.append(node('span',key,t(label) + ' · ' + task[key]));
-        }
-        if(task.priority.planned) facts.append(node('span','',t('Prioritaires terminées') + ' · ' + ratio(task.priority)));
-        card.append(track,facts,tip(tips.tasks));
     }
     if(!annual && goal.rows.length) details.prepend(goalsPanel(stats.period,goal.rows));
     else if(goal.planned || goal.pending){

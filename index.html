@@ -774,6 +774,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   <link rel="modulepreload" href="./src/launch.mjs">
   <link rel="modulepreload" href="./src/device.mjs">
   <link rel="modulepreload" href="./src/habit-form.mjs">
+  <link rel="modulepreload" href="./src/photos.mjs">
   <link rel="modulepreload" href="./src/picker.mjs">
   <link rel="modulepreload" href="./src/sync-client.mjs">
   <link rel="modulepreload" href="./src/sync-errors.mjs">
@@ -1051,8 +1052,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         
         <div>
           <h4 class="font-semibold mb-2 text-sm">Android</h4>
-          <p class="text-xs frost-muted mb-2">Utilise le bouton d’installation du navigateur, ou télécharge l’application :</p>
-          <a href="https://raw.githubusercontent.com/NaimBenk/HBTRKR/982186822165e3e8bad3a8d607b08c011c79fc35/HBTRK.apk" class="app-button">Télécharger l’APK</a>
+          <p class="text-xs frost-muted">Ouvre le menu ⋮ de Chrome, puis choisis « Installer l’application ».</p>
         </div>
       </div>
     </div>
@@ -1070,34 +1070,37 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       <div id="userBadge" class="hidden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-12 14a8 7 0 0 1 16 0"/></svg><bdi id="userNamePart">—</bdi></div>
       <button id="closeMenu" class="close-button" type="button" aria-label="Fermer"></button>
     </div>
-    <section class="nav-section">
+    <section class="nav-section nav-tiles">
       <button type="button" id="menuCalendar" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M7 3v4m10-4v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 13h2m4 0h2m-8 4h2"/></svg><span>Calendrier</span></button>
       <button type="button" class="nav-action" id="menuRecap" aria-haspopup="dialog"><span>Bilan du mois</span></button>
+      <button type="button" class="nav-action" id="menuYearRecap" aria-haspopup="dialog"><span>Bilan de l’année</span></button>
       <button type="button" class="nav-action" id="menuStudio" aria-haspopup="dialog" aria-controls="studioDialog"><span>Studio OBS</span></button>
-      <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
+    </section>
+    <section class="nav-section goal-links">
+      <h3>Objectifs</h3>
+      <div class="nav-tiles">
+      <button type="button" id="menuGoals" class="nav-action" aria-label="Objectifs du mois"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Du mois</span></button>
+      <button type="button" id="menuYearGoals" class="nav-action" aria-label="Objectifs de l’année"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>De l’année</span></button>
+      <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
+      </div>
+    </section>
+    <section class="nav-section daily-links">
+      <h3>Travail et prière</h3>
+      <div class="nav-list">
+      <button type="button" class="nav-action" id="menuJobs"><span>Mes emplois</span></button>
+      <button type="button" class="nav-action" id="menuPlans"><span>Mes plannings</span></button>
+      <button type="button" class="nav-action" id="menuReport" hidden><span>Partager le relevé</span></button>
+      <div class="prayer-links">
+        <button type="button" class="nav-action" id="menuPrayer" aria-haspopup="dialog"><span>Heures de prière</span><small></small></button>
+        <input type="checkbox" id="prayerToggle" class="switch" aria-label="Afficher sur le planning">
+      </div>
+      </div>
+    </section>
+    <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
         <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
         <span>Options</span>
         <svg class="line-icon nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
-    </section>
-    <section class="nav-section work-links">
-      <h3>Travail</h3>
-      <button type="button" class="nav-action" id="menuPlans"><span>Mes plannings</span></button>
-      <button type="button" class="nav-action" id="menuJobs"><span>Mes emplois</span></button>
-      <button type="button" class="nav-action" id="menuReport" hidden><span>Partager le relevé</span></button>
-    </section>
-    <section class="nav-section prayer-links">
-      <h3>Prière</h3>
-      <button type="button" class="nav-action" id="menuPrayer" aria-haspopup="dialog"><span>Heures de prière</span><small></small></button>
-      <input type="checkbox" id="prayerToggle" class="switch" aria-label="Afficher sur le planning">
-    </section>
-    <section class="nav-section">
-      <h3>Objectifs</h3>
-      <button type="button" id="menuYearGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>Objectifs de l’année</span></button>
-      <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
-      <button type="button" id="menuAchievements" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8"/></svg><span>Réussites</span></button>
-    </section>
-    <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
     </div>
     <div id="optionsPane" hidden>
       <div class="menu-head">
@@ -1107,8 +1110,9 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <h2>Options</h2>
         <button id="closeOptions" class="close-button" type="button" aria-label="Fermer"></button>
       </div>
-    <section class="nav-section preferences">
-      <h3>Apparence</h3>
+    <details class="option-group" name="options" id="optionsLook">
+      <summary><span>Apparence et langue</span></summary>
+      <div class="preferences">
       <div class="appearance-row">
           <div id="themeSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Apparence">
             <button type="button" class="mobile-mode-option" data-mode="dark" data-i18n="Sombre">Sombre</button>
@@ -1134,8 +1138,6 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <button type="button" class="mobile-mode-option" data-mode="full" data-i18n="Activées">Activées</button>
         <button type="button" class="mobile-mode-option" data-mode="reduced" data-i18n="Réduites">Réduites</button>
       </div>
-    </section>
-    <section class="nav-section preferences">
       <h3>Langue</h3>
       <div id="languageSlider" class="mobile-mode-toggle preference-slider" role="group" data-i18n-label="Langue">
           <button type="button" class="mobile-mode-option" data-mode="fr" aria-label="FR · Français" lang="fr">FR</button>
@@ -1143,8 +1145,11 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
           <button type="button" class="mobile-mode-option" data-mode="ar" aria-label="العربية" lang="ar">ع</button>
           <button type="button" class="mobile-mode-option" data-mode="es" aria-label="ES · Español" lang="es">ES</button>
         </div>
-    </section>
-    <section class="nav-section preferences">
+      </div>
+    </details>
+    <details class="option-group" name="options" id="optionsModes">
+      <summary><span>Modes et dates</span></summary>
+      <div class="preferences">
       <h3 id="modesTitle">Modes visibles</h3>
       <p class="tutorial-hint phone-only">Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
@@ -1167,34 +1172,42 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <span>Inverser le défilement des dates</span>
         <input id="reverseScroll" type="checkbox" role="switch">
       </label>
-    </section>
-    <section class="nav-section preferences">
-      <h3>Gestes</h3>
-      <label class="setting-row compact-setting">
-        <span>Tutoriel</span>
-        <input id="tutorial" type="checkbox" role="switch" checked>
-      </label>
+      </div>
+    </details>
+    <details class="option-group" name="options" id="optionsGestures">
+      <summary><span>Gestes</span></summary>
+      <div class="preferences">
       <div class="gesture-choice"><span id="swipeLeftLabel">Vers la gauche</span><select id="swipeLeft" aria-labelledby="swipeLeftLabel" class="goal-select"></select></div>
       <div class="gesture-choice"><span id="swipeRightLabel">Vers la droite</span><select id="swipeRight" aria-labelledby="swipeRightLabel" class="goal-select"></select></div>
       <p id="gestureHelp" class="frost-muted tutorial-hint">Le drapeau est réservé aux tâches et aux notes.</p>
-      <button type="button" class="nav-action" id="replayWelcome"><span>Revoir le tutoriel</span></button>
-    </section>
-    <section class="nav-section">
-      <h3>Données</h3>
+      </div>
+    </details>
+    <details class="option-group" name="options" id="optionsData">
+      <summary><span>Données</span></summary>
+      <div class="option-actions">
       <details id="storageUsage"><summary>Stockage estimé</summary><div></div></details>
       <div class="nav-pair">
         <button type="button" id="menuImport" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
         <button type="button" id="menuExport" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Exporter</span></button>
       </div>
-    </section>
-    <section class="nav-section">
-      <h3>Application</h3>
+      </div>
+    </details>
+    <details class="option-group" name="options" id="optionsApp">
+      <summary><span>Application et aide</span></summary>
+      <div class="option-actions">
+      <label class="setting-row compact-setting">
+        <span>Tutoriel</span>
+        <input id="tutorial" type="checkbox" role="switch" checked>
+      </label>
+      <button type="button" class="nav-action" id="replayWelcome"><span>Revoir le tutoriel</span></button>
       <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
       <div class="support-links">
         <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
         <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>
       </div>
-    </section>
+      </div>
+    </details>
+    <button type="button" id="menuLogout" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M9 12h12m-5-5 5 5-5 5"/></svg><span>Se déconnecter</span></button>
     </div>
   </div>
 

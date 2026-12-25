@@ -1,15 +1,15 @@
 // Phrases are selected from actual counts. A missing comparison isn't a zero.
 export function insights(stats, t, dayName = String){
-    const overview = [], rhythm = [], tasks = [];
+    const overview = [], rhythm = [];
     function add(list, key, values = {}){
         let template = t(key);
         if(values.n === 1) template = template.replace('{n} points','{n} point').replace('{n} puntos','{n} punto');
         list.push(template.replace(/\{(\w+)\}/g, (_,name) => String(values[name])));
     }
-    const {planned,done,delta,rise,fall,goal,task,workweek,weekend,recovery,longest} = stats;
+    const {planned,done,delta,rise,fall,goal,workweek,weekend,recovery,longest} = stats;
     if(stats.future){
         add(overview,'Quel changement concret aimerais-tu raconter à la fin de cette période ?');
-        return {overview,rhythm,tasks};
+        return {overview,rhythm};
     }
     if(!planned) add(overview,'Choisis une habitude observable et un jour précis pour commencer.');
     else if(planned < 3) add(overview,'Encore peu d’occasions. Note ce qui facilite le premier pas avant de comparer les taux.');
@@ -44,12 +44,5 @@ export function insights(stats, t, dayName = String){
             {low:dayName(low.index),high:dayName(high.index),n:low.percent,top:high.percent});
     }
     if(longest >= 2) add(rhythm,'Ta meilleure série compte {n} jours complets. Que s’est-il passé juste avant cette série ?',{n:longest});
-    if(task.planned){
-        if(task.priority.planned > task.priority.done) add(tasks,'Certaines priorités restent ouvertes. Choisis la première action à leur consacrer.');
-        if(task.missed) add(tasks,'Passe en revue les tâches en attente et écarte celles qui ne servent plus tes objectifs.');
-        if(task.missed) add(tasks,'Parmi les tâches non faites, lesquelles étaient trop grandes pour une seule journée ?');
-        if(task.done === task.planned) add(tasks,'Toutes tes tâches sont terminées. Laquelle a eu le plus d’impact ?');
-        if(!planned || overview.length === 1) overview.push(tasks[0]);
-    }
-    return {overview,rhythm,tasks};
+    return {overview,rhythm};
 }

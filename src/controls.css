@@ -134,15 +134,11 @@ select.app-input:dir(rtl) { background-position:left .85rem center; }
   [aria-pressed=true],[aria-checked=true],.is-active { outline:2px solid Highlight; outline-offset:-2px; }
 }
 
-/* A phone on its side has width to spare and little height: the two switches stand side by side. */
+/* A phone on its side has little height: the column tightens, then goes on beside itself. */
 @media(orientation:landscape) and (max-height:520px) and (min-width:540px) {
-  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) { overflow:visible; max-height:none; }
-  :root:not(.desktop-layout) #actionDock #workFilter .work-tabs,
-  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) #workScope .work-tabs { height:min(55dvh,12rem); }
-  :root:not(.desktop-layout) #actionDock:has(#dockCapsule[data-steps="2"]) #workFilter .work-tabs { height:min(55dvh,12rem,calc(100dvh - 14rem)); }
-  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) #workScope {
-    position:absolute; inset-inline-end:calc(100% + .4rem); bottom:calc(2*2.75rem + .9rem); width:var(--dock-size); max-height:none;
-  }
-  :root:not(.desktop-layout) .work-panel.schedule { padding-inline-end:calc(2*var(--dock-size) + .5rem); }
-  :root:not(.desktop-layout) .work-panel.badging { width:min(100%,100% - 6rem); }
+  :root:not(.desktop-layout) #actionDock { --cell:2.3rem; gap:.3rem; flex-wrap:wrap-reverse; align-content:flex-start; max-height:calc(100dvh - 1.5rem); column-gap:.4rem; }
+}
+@media(orientation:landscape) and (max-height:389px) and (min-width:540px) {
+  :root:not(.desktop-layout) { --dock-size:2.5rem; }
+  :root:not(.desktop-layout) #actionDock { --cell:2.1rem; }
 }

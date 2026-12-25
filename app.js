@@ -6,7 +6,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys, returnFocus } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slideBar, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
@@ -31,6 +31,7 @@ function loadRecap(){
     return recapModules ??= Promise.all([import('./src/recap-ui.mjs'),import('./src/presentation.mjs')])
         .catch(error=>{ recapModules=null; throw error; });
 }
+import { openAlbums } from './src/photos.mjs';
 import { watchRelease } from './src/release.mjs';
 import { createGoalUI } from './src/goal-ui.mjs';
 import { validYearGoals, applyGoalPatch, goalPatch, goalNotes, yearTrophies } from './src/year-goals.mjs';
@@ -730,6 +731,8 @@ const menuExport  = document.getElementById('menuExport');
 const menuCalendar = document.getElementById('menuCalendar');
 const menuLogout  = document.getElementById('menuLogout');
 const menuInstall = document.getElementById('menuInstall');
+// Opened from its icon, there is nothing left to install.
+menuInstall.hidden = navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
 
 const modalInstall = document.getElementById('modalInstall');
 const closeInstall = document.getElementById('closeInstall');
@@ -954,6 +957,16 @@ function displayMenuOptions(open,animate=true){
         {opacity:.25,transform:'translateX('+direction*26+'px)'},{opacity:1,transform:'none'}
     ],210);
     (open ? optionsBack : menuOptions).focus({preventScroll:true});
+}
+for(const [id,symbol] of Object.entries({optionsLook:'palette',optionsModes:'list',optionsGestures:'move',optionsData:'download',optionsApp:'tip'})){
+    const group = document.getElementById(id), summary = group.firstElementChild;
+    summary.prepend(icon(symbol));
+    summary.append(icon('chevron'));
+    group.addEventListener('toggle',()=>{
+        if(!group.open || optionsPane.hidden) return;
+        enter(group.lastElementChild,-1,true);
+        group.scrollIntoView({block:'nearest'});
+    });
 }
 menuOptions.onclick = () => displayMenuOptions(true);
 optionsBack.onclick = () => displayMenuOptions(false);
@@ -2991,7 +3004,7 @@ function placeWorkFilter(){
     const showExpand = phoneViewport.matches && host?.classList.contains('schedule') && !workFilter.hidden;
     if(!showExpand) expandSchedule.remove();
     if(phoneViewport.matches){
-        // Same seats as in Notes: the action under the thumb, where + stands, then the switch.
+        // Same seats as in Notes: the action under the thumb, where + stands, then the switches.
         const action = showShare ? sharePay : showExpand && expandSchedule;
         if(action && actionDock.firstElementChild!==action) actionDock.prepend(action);
         if(noteScope.nextElementSibling!==workFilter) noteScope.after(workFilter);
@@ -3040,8 +3053,8 @@ function applyLayout(){
     if(phone){
         bottomModes.prepend(dayMode);
         bottomModes.after(bottomNav,actionDock);
-        // From the thumb upwards: the menu never moves, the switches stand above it.
-        actionDock.append(burgerBtn,noteScope,workScope);
+        // From the thumb upwards: the action, the switches, and the menu always on top.
+        actionDock.append(noteScope,workScope,burgerBtn);
         railToggle.remove();
         deskTools.before(headerBrand);
     } else {
@@ -3117,6 +3130,9 @@ const recapButtons = ['chart','trend'].map((name,yearly)=>{
 const menuRecap = document.getElementById('menuRecap');
 menuRecap.prepend(icon('chart'));
 menuRecap.onclick = ()=>{ closeNavPanel(); recapButtons[0].click(); };
+const menuYearRecap = document.getElementById('menuYearRecap');
+menuYearRecap.prepend(icon('trend'));
+menuYearRecap.onclick = ()=>{ closeNavPanel(); recapButtons[1].click(); };
 function shownPeriod(){
     if(!dayPage.classList.contains('hidden') && focusedDateKey) return [Number(focusedDateKey.slice(0,4)),Number(focusedDateKey.slice(5,7))-1];
     if(expandedMonthKey) return expandedMonthKey.split('-').map(Number);
@@ -3145,7 +3161,7 @@ function placeControls(){
     const erase = notes?.eraseButton;
     const previous = actionDock.querySelector('.erase-notes');
     if(previous && previous!==erase) previous.remove();
-    if(erase && phone && erase.nextElementSibling!==burgerBtn) burgerBtn.before(erase);
+    if(erase && phone && erase.nextElementSibling!==noteScope) noteScope.before(erase);
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
@@ -3990,6 +4006,22 @@ function syncModeToggleVisual(toggle, mode){
     options.forEach((option, position) => option.setAttribute('aria-pressed', String(position === index)));
 }
 
+// The column only has room for icons: the name of a choice shows beside it for a moment.
+const choiceName = document.createElement('output');
+choiceName.id = 'choiceName';
+choiceName.setAttribute('aria-hidden','true');
+document.body.append(choiceName);
+function nameChoice(option){
+    const box = option.getBoundingClientRect(), left = box.left > innerWidth/2;
+    choiceName.textContent = option.title || option.getAttribute('aria-label') || option.textContent;
+    choiceName.style.top = box.top+box.height/2+'px';
+    choiceName.style.right = left ? innerWidth-box.left+12+'px' : 'auto';
+    choiceName.style.left = left ? 'auto' : box.right+12+'px';
+    for(const animation of choiceName.getAnimations()) animation.cancel();
+    const shift = reduced.matches ? 'none' : 'translateX('+(left ? 8 : -8)+'px)';
+    choiceName.animate([{opacity:0,transform:shift},{opacity:1,transform:'none',offset:.1},{opacity:1,transform:'none',offset:.82},{opacity:0,transform:'none'}],1300);
+}
+
 function bindModeToggleSwipe(toggle, onModeChange, vertical = ()=>false){
     if(!toggle) return;
     const buttons = [...toggle.querySelectorAll('.mobile-mode-option')];
@@ -3998,11 +4030,13 @@ function bindModeToggleSwipe(toggle, onModeChange, vertical = ()=>false){
     const selected = () => options().findIndex(option => option.dataset.mode === toggle.dataset.selectedMode);
     const direction = () => document.documentElement.dir === 'rtl' ? -1 : 1;
     const commit = index => {
-        const option = options()[index];
-        if(!option || index === selected()) return;
-        const mode = option.dataset.mode;
-        syncModeToggleVisual(toggle, mode);
-        onModeChange(mode);
+        const option = options()[index], from = selected();
+        if(!option) return;
+        if(vertical()) nameChoice(option);
+        const live = getComputedStyle(toggle,'::before').transform;
+        if(index !== from) syncModeToggleVisual(toggle, option.dataset.mode);
+        slideBar(toggle,from,index,vertical(),live);
+        if(index !== from) onModeChange(option.dataset.mode);
     };
     syncModeToggleVisual(toggle, toggle.dataset.selectedMode || options()[0].dataset.mode);
     toggle.addEventListener('keydown', event => {
@@ -4347,7 +4381,7 @@ function warnStorage(){
         if(localStorage.getItem('hbtrk:storage-warning') === month) return;
         localStorage.setItem('hbtrk:storage-warning',month);
     } catch { /* A repeated reminder is harmless. */ }
-    showToast(t('Stockage rempli à {n} %. Archive tes anciennes tâches depuis Options → Stockage estimé.').replace('{n}',Math.round(100*size/limit)));
+    showToast(t('Stockage rempli à {n} %. Archive tes anciennes tâches depuis Options → Données.').replace('{n}',Math.round(100*size/limit)));
 }
 function showOpeningPrompt(){
     if(!welcomePending) return goalUI.maybePrompt();
@@ -4441,11 +4475,12 @@ function setMobileDayMode(mode){
 }
 
 bindModeToggleSwipe(noteScope,scope=>{
+    const place = name=>[...noteScope.children].findIndex(item=>item.dataset.mode===name);
+    const direction = place(scope)-place(preferences.noteScope);
     notesUI.clear();
     setNoteScope(scope);
     showDayPage(focusedDateKey,true,false,!!history.state?.returnToCalendar);
-    const direction = scope === 'permanent' ? 1 : -1;
-    slidePage(dayHabitsList,dayTitle,direction);
+    slidePage(dayHabitsList,dayTitle,direction,phoneViewport.matches);
 },()=>phoneViewport.matches);
 
 function applyMobileDayAppearance(dateKey){
@@ -4686,8 +4721,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     const goals = mobileDayMode === 'goals';
     const monthly = notes || goals || mobileDayMode==='badging';
     const permanent = schedule || (notes && undatedScope(preferences.noteScope));
-    workScope.replaceChildren();
-    workFilter.replaceChildren();
+    if(!isWorkMode(mobileDayMode)){ workScope.replaceChildren(); workFilter.replaceChildren(); }
     document.getElementById('menuReport').hidden = true;
     dayPage.toggleAttribute('data-permanent',permanent);
     dayTitle.removeAttribute('title');
@@ -4832,7 +4866,7 @@ function recapNode(tag, text, className = ''){
 }
 
 function recapStats(period,today = formatDateKey(new Date())){
-    const stats = buildRecap({period,today,habits:data.habits,tasks:data.tasks,
+    const stats = buildRecap({period,today,habits:data.habits,
         goals:goalUI.overview(),yearGoals:data.yearGoals,isActive:isHabitActiveOn,isDone:isHabitDone});
     if(stats.yearGoals) stats.yearGoalsTitle = t('Objectifs')+' '+period.slice(0,4);
     return stats;
@@ -5216,21 +5250,18 @@ function bindRecap(root,host,title,prefix){
         if(root.classList.contains('is-presenting')) return present(false);
         const history = ()=>data.episodes || {}, yearGoals = ()=>data.yearGoals;
         if(host.dataset.slide==='notes') return present(true,{notesOnly:true});
-        if(prefix==='month'){
-            const owner = currentUser?.uid, {year} = root.dataset;
-            return presentation.prepare({
-                goalUI, cover, read:history, yearGoals, annual:()=>annualReport(year),
-                save(month,values,previous){
-                    if(!initialSynced || owner!==currentUser?.uid || !equal(data.episodes?.[month] || {},previous)) return false;
-                    const episodes = {...data.episodes};
-                    if(Object.keys(values).length) episodes[month]=values;
-                    else delete episodes[month];
-                    data.episodes=episodes;
-                    return persistDebounced();
-                }
-            },deck=>present(true,deck));
-        }
-        present(true,{history,yearGoals});
+        const owner = currentUser?.uid, {year} = root.dataset;
+        presentation.prepare({
+            goalUI, cover, albums:openAlbums(owner || 'local'), read:history, yearGoals, annual:()=>annualReport(year),
+            save(month,values,previous){
+                if(!initialSynced || owner!==currentUser?.uid || !equal(data.episodes?.[month] || {},previous)) return false;
+                const episodes = {...data.episodes};
+                if(Object.keys(values).length) episodes[month]=values;
+                else delete episodes[month];
+                data.episodes=episodes;
+                return persistDebounced();
+            }
+        },deck=>present(true,deck));
     };
     closeBtn.onclick = () => {
         root.classList.add('hidden');
@@ -5411,7 +5442,7 @@ const notesUI = createNotesUI({
 });
 
 const workUI = createWorkUI({
-    bindModeToggleSwipe,
+    syncModeToggleVisual,bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},
     prayers:date=>{

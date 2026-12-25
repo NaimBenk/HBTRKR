@@ -1,7 +1,7 @@
 import { yearCount, yearRows } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { capital, prepareEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
+import { capital, prepareEpisode, renderMonth, renderYear, renderYearAhead, renderNext } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -12,7 +12,6 @@ function el(tag,cls,text){
 const pct = n=> n == null ? '—' : n+'%';
 // Digits and signs keep their order inside an Arabic sentence.
 const ltr = text=>'\u2066'+text+'\u2069';
-const ratio = row=> row.planned ? ltr(row.done+' / '+row.planned) : '—';
 const two = n=>String(n).padStart(2,'0');
 // Spread the rows evenly: a last page never holds a single leftover line.
 const share = (rows,size)=>{
@@ -67,59 +66,32 @@ function meter(value){
     return track;
 }
 
-function scoreboard(body,source,stats,mode,t){
-    const rhythm = mode === 'regularity';
-    const original = source.querySelector('[data-view="'+mode+'"]');
-    if(stats.future || !original){
+// One rate, how it moved, and the shape of the period. Nothing else to read aloud.
+function scoreboard(body,source,stats,t){
+    const original = source.querySelector('[data-view=overview]');
+    const figure = original?.querySelector('.recap-figure');
+    if(stats.future || !figure){
         body.append(el('p','stage-empty',t(stats.future ? 'Cette période n’a pas encore commencé.' : 'Aucune habitude planifiée')));
         return;
     }
     body.classList.add('stage-board');
-    const scores = original.querySelector('.recap-scores').cloneNode(true);
-    const spotlight = original.querySelector('.recap-goals')?.cloneNode(true);
-    if(spotlight){
-        const more = spotlight.querySelector('.goal-more');
-        if(more){
-            spotlight.querySelector('.goal-lead h4').append(el('small','stage-goal-count',more.textContent));
-            more.remove();
-        }
-        body.append(spotlight);
+    const lead = el('div','stage-lead');
+    lead.append(el('span','',t('Habitudes réalisées')),el('strong','',pct(stats.percent)));
+    if(stats.delta!=null) lead.append(change(stats.delta,t));
+    lead.append(el('p','',stats.perfect+' '+t('jours complets')));
+    if(stats.longest>1) lead.append(el('p','',t('Meilleure série')+' · '+stats.longest));
+    const chart = figure.cloneNode(true);
+    chart.querySelector('.recap-tooltip')?.remove();
+    for(const col of chart.querySelectorAll('button')){
+        const bar = el('div','recap-col');
+        bar.setAttribute('role','img');
+        bar.setAttribute('aria-label',col.getAttribute('aria-label'));
+        bar.append(...col.childNodes);
+        col.replaceWith(bar);
     }
-    body.append(scores);
-    const fig = original.querySelector('.recap-figure')?.cloneNode(true);
-    if(fig){
-        fig.querySelector('.recap-tooltip')?.remove();
-        for(const col of fig.querySelectorAll('button')){
-            const bar = el('div','recap-col');
-            bar.setAttribute('role','img');
-            bar.setAttribute('aria-label',col.getAttribute('aria-label'));
-            bar.append(...col.childNodes);
-            col.replaceWith(bar);
-        }
-        body.append(fig);
-    }
-    const takeaway = original.querySelector(rhythm ? '.recap-definition' : '.recap-notes');
-    if(takeaway?.children.length) body.append(takeaway.cloneNode(true));
+    body.append(lead,chart);
 }
-
-// What the summary has no room for. Tasks and the first three goals are already on it.
-function details(stats,t){
-    const {goal,rows,annual} = stats;
-    const sections = [];
-    if(annual && stats.yearGoals?.length) sections.push({title:stats.yearGoalsTitle,checks:true,rows:stats.yearGoals});
-    if(goal.rows.length>3){
-        sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({
-            title:row.title, value:pct(row.percent), rate:row.percent, caption:row.planned ? ratio(row)+' '+t('validations') : t('À évaluer')
-        }))});
-    }
-    if(rows.length){
-        sections.push({title:t('Habitudes'),rows:rows.map(row=>({
-            title:row.habit.name, value:pct(row.percent), rate:row.percent,
-            caption:ratio(row)+'   ·   '+t('Série de validations')+' '+row.best, delta:row.delta
-        }))});
-    }
-    return sections;
-}
+const change = (delta,t)=>el('bdi','recap-delta '+(delta<0 ? 'is-down' : delta>0 ? 'is-up' : ''),ltr((delta>0 ? '+' : '')+delta)+' '+t('pts'));
 
 // Same reading as the goals page: titles over their group, green once achieved.
 function goalRows(body,rows,all){
@@ -145,19 +117,42 @@ function goalRows(body,rows,all){
     body.append(score,list);
 }
 
-function detailRows(body,rows,t){
+// From the strongest to the weakest: the last lines are the ones to talk about.
+function habitRows(body,rows,annual,months,t){
     body.classList.add('stage-ranks');
     for(const row of rows){
         const item = el('article','stage-rank');
         const line = el('div','stage-rank-head');
-        const name = el('bdi','',row.title);
-        line.append(name);
-        if(row.delta) line.append(el('bdi','recap-delta '+(row.delta < 0 ? 'is-down' : 'is-up'),
-            ltr((row.delta>0?'+':'')+row.delta)+' '+t('pts')));
-        line.append(el('strong','',row.value));
-        item.append(line,meter(row.rate),el('bdi','stage-caption',row.caption));
+        line.append(el('bdi','',row.habit.name));
+        if(row.delta) line.append(change(row.delta,t));
+        line.append(el('strong','',pct(row.percent)));
+        item.classList.toggle('is-falling',row.delta<=-10);
+        item.append(line);
+        if(annual){
+            const year = el('div','stage-months');
+            row.months.forEach((month,index)=>{
+                const cell = el('i',month.planned ? '' : 'is-empty',months[index]);
+                cell.style.setProperty('--level',(month.percent || 0)/100);
+                year.append(cell);
+            });
+            item.append(year);
+        } else {
+            const track = meter(row.percent);
+            if(row.previous?.planned){
+                const mark = el('b','');
+                mark.style.insetInlineStart = row.previous.percent+'%';
+                track.append(mark);
+            }
+            item.append(track);
+        }
         body.append(item);
     }
+}
+// What was flagged in the notebooks of the year, three per month at most.
+function yearMoments(year,notes){
+    return Object.keys(notes).filter(key=>key.startsWith(year+'-')).sort().map(key=>[key,
+        orderedNotes(notes[key]).filter(note=>note.important && note.kind!=='separator' && note.text.trim()).slice(0,3).map(note=>note.text.trim())
+    ]).filter(([,texts])=>texts.length);
 }
 
 // One month at a time. A reflection always begins on a fresh page.
@@ -255,7 +250,7 @@ function notePages(section,build,locale){
 // Few words deserve a large type: take the biggest size every page of the section can hold.
 function grow(bodies,sizes){
     const fits = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1
-        && [...body.querySelectorAll('.episode-figure > strong')].every(value=>value.scrollWidth<=value.clientWidth+1);
+        && [...body.querySelectorAll('.episode-figure,.episode-figure > strong')].every(box=>box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+(box.matches('strong') ? 20 : 1));
     for(const size of sizes){
         for(const body of bodies) body.style.fontSize = size+'px';
         if(bodies.every(fits)) return;
@@ -403,45 +398,45 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
         }
         // December shows both: the year always names itself.
         const titled = name=>t(name)+(part.stats.annual ? ' '+part.stats.period : '');
-        function statistics(views = ['overview','regularity','details']){
+        function statistics(views){
+            const {stats,source} = part;
             for(const view of views){
-                // Without any habit there is no rhythm to show.
-                if(view==='regularity' && !part.stats.points.some(point=>point.planned)) continue;
-                chapter = view;
-                if(view!=='details') scoreboard(build(titled(view==='overview' ? 'Synthèse' : 'Régularité')),part.source,part.stats,view,t);
-                else for(const {title,rows,checks} of details(part.stats,t)){
-                    if(checks) goalPages(title,rows);
-                    else for(const page of share(rows,portrait ? 7 : 5)) detailRows(build(title),page,t);
+                chapter = view==='overview' ? view : 'details';
+                if(view==='overview') scoreboard(build(titled('Synthèse')),source,stats,t);
+                else if(view==='goals'){
+                    if(stats.yearGoals?.length) goalPages(stats.yearGoalsTitle,stats.yearGoals);
+                } else {
+                    const rows = [...stats.rows].sort((a,b)=>b.percent-a.percent);
+                    const initial = format({month:'narrow'}), months = Array.from({length:12},(_,index)=>initial.format(new Date(Date.UTC(2026,index,1))));
+                    for(const page of share(rows,portrait ? 8 : 6)) habitRows(build(titled('Habitudes')),page,stats.annual,months,t);
                 }
             }
             chapter = '';
         }
-        function notePart(){
+        // The facts are told first; the reflections come after the pictures.
+        function notePart(reflections){
             chapter = 'notes';
-            for(const section of notebookSections(stats,notes,lang,t)) notePages({...section,title:section.title || t('Notes')},build,lang);
+            for(const section of notebookSections(stats,notes,lang,t).filter(section=>reflections===undefined || !!section.reflection===reflections)) notePages({...section,title:section.title || t('Notes')},build,lang);
             chapter = '';
         }
         function yearPart(stats,source){
             open(stats,source);
-            renderYear({stats,history:deck.history(),locale:lang,t,finale,build,statistics});
-        }
-        function nextYear(year){
-            const rows = yearRows(deck.yearGoals?.() || {},year);
-            if(rows.length) goalPages(t('Objectifs')+' '+year,rows);
+            const history = deck.history(), next = String(Number(stats.period)+1);
+            renderYear({stats,data:deck.data,history,moments:yearMoments(stats.period,notes),locale:lang,t,finale,build,statistics});
+            const rows = yearRows(deck.yearGoals?.() || {},next);
+            if(rows.length) goalPages(t('Objectifs')+' '+next,rows);
+            renderYearAhead({entry:history[stats.period],year:next,locale:lang,t,build});
         }
         open(stats,host);
         if(deck.notesOnly) notePart();
-        else if(stats.annual){
-            yearPart(stats,host);
-            nextYear(String(Number(stats.period)+1));
-        } else {
+        else if(stats.annual) yearPart(stats,host);
+        else {
             const month = part;
             renderMonth({stats,data:{...deck.data,history:deck.history()},locale:lang,t,period:part.period,finale,build,statistics,
-                notes:()=>{ if(deck.data.includeNotes) notePart(); }});
+                notes:reflections=>{ if(deck.data.includeNotes) notePart(reflections); }});
             if(finale) yearPart(deck.year.stats,deck.year.source);
             part = month;
             renderNext({data:deck.data,t,build});
-            if(finale) nextYear(String(Number(stats.period.slice(0,4))+1));
         }
         if(!pages.length) build(t('Notes')).append(el('p','stage-empty',t('Aucune note pour cette période.')));
         // A tab without a page has nothing to open.
@@ -472,6 +467,9 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
         else if(body.classList.contains('episode-words')) grow([body],[104,92,80,70,60,52,45,38,32]);
         else if(body.classList.contains('episode-next')) grow([body],[84,74,64,56,48,42,36,30,25]);
         else if(body.classList.contains('episode-figures')) grow([body],[72,64,56,48,42,36,30]);
+        else if(body.classList.contains('episode-back')) grow([body],[92,82,72,64,56,48,42,36,30]);
+        else if(body.classList.contains('episode-moments')) grow([body],[40,36,32,28,25,22,19]);
+        else if(body.classList.contains('episode-ahead')) grow([body],[72,64,56,48,42,36,30]);
         else if(body.classList.contains('episode-moods')) grow([body],[46,42,38,34,30,27,24,21]);
     }
 
@@ -544,6 +542,7 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             showControls(false);
         },
         stop(){
+            for(const {url} of [...(deck.data?.photos || []),...(deck.data?.yearPhotos || [])]) URL.revokeObjectURL(url);
             deck={};
             shown=null;
             status.textContent='';

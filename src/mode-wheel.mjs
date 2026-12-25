@@ -1,5 +1,5 @@
 import { icon } from './icons.mjs';
-import { reduced, morphPanel } from './motion.mjs';
+import { reduced, morphPanel, slideBar } from './motion.mjs';
 
 const labels = {badging:'Salaire',schedule:'Planning',habits:'Habitudes',tasks:'Tâches',notes:'Notes',goals:'Objectifs'};
 const symbols = {badging:'clock',schedule:'calendar',habits:'rhythm',tasks:'list',notes:'notes',goals:'summit'};
@@ -119,6 +119,11 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         const delta=list.indexOf(mode)-from;
         return Math.abs(delta)>list.length/2 ? delta-Math.sign(delta)*list.length : delta;
     }
+    // The rail and the menu are lists read from top to bottom: the page comes from the side of the mode pressed.
+    function placeOf(mode){
+        const list=modes(), from=list.indexOf(root.dataset.selectedMode);
+        return from<0 ? 1 : list.indexOf(mode)-from;
+    }
     let shown, travel = 0, vertical = false;
     const content = afterPaint(()=>{
         const mode = root.dataset.selectedMode, step = travel;
@@ -128,17 +133,29 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         select(mode);
         if(step) slideContent(step,vertical);
     });
-    function choose(mode,step=distanceTo(mode),isVertical=false){
+    function choose(mode,step=placeOf(mode),isVertical=true){
         close();
         const again = mode===root.dataset.selectedMode;
         if(!again){
             travel = step;
             vertical = isVertical;
             paint(mode);
-        } else if(!phone()) return centerToday();
-        else if(shown===mode) return select(mode);
+        } else if(!phone()){
+            slideRail(mode,true);
+            return centerToday();
+        } else if(shown===mode) return select(mode);
         // While the finger is still turning the wheel, only the mode it rests on is built.
         content.schedule(root.classList.contains('is-scrubbing') ? 60 : 0);
+    }
+    // The rail is a switch like the others: one bar, which travels.
+    let railPlace = -1;
+    function slideRail(mode,pressed=false){
+        const place = [...rail.children].findIndex(item=>item.dataset.mode===mode), from = railPlace;
+        const live = getComputedStyle(rail,'::before').transform;
+        railPlace = place;
+        rail.style.setProperty('--mode-position',place);
+        rail.classList.toggle('is-set',place>=0);
+        if(from>=0 && place>=0 && (from!==place || pressed)) slideBar(rail,from,place,true,live,'.2rem');
     }
     function paint(mode){
         const direction=distanceTo(mode);
@@ -165,6 +182,7 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
                 return item;
             }));
         }
+        slideRail(mode);
         for(const item of rail.children) item.setAttribute('aria-pressed',String(item.dataset.mode===mode));
     }
     // Called by the application once its own state is settled: it always has the last word.
@@ -211,7 +229,7 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         const list = modes(), index = list.indexOf(event.target.dataset.mode || root.dataset.selectedMode);
         const mode = delta ? list[(index+delta+list.length)%list.length] : list.at(event.key==='Home'?0:-1);
         const group = event.currentTarget;
-        if(group===root) choose(mode);
+        if(group===root) choose(mode,delta || placeOf(mode),!/Left|Right/.test(event.key));
         else group.querySelector('[data-mode='+mode+']').focus();
     }
     root.onkeydown = menu.onkeydown = rail.onkeydown = keyboard;

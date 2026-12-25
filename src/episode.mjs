@@ -3,26 +3,39 @@ import { shiftMonth } from './monthly-goals.mjs';
 import { icon } from './icons.mjs';
 
 // The form follows the running order of the show.
-const chapters = [
-    ['Mental',[['mood','État d’esprit'],['studies','Études']]],
-    ['Comparaisons',[['sport','Séances de sport',1],['steps','Pas du mois',1],
+const back = [['worked','Ce qui a marché'],['failed','Ce qui n’a pas marché'],['lesson','Ce que je change']];
+const monthChapters = [
+    ['Comment je vais',[['mood','État d’esprit'],['studies','Études']]],
+    ['Le mois en chiffres',[['sport','Séances de sport',1],['steps','Pas du mois',1],
         ['income','Revenus',.01],['expenses','Dépenses',.01],['surahs','Sourates apprises',1]]],
-    ['Projection',[['lesson','À améliorer']]]
+    ['Avec le recul',back]
 ];
-const fields = chapters.flatMap(([,list])=>list);
-const types = new Map(fields.map(([name,,step])=>[name,step]));
+const quarters = ['q1','q2','q3','q4'];
+const yearChapters = [
+    ['Avec le recul',[['word','Le mot de l’année'],...back]],
+    ['L’année prochaine',quarters.map(name=>[name,''])]
+];
+const chaptersOf = period=>period.length===4 ? yearChapters : monthChapters;
+const fieldsOf = period=>chaptersOf(period).flatMap(([,list])=>list);
+const textLimit = 80;
+// A field added by a later version is kept as it is: an older one must not refuse the whole account.
 export function validEpisodes(table){
     const record = value=>value && typeof value==='object' && !Array.isArray(value);
-    return !!record(table) && Object.entries(table).every(([month,entry])=>
-        /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && record(entry) && Object.entries(entry).every(([key,value])=>{
-            if(key==='includeNotes') return typeof value==='boolean';
-            if(!types.has(key)) return false;
-            const step=types.get(key);
-            if(!step) return typeof value==='string' && value.length<=46;
+    return !!record(table) && Object.entries(table).every(([period,entry])=>{
+        if(!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(period) || !record(entry)) return false;
+        const types = new Map(fieldsOf(period).map(([name,,step])=>[name,step]));
+        return Object.entries(entry).every(([key,value])=>{
+            if(typeof value==='boolean') return !types.has(key);
+            const step = types.get(key);
+            if(step===undefined && typeof value==='string') return value.length<=(types.has(key) ? textLimit : 200);
+            if(types.has(key) && !step) return false;
             return Number.isFinite(value) && value>=0 && value<=999999999 &&
                 (step===1 ? Number.isInteger(value) : Number(value.toFixed(2))===value);
-        }));
+        });
+    });
 }
+// The table also holds one record per year, which is never « the month before ».
+const monthsBefore = (history,period)=>Object.keys(history).filter(key=>key.length===7 && key<period).sort().reverse();
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -31,13 +44,14 @@ function el(tag,cls,text){
     return node;
 }
 
-export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,launch}){
+export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums,cover,launch}){
+    const annual = period.length===4, year = period.slice(0,4);
     const dialog = el('dialog','glass work-dialog episode-dialog');
     const form = el('form','work-form');
     form.autocomplete = 'off';
     dialog.setAttribute('aria-labelledby','episodeTitle');
     const header = el('header','episode-toolbar');
-    const heading = el('h2','',t('Préparer l’émission'));
+    const heading = el('h2','',t(annual ? 'Préparer l’année' : 'Préparer l’émission'));
     heading.id = 'episodeTitle';
     heading.tabIndex = -1;
     const close = el('button','close-button');
@@ -46,15 +60,12 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,
     close.onclick = ()=>dialog.close();
     header.append(heading,close);
     const monthFormat = new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'});
-    const date = monthFormat.format(new Date(period+'-01'));
-    const nextMonth = shiftMonth(period,1);
-    const nextLabel = monthFormat.format(new Date(nextMonth+'-01'));
-    const info = el('p','episode-info',t('Épisode')+' '+period.slice(5)+' · '+date);
+    const info = el('p','episode-info',annual ? t('Bilan annuel')+' · '+year
+        : t('Épisode')+' '+period.slice(5)+' · '+monthFormat.format(new Date(period+'-01')));
     const grid = el('div','work-fields');
     const history = read(), {number,money} = formats(locale);
-    let draft = history[period] || {};
     // The last known value of each field, as a landmark while typing.
-    const earlier = Object.keys(history).filter(month=>month<period).sort().reverse();
+    const earlier = monthsBefore(history,period);
     const shortMonth = new Intl.DateTimeFormat(locale,{month:'short',timeZone:'UTC'});
     function landmark(name,step){
         const month = earlier.find(key=>history[key][name]!=null);
@@ -62,38 +73,36 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,
         const value = history[month][name];
         return shortMonth.format(new Date(month+'-01'))+' · '+(step ? (step===1 ? number : money).format(value) : value);
     }
-    for(const [title,list] of chapters){
-        grid.append(el('h3','work-wide',t(title)));
-        list.forEach(([name,label,step],index)=>{
-            const wide = !step || (index===list.length-1 && index%2===0);
-            const field = el('label',wide ? 'work-wide' : '',t(label)+(step===.01?' (€)':''));
-            const input = el('input','app-input');
-            input.name = name;
-            if(step){
-                input.type = 'number';
-                input.min = 0;
-                input.max = 999999999;
-                input.step = step;
-                input.inputMode = step===1?'numeric':'decimal';
-            } else {
-                input.maxLength = 46;
-            }
-            input.value = draft[name] ?? '';
-            input.placeholder = landmark(name,step);
-            field.append(input);
-            grid.append(field);
-        });
+    // One record per period: December also fills the one of its year.
+    const records = [];
+    function addRecord(key,host){
+        const record = {key,draft:history[key] || {},inputs:[]};
+        records.push(record);
+        for(const [title,list] of chaptersOf(key)){
+            host.append(el('h3','work-wide',title==='L’année prochaine' ? String(Number(key)+1) : t(title)));
+            list.forEach(([name,label,step],index)=>{
+                const wide = !step || step && index===list.length-1 && index%2===0;
+                const quarter = quarters.indexOf(name);
+                const text = quarter<0 ? t(label)+(step===.01 ? ' (€)' : '') : quarterName(quarter,locale);
+                const field = el('label',wide ? 'work-wide' : '',text);
+                const input = el('input','app-input');
+                input.name = key+'.'+name;
+                if(step){
+                    input.type = 'number';
+                    input.min = 0;
+                    input.max = 999999999;
+                    input.step = step;
+                    input.inputMode = step===1?'numeric':'decimal';
+                } else input.maxLength = textLimit;
+                input.value = record.draft[name] ?? '';
+                if(key.length===7) input.placeholder = landmark(name,step);
+                record.inputs.push([name,step,input]);
+                field.append(input);
+                host.append(field);
+            });
+        }
+        return record;
     }
-    const goals = el('button','app-button work-wide episode-goals');
-    goals.type='button';
-    function refreshGoals(){
-        const titles = goalUI.titles(nextMonth);
-        goals.replaceChildren(el('span','',t('Objectifs du mois')+' · '+nextLabel),icon('edit'));
-        if(titles.length) goals.append(el('small','',titles.join(' · ')));
-    }
-    goals.onclick=()=>goalUI.editForEpisode(nextMonth,refreshGoals);
-    refreshGoals();
-    grid.append(goals);
     function toggle(text,checked){
         const input = el('input','');
         input.type = 'checkbox';
@@ -102,19 +111,42 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,
         label.append(el('span','',t(text)),input);
         return [label,input];
     }
-    const [notesRow,include] = toggle('Inclure mes notes du mois',!!hasNotes && draft.includeNotes!==false);
-    if(hasNotes) grid.prepend(notesRow);
-    // The last episode closes the month and the year in one go.
+    const own = addRecord(period,grid);
+    const status = el('span','episode-help',t('Rien n’est obligatoire'));
+    status.setAttribute('role','status');
+    info.append(' · ',status);
     const december = period.endsWith('-12');
+    const [notesRow,include] = toggle('Inclure mes notes du mois',!!hasNotes && own.draft.includeNotes!==false);
     const [yearRow,withYear] = toggle('Enchaîner avec le bilan de l’année',december);
-    if(december) grid.prepend(yearRow);
+    const nextMonth = annual ? '' : shiftMonth(period,1);
+    const nextLabel = annual ? '' : monthFormat.format(new Date(nextMonth+'-01'));
+    if(!annual){
+        const goals = el('button','app-button work-wide episode-goals');
+        goals.type = 'button';
+        const refreshGoals = ()=>{
+            const titles = goalUI.titles(nextMonth);
+            goals.replaceChildren(el('span','',t('Objectifs du mois')+' · '+nextLabel),icon('edit'));
+            if(titles.length) goals.append(el('small','',titles.join(' · ')));
+        };
+        goals.onclick = ()=>goalUI.editForEpisode(nextMonth,refreshGoals);
+        refreshGoals();
+        grid.append(goals,el('h3','work-wide',t('Le mois en photos')),photoStrip({period,albums,t,status}));
+        if(hasNotes) grid.prepend(notesRow);
+        // The last episode closes the month and the year in one go.
+        if(december){
+            grid.prepend(yearRow);
+            const more = el('details','work-wide episode-year');
+            const fields = el('div','work-fields');
+            more.append(el('summary','',t('Préparer l’année')+' '+year),fields);
+            addRecord(year,fields);
+            grid.append(more);
+            withYear.onchange = ()=>{ more.hidden = !withYear.checked; };
+        }
+    }
     const actions = el('footer','');
     const submit = el('button','app-button app-button--primary',t('Lancer l’émission'));
     submit.type='submit';
     actions.append(submit);
-    const status = el('span','episode-help',t('Rien n’est obligatoire'));
-    status.setAttribute('role','status');
-    info.append(' · ',status);
     form.append(header,info,grid,actions);
     dialog.append(form);
     document.body.append(dialog);
@@ -124,39 +156,41 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,
     const full = ()=>{ const {maxLength,value} = document.activeElement; return maxLength>0 && value.length>=maxLength; };
     function persist(){
         clearTimeout(timer);
-        const values = {...draft};
         invalid = false;
-        for(const [name,,step] of fields){
-            const input = form.elements.namedItem(name);
-            const refused = !input.validity.valid;
-            input.setAttribute('aria-invalid',String(refused));
-            invalid ||= refused;
-            if(refused) continue;
-            const value = input.value.trim();
-            if(value) values[name] = step ? Number(value) : value;
-            else delete values[name];
-        }
-        if(hasNotes){
-            if(include.checked) delete values.includeNotes;
-            else values.includeNotes=false;
+        const changed = [];
+        for(const record of records){
+            const values = {...record.draft};
+            for(const [name,step,input] of record.inputs){
+                const refused = !input.validity.valid;
+                input.setAttribute('aria-invalid',String(refused));
+                invalid ||= refused;
+                if(refused) continue;
+                const value = input.value.trim();
+                if(value) values[name] = step ? Number(value) : value;
+                else delete values[name];
+            }
+            if(record===own && hasNotes){
+                if(include.checked) delete values.includeNotes;
+                else values.includeNotes = false;
+            }
+            if(JSON.stringify(values)!==JSON.stringify(record.draft)) changed.push([record,values,record.draft]);
         }
         if(invalid) status.textContent=t('Une valeur n’est pas valide : elle n’est pas enregistrée.');
-        if(JSON.stringify(values)===JSON.stringify(draft)) return pending;
-        const result = save(period,values,draft);
-        const previous = draft;
-        draft = values;
-        pending = Promise.resolve(result).then(ok=>{
-            if(draft!==values) return ok;
-            if(!ok) draft=previous;
-            if(!ok || !invalid && !full()) status.textContent=t(ok?'Enregistré':'Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
+        if(!changed.length) return pending;
+        const results = changed.map(([record,values,previous])=>{ record.draft = values; return save(record.key,values,previous); });
+        const current = pending = Promise.all(results).then(answers=>{
+            const ok = answers.every(Boolean);
+            changed.forEach(([record,values,previous],index)=>{ if(!answers[index] && record.draft===values) record.draft = previous; });
+            if(pending===current && (!ok || !invalid && !full())) status.textContent=t(ok?'Enregistré':'Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
             return ok;
         });
         return pending;
     }
     form.oninput=event=>{
+        if(event.target.type==='file') return;
         clearTimeout(timer);
         timer=setTimeout(persist,650);
-        if(full()) status.textContent=t('46 caractères au maximum');
+        if(full()) status.textContent=t('80 caractères au maximum');
     };
     form.onchange=persist;
     window.addEventListener('pagehide',persist);
@@ -172,13 +206,61 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,cover,
         if(!await persist() || !dialog.open) return;
         launching = true;
         dialog.close();
-        const show = {...draft,includeNotes:include.checked,withYear:withYear.checked,nextLabel,goals:goalUI.titles(nextMonth)};
+        // Without photos the show goes on.
+        const shots = async read=>{ try { return (await read()).map(({blob,month})=>({url:URL.createObjectURL(blob),month})); } catch { return []; } };
+        const both = december && withYear.checked;
+        const show = {...own.draft,includeNotes:include.checked,withYear:both,nextLabel,goals:annual ? [] : goalUI.titles(nextMonth),
+            photos:annual ? [] : await shots(()=>albums.list(period)),yearPhotos:annual || both ? await shots(()=>albums.year(year)) : []};
         // The window leaves first, the pages are composed in the next frame.
         requestAnimationFrame(()=>setTimeout(()=>launch(show)));
     };
     cover(true);
     openPopup(dialog);
     heading.focus({preventScroll:true});
+}
+
+// Small pictures with a cross each, and a last square to add more.
+function photoStrip({period,albums,t,status}){
+    const strip = el('div','work-wide episode-photos');
+    const add = el('label','episode-photo-add');
+    const input = el('input','sr-only');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.setAttribute('aria-label',t('Ajouter des photos'));
+    add.append(icon('add'),input);
+    const urls = new Set();
+    async function refresh(){
+        const photos = await albums.list(period);
+        for(const url of urls) URL.revokeObjectURL(url);
+        urls.clear();
+        strip.replaceChildren(...photos.map(({id,blob},index)=>{
+            const box = el('div',''), image = el('img',''), cross = el('button','close-button');
+            image.src = URL.createObjectURL(blob);
+            urls.add(image.src);
+            image.alt = t('Photo')+' '+(index+1);
+            cross.type = 'button';
+            cross.setAttribute('aria-label',t('Retirer')+' · '+image.alt);
+            cross.onclick = async()=>{ await albums.remove(id); await refresh(); input.focus({preventScroll:true}); };
+            box.append(image,cross);
+            return box;
+        }),...(photos.length<albums.limit ? [add] : []),el('small','',t('Six photos au maximum. Elles restent sur cet appareil.')));
+    }
+    input.onchange = async event=>{
+        event.stopPropagation();
+        strip.setAttribute('aria-busy','true');
+        const refused = await albums.add(period,input.files).catch(()=>input.files.length);
+        input.value = '';
+        strip.removeAttribute('aria-busy');
+        if(refused) status.textContent = t('{n} photo(s) non ajoutée(s) : format illisible ou album complet.').replace('{n}',refused);
+        await refresh().catch(()=>{});
+    };
+    refresh().catch(()=>strip.replaceChildren(el('small','',t('Les photos ne sont pas disponibles dans ce navigateur.'))));
+    return strip;
+}
+function quarterName(index,locale){
+    const month = new Intl.DateTimeFormat(locale,{month:'short',timeZone:'UTC'});
+    return [0,2].map(offset=>capital(month.format(new Date(Date.UTC(2026,index*3+offset,1))),locale)).join(' – ');
 }
 
 const formats = locale=>({
@@ -191,15 +273,11 @@ const balanceOf = entry=>entry.income!=null && entry.expenses!=null ? Number((en
 export function episodeMetrics(stats,data,locale,t){
     const {number,money} = formats(locale);
     const history = data.history || {};
-    const months = Object.keys(history).filter(month=>month<stats.period).sort().reverse();
+    const months = monthsBefore(history,stats.period);
     const monthLabel = new Intl.DateTimeFormat(locale,{month:'short',year:'numeric',timeZone:'UTC'});
     const nameOf = month=>monthLabel.format(new Date(month+'-01'));
     const words = [], figures = [];
-    for(const [name,label,step] of fields){
-        if(!step && name!=='lesson' && data[name]) words.push({name,label:t(label),value:data[name]});
-    }
-    const lesson = months.find(month=>history[month].lesson);
-    if(words.length && lesson) words.push({name:'lesson',label:t('À améliorer')+' · '+nameOf(lesson),value:history[lesson].lesson});
+    for(const [name,label] of monthChapters[0][1]) if(data[name]) words.push({name,label:t(label),value:data[name]});
 
     const daysIn = month=>new Date(Date.UTC(+month.slice(0,4),+month.slice(5),0)).getUTCDate();
     const elapsed = Number(stats.end.slice(-2));
@@ -215,24 +293,32 @@ export function episodeMetrics(stats,data,locale,t){
             item.previous = format(before)+' · '+nameOf(month);
             // A running month is compared per day for steps, never on an unfinished total.
             const [now,then] = rate ? [value/elapsed,before/daysIn(month)] : [value,before];
-            const top = Math.max(Math.abs(now),Math.abs(then));
-            item.levels = top ? [now,then].map(level=>Math.max(0,Math.round(100*level/top))) : [0,0];
             if(rate || !partial){
+                const top = Math.max(Math.abs(now),Math.abs(then));
+                item.levels = top ? [now,then].map(level=>Math.max(0,Math.round(100*level/top))) : [0,0];
                 const diff = rate ? Math.round(now)-Math.round(then) : Number((now-then).toFixed(2));
                 item.delta = (diff>0?'+':'')+format(diff)+(rate ? ' '+t('par jour') : '');
                 item.tone = !diff ? '' : (diff>0)!==cost ? 'is-up' : 'is-down';
             }
         }
         figures.push(item);
+        return item;
     }
     const of = name=>entry=>entry[name];
     figure('sport','Séances de sport',of('sport'),number.format);
     figure('steps','Pas du mois',of('steps'),number.format,{rate:true});
     figure('surahs','Sourates apprises',of('surahs'),number.format);
-    figure('income','Revenus',of('income'),money.format);
-    figure('expenses','Dépenses',of('expenses'),money.format,{cost:true});
-    figure('balance','Solde',balanceOf,money.format);
+    // Money tells one story: what is left, then where it comes from.
+    if(balanceOf(data)==null){
+        figure('income','Revenus',of('income'),money.format);
+        figure('expenses','Dépenses',of('expenses'),money.format,{cost:true});
+    } else figure('balance','Solde',balanceOf,money.format).parts = moneyParts(data.income,data.expenses,money.format,t);
     return {words,figures};
+}
+
+function moneyParts(income,expenses,format,t){
+    const top = Math.max(income,expenses) || 1;
+    return [['Revenus',income],['Dépenses',expenses]].map(([label,value])=>({label:t(label),value:format(value),level:Math.round(100*value/top)}));
 }
 
 // The twelve months at once: totals, the shape of the year and its best month.
@@ -261,15 +347,20 @@ export function yearFigures(year,history,locale,t,running = ''){
             item.tone = !diff ? '' : (diff>0)!==cost ? 'is-up' : 'is-down';
         }
         figures.push(item);
+        return item;
     }
     figure('sport','Séances de sport',entry=>entry.sport,number.format,{record:true});
     figure('steps','Pas de l’année',entry=>entry.steps,number.format,{record:true});
     figure('surahs','Sourates apprises',entry=>entry.surahs,number.format,{record:true});
-    figure('income','Revenus',entry=>entry.income,money.format);
-    figure('expenses','Dépenses',entry=>entry.expenses,money.format,{cost:true});
-    // The balance must be the difference of the two totals above it.
-    const complete = keys(year).every(key=>(history[key]?.income==null)===(history[key]?.expenses==null));
-    if(complete) figure('balance','Solde',balanceOf,money.format);
+    // The balance must be the difference of the two totals it stands for.
+    const known = name=>keys(year).filter(key=>history[key]?.[name]!=null);
+    const months = known('income'), total = name=>add(months.map(key=>history[key][name]));
+    if(months.length && months.join()===known('expenses').join())
+        figure('balance','Solde',balanceOf,money.format).parts = moneyParts(total('income'),total('expenses'),money.format,t);
+    else {
+        figure('income','Revenus',entry=>entry.income,money.format);
+        figure('expenses','Dépenses',entry=>entry.expenses,money.format,{cost:true});
+    }
     return figures;
 }
 
@@ -285,7 +376,17 @@ function figureCard(item){
     const head = el('header','',item.label);
     if(item.delta) head.append(el('bdi','recap-delta '+item.tone,item.delta));
     card.append(head,el('strong','',item.value));
-    if(item.note) card.append(el('small','',item.note));
+    if(item.note && !item.parts) card.append(el('small','',item.note));
+    if(item.parts){
+        card.classList.add('is-money');
+        const parts = el('div','episode-money');
+        for(const {label,value,level} of item.parts){
+            const track = el('i','');
+            track.style.setProperty('--level',level+'%');
+            parts.append(el('span','',label),el('bdi','',value),track);
+        }
+        card.append(parts);
+    }
     return card;
 }
 function figurePage(build,title,figures,draw){
@@ -294,7 +395,7 @@ function figurePage(build,title,figures,draw){
     body.classList.add('episode-figures');
     body.dataset.count = figures.length;
     for(const item of figures){
-        const card = figureCard(item), drawing = draw(item);
+        const card = figureCard(item), drawing = !item.parts && draw(item);
         if(drawing) card.append(drawing);
         body.append(card);
     }
@@ -319,6 +420,62 @@ function cover(build,label,title,year,bars){
 }
 const barHeight = point=>point.planned ? Math.max(4,point.percent) : 2;
 
+// Two columns to look back: what to keep, what to drop.
+function renderBack({data,t,build}){
+    const sides = back.slice(0,2).filter(([name])=>data[name]);
+    if(!sides.length) return;
+    const body = build(t('Avec le recul'));
+    body.classList.add('episode-back');
+    for(const [name,label] of sides){
+        const item = word(t(label),data[name]);
+        item.classList.add('is-'+name);
+        item.prepend(icon(name==='worked' ? 'check' : 'cross'));
+        body.append(item);
+    }
+}
+function renderWords(build,title,words){
+    if(!words.length) return;
+    const body = build(title);
+    body.classList.add('episode-words');
+    for(const {label,value} of words) body.append(word(label,value));
+}
+// One picture at a time, as large as the page.
+function renderPhotos({photos,build,title,label}){
+    for(const {url,month} of photos || []){
+        const body = build(title);
+        body.parentElement.classList.add('episode-photo');
+        const image = el('img','');
+        image.src = url;
+        image.alt = label(month);
+        body.append(image);
+        if(month) body.append(el('span','',image.alt));
+    }
+}
+// What was planned a month ago, next to what became of it.
+function renderPlan({stats,data,locale,t,build}){
+    const month = shiftMonth(stats.period,-1), lesson = data.history?.[month]?.lesson, rows = stats.goal.rows;
+    if(!lesson && !rows.length) return;
+    const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(month+'-01'));
+    const body = build(t('Le plan du mois dernier'));
+    body.classList.add('episode-next');
+    if(lesson) body.append(word(t('Ce que je voulais changer')+' · '+name,lesson));
+    if(!rows.length) return;
+    const list = el('ol','');
+    for(const row of rows){
+        const known = typeof row.success==='boolean';
+        const line = el('li',known ? row.success ? 'is-worked' : 'is-failed' : '');
+        const title = el('bdi','',row.title);
+        if(known) line.append(icon(row.success ? 'check' : 'cross'));
+        line.append(title);
+        if(row.percent!=null) line.append(el('strong','',row.percent+'%'));
+        if(known) line.append(el('span','sr-only',t(row.success ? 'Réussi' : 'Raté')));
+        list.append(line);
+    }
+    const plan = el('div','episode-plan');
+    plan.append(el('span','',t('Objectifs du mois')),list);
+    body.append(plan);
+}
+
 export function renderMonth({stats,data,locale,t,period,finale,build,statistics,notes}){
     const [month,year] = [capital(period.replace(/\s*(de\s*)?\d{4}\s*$/u,''),locale),period.match(/\d{4}/u)?.[0]];
     const alone = !month || month===period;
@@ -327,34 +484,45 @@ export function renderMonth({stats,data,locale,t,period,finale,build,statistics,
         stats.points.map(point=>({height:barHeight(point),strong:point.planned && point.done===point.planned})));
 
     const {words,figures} = episodeMetrics(stats,data,locale,t);
-    if(words.length){
-        const body = build(t('Mental'));
-        body.classList.add('episode-words');
-        for(const {label,value} of words) body.append(word(label,value));
-    }
-    statistics();
-    figurePage(build,t('Comparaisons'),figures,item=>{
-        if(!item.levels) return null;
+    renderWords(build,t('Comment je vais'),words);
+    renderPlan({stats,data,locale,t,build});
+    // In December the habits are told once, with the year.
+    statistics(finale ? ['overview'] : ['overview','details']);
+    figurePage(build,t('Le mois en chiffres'),figures,item=>{
+        if(!item.previous) return null;
         const versus = el('div','episode-versus');
-        item.levels.forEach((level,index)=>{
+        (item.levels || []).forEach(level=>{
             const track = el('i','');
             track.style.setProperty('--level',level+'%');
             versus.append(track);
-            if(index) versus.append(el('span','',item.previous));
         });
+        versus.append(el('span','',item.previous));
         return versus;
     });
-    notes();
+    notes(false);
+    renderPhotos({photos:data.photos,build,title:t('Le mois en photos'),label:()=>t('Photo')+' · '+period});
+    renderBack({data,t,build});
+    notes(true);
 }
 
-export function renderYear({stats,history,locale,t,finale,build,statistics}){
+export function renderYear({stats,data = {},history,moments,locale,t,finale,build,statistics}){
     const year = stats.period, best = Math.max(...stats.points.map(point=>point.percent || 0));
     const lastDay = new Date(Date.UTC(+stats.end.slice(0,4),+stats.end.slice(5,7),0)).toISOString().slice(0,10);
     const running = stats.current && stats.end!==lastDay ? stats.end.slice(0,7) : '';
+    const own = history[year] || {};
     cover(build,t(finale ? 'Et maintenant, l’année' : 'Bilan annuel'),year,'',
         stats.points.map(point=>({height:barHeight(point),strong:best>0 && point.percent===best})))
         .parentElement.classList.add('is-year');
-    statistics(['overview','regularity']);
+    const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'});
+    const monthName = month=>capital(name.format(new Date(month+'-01')),locale);
+    if(own.word) renderWords(build,t('Le mot de l’année'),[{label:year,value:own.word}]);
+    const moods = Object.keys(history).filter(month=>month.length===7 && month.startsWith(year) && history[month].mood).sort();
+    if(moods.length>1){
+        const body = build(t('L’année en mots'));
+        body.classList.add('episode-moods');
+        for(const month of moods) body.append(word(monthName(month),history[month].mood));
+    }
+    statistics(['overview','details']);
     figurePage(build,t('L’année en chiffres'),yearFigures(year,history,locale,t,running),item=>{
         const bars = el('div','episode-months');
         bars.setAttribute('aria-hidden','true');
@@ -365,24 +533,49 @@ export function renderYear({stats,history,locale,t,finale,build,statistics}){
         });
         return bars;
     });
-    const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'});
-    const moods = Object.keys(history).filter(month=>month.startsWith(year) && history[month].mood).sort();
-    if(moods.length>1){
-        const body = build(t('L’année en mots'));
-        body.classList.add('episode-moods');
-        for(const month of moods) body.append(word(name.format(new Date(month+'-01')),history[month].mood));
+    // The notes flagged through the year, half a year per page.
+    for(const half of [0,1]){
+        const months = moments.filter(([month])=>Number(month.slice(5))>6===Boolean(half));
+        if(!months.length) continue;
+        const body = build(t('Les moments de l’année'));
+        body.classList.add('episode-moments');
+        body.classList.toggle('is-single',months.length<2);
+        for(const [month,texts] of months){
+            const item = el('div','');
+            item.append(el('span','',monthName(month)));
+            for(const text of texts){ const line = el('p','',text); line.dir = 'auto'; item.append(line); }
+            body.append(item);
+        }
     }
-    statistics(['details']);
+    renderPhotos({photos:data.yearPhotos,build,title:t('L’année en photos'),label:monthName});
+    statistics(['goals']);
+    renderBack({data:own,t,build});
+}
+export function renderYearAhead({entry = {},year,locale,t,build}){
+    const plans = quarters.map(name=>entry[name]);
+    if(!entry.lesson && !plans.some(Boolean)) return;
+    const body = build(t('Cap sur {n}').replace('{n}',year));
+    body.classList.add('episode-ahead');
+    if(entry.lesson) body.append(word(t('Ce que je change'),entry.lesson));
+    if(!plans.some(Boolean)) return;
+    const row = el('ol','');
+    plans.forEach((text,index)=>{
+        const item = el('li',text ? '' : 'is-empty'), line = el('p','',text || '—');
+        line.dir = 'auto';
+        item.append(el('span','',quarterName(index,locale)),line);
+        row.append(item);
+    });
+    body.append(row);
 }
 
 export function renderNext({data,t,build}){
-    const body = build(t('Projection'));
+    const body = build(t('Le mois prochain'));
     if(!data.lesson && !data.goals.length){
         body.append(el('p','episode-prompt',t('Que vais-je faire différemment le mois prochain ?')));
         return;
     }
     body.classList.add('episode-next');
-    if(data.lesson) body.append(word(t('À améliorer'),data.lesson));
+    if(data.lesson) body.append(word(t('Ce que je change'),data.lesson));
     if(data.goals.length){
         const item = el('div','episode-plan');
         const list = el('ol','');

@@ -38,6 +38,8 @@
   padding-inline:.65rem; margin:-.6rem -.65rem -.4rem; border-radius:2rem;
   font-size:.8rem; font-weight:650; color:var(--frost-muted);
 }
+.pay-visibility { max-width:100%; }
+.pay-visibility span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pay-visibility .line-icon { width:1.13rem; height:1.13rem; }
 .pay-card:has(.pay-visibility) { cursor:pointer; }
 .pay-visibility { text-decoration:none; -webkit-tap-highlight-color:transparent; }
@@ -315,9 +317,6 @@
 
 .badging > .app-button { gap:.45rem; }
 .time-report p { text-wrap:balance; }
-#actionDock #noteScope button { overflow:hidden; gap:.15rem; }
-#actionDock #noteScope span { min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-#actionDock #noteScope button span { min-height:0; }
 .work-tabs { width:100%; min-width:0; }
 .work-tabs button { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:.65rem .25rem; }
 .desktop-layout .work-tabs button { padding-inline:.7rem; }
@@ -368,22 +367,10 @@ body > .time-report { display:none; }
 
 /* Work views use the day shell without its day-specific controls. */
 #dayPage:is([data-content-mode=badging],[data-content-mode=schedule]) .mobile-day-subline,
-.work-links:not(:has(button:not([hidden]))) { display:none; }
+.daily-links:not(:has(.nav-list > :not([hidden]))) { display:none; }
 #workScope { pointer-events:auto; min-width:0; }
 #workScope[hidden] { display:none; }
 #workScope .work-tabs { user-select:none; -webkit-user-select:none; }
-#actionDock #workScope { max-height:min(48dvh,21rem); overflow-y:auto; scrollbar-width:none; border-radius:2rem; }
-#actionDock :is(#workScope,#workFilter) .work-tabs {
-  width:var(--dock-size); height:min(45dvh,calc(var(--mode-count)*6.8rem));
-  min-height:calc(var(--mode-count)*3rem); grid-template-columns:1fr;
-  grid-template-rows:repeat(var(--mode-count),minmax(0,1fr)); touch-action:pan-x;
-}
-#actionDock :is(#workScope,#workFilter) .work-tabs::before {
-  width:auto; inset-inline:.2rem; bottom:auto; height:calc((100% - .4rem)/var(--mode-count));
-  transform:translate3d(0,calc(var(--mode-position,0)*100%),0);
-}
-#actionDock :is(#workScope,#workFilter) button { writing-mode:vertical-rl; padding:.35rem 0; min-height:0; font-size:.75rem; }
-#actionDock:has(#workScope:not([hidden])) #burgerBtn { translate:0; }
 .schedule-date { text-transform:capitalize; }
 .schedule-hint { color:var(--frost-muted); text-align:center; font-size:.8rem; }
 .schedule-key {
@@ -409,7 +396,6 @@ body > .time-report { display:none; }
 .desktop-layout .schedule-grid.week { --day-width:5rem; }
 .desktop-layout .schedule-slot { padding-inline:.25rem; }
 .desktop-layout .schedule-slot small { font-size:.65rem; }
-#actionDock #workScope:has(button:nth-child(5)) .work-tabs { touch-action:pan-y; }
 
 .pay-card.can-share > :first-child { grid-area:1/1; align-self:center; }
 .pay-card .share-pay {
@@ -421,18 +407,6 @@ body > .time-report { display:none; }
 #actionDock .erase-notes span { display:none; }
 .schedule-scroll { touch-action:pinch-zoom; }
 #workFilter { pointer-events:auto; min-width:0; }
-#actionDock #workFilter .work-tabs { height:var(--toggle-h); user-select:none; -webkit-user-select:none; }
-/* A second switch, for several jobs or schedules, shares the column. The first one keeps
-   its place and size, except on a screen too short for both. */
-#actionDock:has(#workFilter:not([hidden])) #workScope { max-height:38dvh; }
-#actionDock:has(#workFilter:not([hidden])) #workScope .work-tabs { height:min(38dvh,calc(var(--mode-count)*8rem)); }
-@media(max-height:759px) { #actionDock:has(#workFilter:not([hidden])) #workScope .work-tabs { height:min(32dvh,calc(var(--mode-count)*8rem)); } }
-@media(max-height:699px) { #actionDock:has(#workFilter:not([hidden])) #workScope .work-tabs { height:min(32dvh,calc(var(--mode-count)*5rem)); } }
-@media(max-height:600px) { #actionDock:has(#workScope:not([hidden],.is-leaving)) { --toggle-h:clamp(8.5rem,26dvh,14rem); } }
-/* Undo needs its place too: the second switch gives some of its height, then the first on a short phone. */
-@media(min-height:680px) and (max-height:759px) { #actionDock:has(#dockCapsule:not([data-steps="0"])):has(#workFilter:not([hidden])) #workScope .work-tabs { height:calc(var(--mode-count)*5rem); } }
-@media(max-height:679px) { #actionDock:has(#dockCapsule:not([data-steps="0"])):has(#workFilter:not([hidden])):has(#workScope:not([hidden],.is-leaving)) { --toggle-h:clamp(8.5rem,26dvh,14rem); } }
-#actionDock #workFilter button { font-size:clamp(.65rem,1.42dvh,.75rem); }
 
 :root:not(.desktop-layout) .work-panel { --gutter:var(--dock-size); padding-inline:var(--gutter); }
 :root:not(.desktop-layout) .schedule-frame { margin:0; direction:ltr; }
@@ -470,14 +444,6 @@ body > .time-report { display:none; }
 .mode-wheel button span { height:100%; width:100%; display:flex; align-items:center; justify-content:center; gap:.7rem; mask-image:linear-gradient(transparent,#000 25%,#000 75%,transparent); }
 .mode-wheel.is-scrubbing > button { background:var(--success-bg); color:var(--success-ink); }
 .mode-wheel.is-scrubbing span::before,.mode-wheel.is-scrubbing span::after { opacity:.85; }
-@media(max-height:600px){
-  #actionDock:has(.expand-schedule) #workScope .work-tabs { height:min(29dvh,calc(var(--mode-count)*5rem)); }
-  #actionDock:has(#workFilter:not([hidden])) { max-height:calc(100dvh - 2rem); overflow-y:auto; scrollbar-width:none; pointer-events:auto; }
-  #actionDock > * { flex-shrink:0; }
-  /* The column scrolls if it must; the menu always stays in reach. */
-  #actionDock:has(#workFilter:not([hidden])) > #burgerBtn { position:sticky; top:0; z-index:1; }
-}
-
 .schedule-slot[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent); }
 /* Allow the last row to scroll clear of the shared selection toolbar. */
 .schedule-scroll.selecting::after { content:""; display:block; height:4.5rem; }

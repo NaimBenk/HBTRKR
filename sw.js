@@ -34,6 +34,7 @@ const SHELL = [
     './src/motion.mjs',
     './src/notebook.mjs',
     './src/notes-ui.mjs',
+    './src/photos.mjs',
     './src/picker.mjs',
     './src/prayer-ui.mjs',
     './src/prayer.mjs',

@@ -15,7 +15,7 @@ export function syncErrorMessage(error){
         return 'Le quota Firebase du jour est atteint. Tes changements restent sur cet appareil et partiront automatiquement après la remise à zéro du quota.';
     }
     if(code === 'invalid-argument' || code.endsWith('/invalid-argument')){
-        return 'Le serveur refuse cette modification, sans doute parce que le calendrier est trop volumineux. Tout reste sur cet appareil : archive tes anciennes tâches depuis Options → Stockage estimé.';
+        return 'Le serveur refuse cette modification, sans doute parce que le calendrier est trop volumineux. Tout reste sur cet appareil : archive tes anciennes tâches depuis Options → Données.';
     }
     if(typeof error === 'string') return error;
     return 'Le serveur est temporairement inaccessible. Les changements locaux sont conservés et l’envoi sera retenté automatiquement.';

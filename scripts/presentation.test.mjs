@@ -20,7 +20,7 @@ test('figures compare with the last earlier month that has them, never with a mi
     assert.equal(result.steps.delta,'+10 par jour');
     assert.equal(result.surahs.delta,undefined);
     assert.equal(result.balance,undefined);
-    assert.deepEqual(result.words.map(({name,value})=>[name,value]),[['mood','Calm'],['lesson','Dormir']]);
+    assert.deepEqual(result.words.map(({name,value})=>[name,value]),[['mood','Calm']]);
 });
 
 test('a running month never reports a drop on an unfinished total',()=>{
@@ -30,10 +30,18 @@ test('a running month never reports a drop on an unfinished total',()=>{
     assert.equal(result.sport.value,'0');
     assert.equal(result.steps.delta,'+100 par jour');
     assert.equal(result.balance.value,'-€200');
+    assert.deepEqual(result.balance.parts.map(({label,value,level})=>[label,value,level]),[['Revenus','€300',60],['Dépenses','€500',100]]);
+    assert.equal(result.income,undefined);
     // Spending less is the good direction.
     const done=metrics({period:'2028-02',end:'2028-02-29'},{expenses:300,history});
     assert.equal(done.expenses.tone,'is-up');
     assert.deepEqual(metrics({period:'2028-02',end:'2028-02-29'},{}),{words:[],names:[]});
+});
+
+test('the record of a year is never read as the month before',()=>{
+    const history={'2026':{word:'Élan',lesson:'Dormir'},'2026-11':{sport:4}};
+    assert.match(metrics({period:'2026-12',end:'2026-12-31'},{sport:6,history}).sport.previous,/^4 · Nov 2026/);
+    assert.deepEqual(yearFigures('2026',history,'en-GB',s=>s).map(item=>item.name),['sport']);
 });
 
 test('presentation breaks at paragraphs, then sentences, then whole words',()=>{
@@ -85,6 +93,7 @@ test('the year adds up its months, names the best one and only compares months k
     assert.equal(income.delta,'+€200');
     assert.equal(expenses.note,'€750 par mois');
     assert.equal(full.balance.value,'-€0.50');
+    assert.deepEqual(full.balance.parts.map(part=>part.value),['€1,300','€1,300.50']);
     assert.equal(full.balance.bars[0].below,true);
     assert.equal(steps,undefined);
     assert.deepEqual(year('2030'),{});
