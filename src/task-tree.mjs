@@ -1,3 +1,15 @@
+// Twelve letters and digits: as unique in practice as a 36-character UUID (62^12
+// combinations) for a third of the room, in every task, note and link to it.
+const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+export function shortId(){
+    let id = '';
+    // Skip the last bytes so that every character is equally likely.
+    while(id.length < 12) for(const byte of crypto.getRandomValues(new Uint8Array(16))){
+        if(byte < 248 && id.length < 12) id += letters[byte%62];
+    }
+    return id;
+}
+
 // Both notebooks and task lists allow two levels below a root. A bounded
 // walk also rejects cycles, missing links and parents on a different day.
 const maxDepth = 2;

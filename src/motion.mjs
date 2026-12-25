@@ -68,22 +68,12 @@ export function morphPanel(panel,button,open,content=[]){
     morphs.set(panel,morph);
     return morph;
 }
-function dayRows(list){
-    const rows=list.querySelector('.notes-list:not(:empty)')?.children || list.children;
-    const visible=[];
-    for(let i=0;i<rows.length && visible.length<12;i++){
-        if(!rows[i].hidden) visible.push(rows[i]);
-    }
-    return visible;
-}
-
 export function slidePage(list,title,step,vertical=false){
     enter(list,Math.sign(step),vertical);
     enter(title,Math.sign(step),vertical);
 }
 
 // Keep the list legible when the next tick arrives before the previous one settles.
-// A short, capped offset between rows suggests momentum without trailing the dial.
 export function pullDay(list,title,step,{daily=false,vertical=false,elapsed=Infinity}){
     if(reduced.matches || document.hidden) return;
     // Chronological navigation is physical, including in an RTL interface.
@@ -94,17 +84,12 @@ export function pullDay(list,title,step,{daily=false,vertical=false,elapsed=Infi
     const distance = (vertical ? 22 : 32) + speed*(vertical ? 12 : 18);
     const translate = n=>vertical ? 'translate3d(0,'+sign*n+'px,0)' : 'translate3d('+sign*n+'px,0,0)';
     move(title,[{transform:translate(9),opacity:1},{transform:'none',opacity:1}],145);
-    const rows = dayRows(list);
-    const stagger = Math.min(5,32/Math.max(1,rows.length-1));
-    const stretch = vertical ? ' scaleY(1.015)' : ' scaleX(1.025)';
-    const frames = [
-        {transform:translate(distance)+stretch,opacity:.88},
+    // One surface: every row moves, however long the list, for the price of one layer.
+    move(list,[
+        {transform:translate(distance),opacity:.86},
         {transform:translate(-1.25),opacity:1,offset:.9},
         {transform:'none',opacity:1}
-    ];
-    for(let i=0;i<rows.length;i++){
-        move(rows[i],frames,205-speed*35)?.effect.updateTiming({delay:i*stagger,fill:'backwards'});
-    }
+    ],205-speed*35);
 }
 
 export function enter(element, direction = 0, vertical = false){
@@ -112,18 +97,6 @@ export function enter(element, direction = 0, vertical = false){
     const x = direction * (document.documentElement.dir === 'rtl' ? -1 : 1);
     const from = vertical ? 'translate3d(0,'+direction*22+'px,0)' :
         x ? 'translate3d('+x*22+'px,0,0)' : 'translate3d(0,10px,0)';
-    if(element.id === 'dayHabitsList'){
-        const rows = dayRows(element);
-        // Keep stagger and compositor work bounded on large notebooks.
-        if(rows.length){
-            const step = Math.min(16,150/Math.max(1,rows.length-1));
-            for(let i=0;i<rows.length;i++){
-                move(rows[i],[{opacity:.08,transform:from+' scale(.988)'},{opacity:1,transform:'none'}],260)
-                    ?.effect.updateTiming({delay:i*step,fill:'backwards'});
-            }
-            return;
-        }
-    }
     move(element,[{opacity:.15,transform:from},{opacity:1,transform:'none'}],255);
 }
 export function feedback(element){

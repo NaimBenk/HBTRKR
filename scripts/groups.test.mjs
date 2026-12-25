@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { groupOf, toggleSelection, selectionHead } from '../src/selection.mjs';
+import { shortId } from '../src/task-tree.mjs';
 import { yearTrophies, goalNotes, goalPatch, validYearGoals } from '../src/year-goals.mjs';
-import { goalsByMonth, normalizeMonthlyGoals, updateGoals } from '../src/monthly-goals.mjs';
+import { forgetHabit, goalsByMonth, normalizeMonthlyGoals, updateGoals } from '../src/monthly-goals.mjs';
 
 const row = (id,kind='task',parentId)=>({id,name:id,kind,...(parentId ? {parentId} : {})});
 const rows = [row('Maison','separator'),row('courses'),row('ménage'),row('cuisine','task','ménage'),row('four','task','cuisine'),
@@ -58,4 +59,22 @@ test('no stylesheet makes the browser recalculate the whole page for one change'
         // ":has(…) > *" and its positional cousins invalidate every element of the document.
         assert.doesNotMatch(css,/:root[^{},]*:has\([^{}]*\)[^{},]*\s(?:>\s*)?(?:\*|:first-child|:last-child|:not\()/,file+'.css');
     }
+});
+
+test('forgetting a habit removes its stars, reviews and achievements, and nothing else',()=>{
+    const review = {g:{success:true,carry:true},k:{success:false,carry:false}};
+    const plans = normalizeMonthlyGoals({'2026-01':{entries:[{id:'g',title:'Sport',habitId:'h1'},{id:'k',title:'Lire',habitId:'h2'}],review},
+        '2026-02':{review:{g:{success:true,carry:true}}},'2026-03':{review:{g:{success:true}},hidden:['g']}});
+    const left = forgetHabit(plans,{id:'h1',name:'Sport'});
+    assert.deepEqual(left['2026-01'].entries.map(entry=>entry.id),['k']);
+    assert.deepEqual(Object.keys(left['2026-01'].review),['k']);
+    assert.equal(left['2026-03'].hidden,undefined);
+    assert.deepEqual(goalsByMonth(left,'2026-03').achievements,[]);
+    assert.equal(forgetHabit(plans,{id:'zz',name:'Autre'}),plans);
+});
+
+test('short ids are unique, compact and accepted everywhere an id is stored',()=>{
+    const all = new Set(Array.from({length:20000},shortId));
+    assert.equal(all.size,20000);
+    for(const id of all) assert.match(id,/^[a-zA-Z0-9]{12}$/);
 });

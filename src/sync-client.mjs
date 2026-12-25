@@ -1,5 +1,5 @@
 import { WRITER_VERSION, equal, habitId, isCheck, changesBetween, inverseChanges, applyChanges, clone } from './sync-model.mjs';
-import { checkStorage } from './firestore-storage.mjs';
+import { checkStorage, encodeDocument } from './firestore-storage.mjs';
 import { retryDelay } from './sync-errors.mjs';
 
 // Every unacknowledged batch has its own immutable localStorage key. Two tabs
@@ -152,7 +152,11 @@ export class SyncClient {
         if(confirmed){
             // Cache is disposable; failure to cache must not lose a pending operation.
             try {
-                if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) this.write('cache-v4', this.remote);
+                if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) {
+                    // The wire format, without the defaults every reader restores.
+                    this.write('cache-v4',encodeDocument(this.remote));
+                    this.storage.removeItem(this.prefix+'cache');
+                }
                 if(remote._writerVersion === WRITER_VERSION) this.verifiedRevision = remote._rev;
             } catch { this.onStatus('error', 'Le stockage local est plein. Exporte une sauvegarde.'); }
         }

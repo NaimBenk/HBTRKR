@@ -1,3 +1,69 @@
+import { icon } from './icons.mjs';
+
+// Every window grows out of the control that opened it and returns there, like the
+// menu does. The gesture itself is CSS (controls.css); this only says where it starts.
+let pressed = null;
+globalThis.document?.addEventListener?.('click',event=>{
+    const control = event.target.closest?.('button,summary,a,label,[role=button]');
+    const box = control?.getBoundingClientRect();
+    pressed = box?.width ? {box,at:performance.now()} : null;
+},true);
+
+export function popupOrigin(element){
+    const box = pressed && performance.now()-pressed.at < 900 ? pressed.box : null;
+    const values = box ? {x:box.left+box.width/2,y:box.top+box.height/2,w:box.width,h:box.height} : {};
+    for(const key of ['x','y','w','h']){
+        if(box) element.style.setProperty('--pop-'+key,Math.round(values[key])+'px');
+        else element.style.removeProperty('--pop-'+key);
+    }
+}
+export function openPopup(dialog){
+    if(dialog.open) return;
+    popupOrigin(dialog);
+    dialog.showModal();
+}
+// A window that empties or removes itself waits until it is out of sight.
+export const afterClose = run => setTimeout(run,320);
+
+// The site's own question, instead of the browser's. Resolves to true or false.
+export function askConfirm({title,text = '',action,cancel,symbol = 'trash',danger = true}){
+    const make = (tag,className,label)=>{
+        const node = document.createElement(tag);
+        if(className) node.className = className;
+        if(label) node.textContent = label;
+        return node;
+    };
+    const dialog = make('dialog','glass work-dialog confirm-dialog'+(danger ? ' is-danger' : ''));
+    dialog.setAttribute('role','alertdialog');
+    dialog.setAttribute('aria-labelledby','confirmTitle');
+    const mark = make('div','confirm-mark');
+    mark.append(icon(symbol));
+    const heading = make('h2','',title);
+    heading.id = 'confirmTitle';
+    const actions = make('footer');
+    const no = make('button','app-button',cancel), yes = make('button','app-button '+(danger ? 'work-danger' : 'app-button--primary'),action);
+    no.type = yes.type = 'button';
+    actions.append(no,yes);
+    dialog.append(mark,heading);
+    if(text){
+        const body = make('p','frost-muted',text);
+        body.id = 'confirmText';
+        dialog.setAttribute('aria-describedby','confirmText');
+        dialog.append(body);
+    }
+    dialog.append(actions);
+    document.body.append(dialog);
+    dismissOutside(dialog);
+    return new Promise(resolve=>{
+        let answer = false;
+        yes.onclick = ()=>{ answer = true; dialog.close(); };
+        no.onclick = ()=>dialog.close();
+        dialog.addEventListener('close',()=>{ resolve(answer); afterClose(()=>dialog.remove()); },{once:true});
+        openPopup(dialog);
+        no.focus({preventScroll:true});
+    });
+}
+
 // Both ends of a click must land outside. Dragging out of an editor keeps it open.
 export function dismissOutside(dialog,dismiss=()=>dialog.close()){
     function outside(event){

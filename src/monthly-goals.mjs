@@ -51,6 +51,26 @@ export function unstarFrom(plans,habit,month){
     return next;
 }
 
+// Permanently forget a habit: its stars, reviews and achievements, in every month.
+export function forgetHabit(plans,habit){
+    const name = habit.name.toLocaleLowerCase('fr-FR');
+    const ids = new Set();
+    for(const plan of Object.values(plans || {})) for(const entry of plan.entries || []){
+        if(entry.habitId ? entry.habitId === habit.id : entry.title.toLocaleLowerCase('fr-FR') === name) ids.add(entry.id);
+    }
+    if(!ids.size) return plans;
+    return Object.fromEntries(Object.entries(plans).map(([month,plan])=>{
+        const next = {...plan,entries:(plan.entries || []).filter(entry=>!ids.has(entry.id)),
+            review:Object.fromEntries(Object.entries(plan.review || {}).filter(([id])=>!ids.has(id)))};
+        for(const key of ['dismissed','hidden']){
+            const left = (plan[key] || []).filter(id=>!ids.has(id));
+            if(left.length) next[key] = left;
+            else delete next[key];
+        }
+        return [month,next];
+    }));
+}
+
 export function goalsByMonth(plans, through, habits){
     const byId = new Map((habits || []).map(h=>[h.id,h]));
     const periods = new Map(), achievements = new Map();

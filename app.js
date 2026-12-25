@@ -10,15 +10,15 @@ import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
-import { dismissOutside } from './src/dialog.mjs';
+import { afterClose, askConfirm, dismissOutside, openPopup, popupOrigin } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
 import { SyncClient } from './src/sync-client.mjs';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage, retryDelay } from './src/sync-errors.mjs';
-import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, taskParent, treeActions } from './src/task-tree.mjs';
-import { normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
+import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, shortId, taskParent, treeActions } from './src/task-tree.mjs';
+import { forgetHabit, normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
 import { gestureAction, gestureLabels, colorPalettes, darkPalettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
@@ -598,6 +598,7 @@ function requestTextInput({ title, description = '', value = '', placeholder = '
     textInputMultilineHint.classList.toggle('hidden', !listInput);
     if(multiline) textInputMultiline.setAttribute('aria-label',listInput ? t('Liste de tâches') : title);
     textInputConfirm.textContent = confirmLabel;
+    popupOrigin(textInputModal);
     textInputModal.classList.remove('hidden');
     textInputModal.classList.add('flex');
     // Focus within the original tap so mobile keyboards open on the first attempt.
@@ -683,7 +684,7 @@ fileInput.addEventListener('change', async (e) => {
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
     const question=t('Remplacer les données actuelles par cette sauvegarde ?');
-    if(!window.confirm([question,backupSummary(normalized)].filter(Boolean).join('\n\n'))){
+    if(!await askConfirm({title:question,text:backupSummary(normalized) || '',action:t('Remplacer'),cancel:t('Annuler'),symbol:'download'})){
         fileInput.value='';
         return;
     }
@@ -1044,6 +1045,7 @@ menuInstall.onclick = async () => {
         if(choice.outcome === 'accepted') showToast(t('Installation lancée.'));
         return;
     }
+    popupOrigin(modalInstall);
     modalInstall.classList.remove('hidden');
     modalInstall.classList.add('flex');
     requestAnimationFrame(()=>closeInstall?.focus({ preventScroll:true }));
@@ -1627,8 +1629,7 @@ const taskStatusLabel = {
 };
 
 function makeTaskId(){
-    if(globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-    return `task-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    return shortId();
 }
 
 function findTaskNameConflict(name, dateKey, parentId, excludedTask = null){
@@ -2051,8 +2052,8 @@ function toggleHabitSelection(habit,date,range = false,all = false){
             }
         },!next]);
     }
-    actions.push(['trash','Supprimer à partir de cette date',()=>{
-        if(!single && !window.confirm(t('Supprimer ces habitudes à partir de cette date ?'))) return;
+    actions.push(['trash','Supprimer à partir de cette date',async ()=>{
+        if(!single && !await askConfirm({title:t('Supprimer ces habitudes à partir de cette date ?'),action:t('Supprimer'),cancel:t('Annuler')})) return;
         clearHabitSelection();
         deleteHabitsFromDate(selected,date,refresh);
     }]);
@@ -4853,13 +4854,13 @@ async function displayRecap(period, config, focus){
     }
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes,
         answer:(question,text)=>answerPrompt(stats,config,question,text)});
+    if(root.classList.contains('hidden')) popupOrigin(root);
     root.classList.remove('hidden');
     root.classList.add('flex');
     config.presentation.update(stats,data.monthlyNotes || {});
     config.syncLabels();
     config.syncSteps();
     if(focus){
-        enter(root.querySelector('.summary-card'));
         host.querySelector('[data-view=overview]')?.classList.add('play-chart');
         host.scrollTop = 0;
         requestAnimationFrame(() => closeBtn.focus({preventScroll:true}));
@@ -4918,6 +4919,7 @@ addHabitBtn.onclick = ()=>{
     const date = !dayPage.classList.contains('hidden') ? focusedDateKey : expandedMonthFocusDateKey || monthStart;
     habitEditor.reset(date || formatDateKey(new Date()),data.habits.filter(habit=>habit.deletedAt));
     dialogOpeners.set(modalAddHabit,document.activeElement);
+    popupOrigin(modalAddHabit);
     modalAddHabit.classList.remove('hidden');
     modalAddHabit.classList.add('flex');
     document.getElementById('habitNameInput').focus({preventScroll:true});
@@ -5046,6 +5048,7 @@ const forgotPassword = document.getElementById('forgotPassword');
 bindInputEnterSubmit(authForm, authSubmit);
 
 const showAuthModal = () => {
+    popupOrigin(authModal);
     authModal.classList.remove('hidden');
     authModal.classList.add('flex');
     requestAnimationFrame(() => (authEmail.value ? authPass : authEmail).focus());
@@ -5355,9 +5358,8 @@ menuStudio.onclick=()=>{
     frame.title=t('Studio OBS');
     frame.src='./src/studio.html?month='+(month || formatDateKey(new Date()).slice(0,7));
     studioDialog.append(frame);
-    studioDialog.onclose=()=>frame.remove();
-    studioDialog.showModal();
-    enter(studioDialog);
+    studioDialog.onclose=()=>afterClose(()=>frame.remove());
+    openPopup(studioDialog);
 };
 menuPlans.prepend(icon('calendar'));
 menuPlans.onclick = ()=>{ closeNavPanel(); if(initialSynced) workUI.managePlans(); };
@@ -5447,6 +5449,24 @@ const goalUI = createGoalUI({
     readHabits:() => data.habits,
     progress:month => recapStats(month).goal.rows,
     rates:month => new Map(recapStats(month).rows.map(row=>[row.habit.id,row])),
+    validations:habit => Object.values(data.completions).filter(day=>Object.hasOwn(day,habit.name)).length,
+    eraseHabit:async habit => {
+        if(!initialSynced || !data.habits.some(item=>item.id === habit.id)) return false;
+        clearHabitSelection();
+        data.habits = data.habits.filter(item=>item.id !== habit.id);
+        const completions = {};
+        for(const [date,day] of Object.entries(data.completions)){
+            const {[habit.name]:gone,...left} = day;
+            if(Object.keys(left).length) completions[date] = left;
+        }
+        data.completions = completions;
+        if(data.monthlyGoals) data.monthlyGoals = forgetHabit(data.monthlyGoals,habit);
+        clearAllCaches();
+        if(!await persistDebounced(0)) return false;
+        renderVisibleDataAfterFullChange();
+        showToast(t('Habitude supprimée. La flèche retour permet encore d’annuler.'));
+        return true;
+    },
     yearTrophies:() => yearTrophies(data.yearGoals),
     hideYearTrophy:async (id,hidden) => {
         const goal = data.yearGoals?.[id];

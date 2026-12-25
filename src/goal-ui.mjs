@@ -1,6 +1,6 @@
 import { stylePicker } from './picker.mjs';
 import { icon } from './icons.mjs';
-import { dismissOutside } from './dialog.mjs';
+import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { shiftMonth, goalsByMonth, nextGoalPrompt, updateGoals, hasHabitPeriod } from './monthly-goals.mjs';
 
 function node(tag, label, className){
@@ -10,7 +10,7 @@ function node(tag, label, className){
     return element;
 }
 
-export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, rates = () => new Map(), yearTrophies = () => [], hideYearTrophy, enabled, savePlan, createId }){
+export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabel, monthName, readPlans, readHabits, progress, rates = () => new Map(), validations = () => 0, eraseHabit, yearTrophies = () => [], hideYearTrophy, enabled, savePlan, createId }){
     const prompted = new Set();
     dismissOutside(dialog,()=>{
         const form = dialog.querySelector('form');
@@ -75,7 +75,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         form.append(header, body, feedback);
         if(save) form.append(actions);
         dialog.replaceChildren(form);
-        if(!dialog.open) dialog.showModal();
+        openPopup(dialog);
         (form.querySelector('input[type=checkbox],.goal-review .choice-trigger,select:not([hidden])') || close).focus({preventScroll:true});
     };
 
@@ -108,8 +108,30 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             const score = scores.get(habit.id);
             if(score?.planned) label.append(node('bdi',score.done+' / '+score.planned,'goal-choice-rate'));
             check.addEventListener('change',()=>count());
-            (resume ? archived : choices).append(label);
+            if(resume && eraseHabit){
+                const row = node('div',null,'goal-archived');
+                const erase = node('button',null,'note-action');
+                erase.type = 'button';
+                erase.title = t('Supprimer définitivement');
+                erase.setAttribute('aria-label',erase.title+' · '+habit.name);
+                erase.append(icon('trash'));
+                erase.onclick = ()=>forget(habit);
+                row.append(label,erase);
+                archived.append(row);
+            } else (resume ? archived : choices).append(label);
             options.push({check,habit,goal,resume});
+        }
+        async function forget(habit){
+            const count = validations(habit);
+            const sure = await askConfirm({title:t('Supprimer « {name} » et son historique ?').replace('{name}',habit.name),
+                text:(count ? count+' '+t('validations')+'. ' : '')+t('Elle disparaîtra de tes bilans, de tes objectifs et de tes réussites, sur tous tes appareils.'),
+                action:t('Supprimer'),cancel:t('Annuler')});
+            if(!sure || !await eraseHabit(habit) || !dialog.open) return;
+            drafts.delete(month);
+            setup(month,fixedMonth);
+            const list = dialog.querySelector('.archived-choices');
+            if(list) list.open = true;
+            (list?.querySelector('summary') || dialog.querySelector('.close-button')).focus({preventScroll:true});
         }
         const body = node('div',null,'goal-setup');
         if(archived.children.length > 1) choices.append(archived);

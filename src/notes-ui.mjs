@@ -1,9 +1,9 @@
 import { treeRows, revealParent } from './disclosure.mjs';
-import { selectedTaskGroup, treeActions } from './task-tree.mjs';
+import { selectedTaskGroup, shortId, treeActions } from './task-tree.mjs';
 import { copyAction, renderActions, selectionActions, toggleSelection, selectionHead, allAction } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { dismissOutside } from './dialog.mjs';
+import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { animateOrder, enter, move, swipeBounds, swipeExit } from './motion.mjs';
 
 function el(tag, name, text){
@@ -135,7 +135,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             }
             else {
                 const entries = parseNotes(input.value,!format.hidden && format.dataset.selectedMode === 'reflection',
-                    goals ? ()=>month+'-'+crypto.randomUUID() : undefined);
+                    goals ? ()=>month+'-'+shortId() : undefined);
                 id = entries[0].id;
                 list.push(...entries);
             }
@@ -158,7 +158,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             else if(!save.disabled) form.requestSubmit();
         });
         save.disabled = !valid();
-        dialog.showModal();
+        openPopup(dialog);
         input.focus();
         enter(form);
     }
@@ -199,7 +199,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
         section.append(list,empty,hint);
         const erase = temporary && control('trash',t('Tout effacer'),async ()=>{
-            if(window.confirm(t('Effacer toutes les notes temporaires ?'))) await save([],null);
+            if(await askConfirm({title:t('Effacer toutes les notes temporaires ?'),action:t('Tout effacer'),cancel:t('Annuler')})) await save([],null);
         },true);
         if(erase){
             erase.classList.add('erase-notes');

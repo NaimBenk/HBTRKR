@@ -1319,21 +1319,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
     </header>
   </dialog>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
-  <dialog id="welcome" class="glass work-dialog" aria-labelledby="welcomeTitle">
-    <header class="work-row">
-      <h2 id="welcomeTitle" tabindex="-1"></h2>
-      <button type="button" class="close-button" aria-label="Fermer"></button>
-    </header>
-    <div id="welcomeChoices">
-      <p>Choisis un ou plusieurs modes. Tu pourras les modifier dans les options.</p>
-      <div class="welcome-modes" role="group" aria-labelledby="welcomeTitle"></div>
-    </div>
-    <div id="welcomeTips" hidden></div>
-    <footer>
-      <button type="button" id="skipWelcome" class="app-button">Passer le tuto</button>
-      <button type="button" id="nextWelcome" class="app-button app-button--primary">Continuer</button>
-    </footer>
-  </dialog>
+  <dialog id="welcome" class="glass work-dialog" aria-labelledby="welcomeTitle"></dialog>
 
   <script type="module" src="./app.js?v=20261218-3"></script>
 </body>

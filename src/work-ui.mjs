@@ -1,5 +1,5 @@
 import { icon } from './icons.mjs';
-import { dismissOutside } from './dialog.mjs';
+import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
 import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
@@ -38,7 +38,9 @@ const minuteNow = ()=>{
     const date = new Date();
     return date.getHours()*60+date.getMinutes();
 };
-const duration = minutes => timeText(minutes).replace(':',' h ');
+// Marks keep a duration in reading order inside Arabic text.
+const isolate = text => globalThis.document?.dir === 'rtl' ? '\u2066'+text+'\u2069' : text;
+const duration = minutes => isolate(timeText(minutes).replace(':',' h '));
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
     ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
@@ -154,8 +156,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             save.disabled = false;
         }
         if(before && removable){
-            const remove = action(t('Supprimer'),()=>{
-                if(window.confirm(t('Supprimer cet élément ?'))) commit(null);
+            const remove = action(t('Supprimer'),async ()=>{
+                if(await askConfirm({title:t('Supprimer cet élément ?'),action:t('Supprimer'),cancel:t('Annuler')})) commit(null);
             },'trash','app-button work-danger');
             footer.append(remove);
         }
@@ -177,7 +179,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 else commit(value);
             };
             dialog.replaceChildren(form);
-            dialog.showModal();
+            openPopup(dialog);
             fields.querySelector('input,select,textarea')?.focus({preventScroll:true});
         }
         return {field,fields,show};
@@ -354,7 +356,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const free = [0,1,2].find(i=>!choices.some(([n])=>n===i));
         if(free!==undefined) box.append(action(t('Nouveau planning'),()=>edit(free,t('Planning')+' '+(free+1)),'add'));
         dialog.replaceChildren(box);
-        dialog.showModal();
+        openPopup(dialog);
     }
 
     function manageJobs(){
@@ -371,57 +373,99 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         }
         box.append(action(t('Nouvel emploi'),()=>{ dialog.close(); editJob(); },'add'));
         dialog.replaceChildren(box);
-        dialog.showModal();
+        openPopup(dialog);
     }
 
     function report(period,days,salary=false){
         const sheet = el('article','time-report');
         const title = el('h2','',dateLabel(period+'-01',{month:'long',year:'numeric'}));
         title.id = 'workTitle';
-        const tools = el('header','report-tools');
-        tools.append(title);
-        const table = el('table');
-        const line = (values,tag='td')=>{
-            const row = table.insertRow();
-            for(const value of values) row.append(el(tag,'',value));
-        };
-        line(['Date','Arrivée','Sortie','Pause','Total'].map(t),'th');
-        const shifts = [];
-        for(const [date,entries] of days){
-            const label = dateLabel(date,{weekday:'short',day:'numeric'});
-            for(const [,s] of entries){
-                shifts.push(s);
-                line([label+(payPercent(s)!==100?' '+times(payPercent(s)):''),timeText(s.start),timeText(s.end)+(s.end<s.start?' +1':''),timeText(s.pause),timeText(paySummary([s]).total)]);
-            }
+        const shifts = [], weeks = new Map();
+        for(const [date,entries] of days) for(const [,shift] of entries){
+            const monday = offsetDate(date,-weekday(date));
+            if(!weeks.has(monday)) weeks.set(monday,[]);
+            weeks.get(monday).push(shift);
+            shifts.push(shift);
         }
-        const total = paySummary(shifts);
-        const summary = el('div','report-summary');
+        const total = paySummary(shifts), worked = new Set(shifts.map(shift=>shift.date)).size;
+        const count = worked+' '+t(worked > 1 ? 'jours travaillés' : 'jour travaillé');
         const lines = [title.textContent];
-        function metric(label,value){
-            const cell = el('div');
-            cell.append(el('span','',label),el('strong','',value));
-            summary.append(cell);
-            lines.push(label+' · '+value);
-        }
-        sheet.append(summary);
-        metric(t('Total'),duration(total.total));
+
+        // The figure that matters, large, then how it was reached.
+        const lead = el('div','report-lead');
+        lead.append(el('span','',t(salary ? 'Salaire estimé' : 'Heures travaillées')),
+            el('strong','',salary ? money(total.pay) : duration(total.total)),
+            el('small','',salary ? duration(total.total)+' · '+count : count));
+        lines.push(lead.children[0].textContent+' · '+lead.children[1].textContent,lead.children[2].textContent);
+        sheet.append(lead);
         if(salary){
-            metric(t('Salaire'),money(total.pay));
-            if(shifts.some(s=>s.terms.hoursOnly)){
-                const note=t('Les heures sans tarif sont exclues de la paye.');
-                sheet.append(el('p','',note));
+            const paid = shifts.filter(shift=>!shift.terms.hoursOnly);
+            const plain = paySummary(paid.map(shift=>({...shift,holiday:false})));
+            const single = key => new Set(paid.map(shift=>shift.terms[key])).size === 1 ? ' × '+money(paid[0].terms[key]) : '';
+            const list = el('dl','report-steps');
+            const step = (label,detail,value)=>{
+                const row = el('div');
+                const name = el('dt','',t(label));
+                if(detail) name.append(el('small','',detail));
+                row.append(name,el('dd','',money(value)));
+                list.append(row);
+                lines.push(t(label)+(detail ? ' · '+detail : '')+' · '+money(value));
+            };
+            if(plain.regular) step('Heures normales',duration(plain.regular)+single('rate'),plain.basePay);
+            if(plain.night) step('Heures majorées',duration(plain.night)+single('premium'),plain.nightPay);
+            if(total.pay !== plain.pay) step('Jours fériés','',total.pay-plain.pay);
+            if(list.children.length > 1) sheet.append(list);
+            if(paid.length !== shifts.length){
+                const note = t('Les heures sans tarif sont exclues de la paye.');
+                sheet.append(el('p','frost-muted',note));
                 lines.push(note);
             }
         }
+        const table = el('table');
+        const head = table.createTHead().insertRow();
+        for(const label of ['Date','Horaires','Heures',...(salary ? ['Montant'] : [])]){
+            const cell = el('th','',t(label));
+            cell.scope = 'col';
+            head.append(cell);
+        }
+        for(const [monday,list] of weeks){
+            const group = table.createTBody(), sum = paySummary(list);
+            if(weeks.size > 1){
+                const row = group.insertRow();
+                row.className = 'report-week';
+                const name = el('th','',t('Semaine du {date}').replace('{date}',dateLabel(monday,{day:'numeric',month:'short'})));
+                name.scope = 'rowgroup';
+                name.colSpan = 2;
+                row.append(name,el('td','',duration(sum.total)));
+                if(salary) row.append(el('td','',money(sum.pay)));
+                lines.push('',name.textContent+' · '+duration(sum.total));
+            }
+            for(const shift of list){
+                const row = group.insertRow(), one = paySummary([shift]);
+                const day = el('td','',dateLabel(shift.date,{weekday:'short',day:'numeric'}));
+                if(payPercent(shift) !== 100) day.append(el('small','',t('Jour férié')+' '+times(payPercent(shift))));
+                const hours = el('td');
+                const range = isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end < shift.start ? ' +1' : ''));
+                hours.append(el('bdi','',range));
+                if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))));
+                row.append(day,hours,el('td','',duration(one.total)));
+                if(salary) row.append(el('td','',shift.terms.hoursOnly ? '—' : money(one.pay)));
+                lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
+            }
+        }
         sheet.append(table);
-        const reportText=()=>[...lines,'',table.innerText].join('\n');
+
+        const tools = el('header','report-tools');
+        tools.append(title,namedButton(t('Fermer'),()=>dialog.close(),'cross'));
+        const footer = el('footer','report-actions');
         // Mobile browsers can build the preview after print() has returned.
         // Keep a printable copy outside the scrolling modal until it closes.
         let printSheet;
-        tools.append(namedButton(t('Imprimer / PDF'),()=>{
+        footer.append(action(t('Imprimer / PDF'),()=>{
             if(!printSheet){
                 printSheet = sheet.cloneNode(true);
-                printSheet.prepend(el('h2','',title.textContent));
+                const name = el('h2','',t(salary ? 'Relevé de salaire' : 'Relevé d’heures')+' · '+title.textContent);
+                printSheet.prepend(name);
                 document.body.append(printSheet);
                 document.documentElement.classList.add('is-printing');
                 dialog.addEventListener('close',()=>{
@@ -431,17 +475,18 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             }
             window.print();
         },'printer'));
-        if(navigator.share) tools.append(namedButton(t('Partager'),async ()=>{
-            try { await navigator.share({title:title.textContent,text:reportText()}); }
+        const text = lines.join('\n');
+        if(navigator.share) footer.append(action(t('Partager'),async ()=>{
+            try { await navigator.share({title:title.textContent,text}); }
             catch(err){ if(err.name!=='AbortError') notify(err.message,'error'); }
-        },'share'));
-        else tools.append(namedButton(t('Copier'),async ()=>{
-            try { await navigator.clipboard.writeText(reportText()); notify(t('Copié')); }
-            catch { window.getSelection().selectAllChildren(dialog); }
-        },'copy'));
-        tools.append(namedButton(t('Fermer'),()=>dialog.close(),'cross'));
-        dialog.replaceChildren(tools,sheet);
-        dialog.showModal();
+        },'share','app-button app-button--primary'));
+        else footer.append(action(t('Copier'),async ()=>{
+            try { await navigator.clipboard.writeText(text); notify(t('Copié')); }
+            catch { window.getSelection().selectAllChildren(sheet); }
+        },'copy','app-button app-button--primary'));
+        dialog.replaceChildren(tools,sheet,footer);
+        openPopup(dialog);
+        dialog.scrollTop = 0;
     }
 
     function renderPay(section,key){
@@ -646,8 +691,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 ['edit','Modifier',()=>editSlot(first.date,first.key),selected.size!==1],
                 ['move','Déplacer',()=>transfer(false)],
                 ['duplicate','Dupliquer',()=>transfer(true)],
-                ['trash','Supprimer la sélection',()=>{
-                    if(confirm(t('Supprimer')+' · '+selected.size+' ?')) apply({plan,remove:true});
+                ['trash','Supprimer la sélection',async ()=>{
+                    if(await askConfirm({title:t('Supprimer la sélection')+' · '+selected.size,action:t('Supprimer'),cancel:t('Annuler')})) apply({plan,remove:true});
                 }]
             ]);
             tools.setAttribute('aria-label',t('Actions sur la sélection')+' · '+selected.size);
@@ -696,7 +741,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 apply({plan:+dest.value,days:+day.value-weekday(first.date),minutes:asMinutes(time.value)-start,copy});
             };
             dialog.replaceChildren(box);
-            dialog.showModal();
+            openPopup(dialog);
         }
         const grid = el('div',week?'schedule-grid week':'schedule-grid');
         const frame = el('div','schedule-frame');

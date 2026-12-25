@@ -1,4 +1,4 @@
-import { dismissOutside } from './dialog.mjs';
+import { dismissOutside, openPopup, afterClose } from './dialog.mjs';
 import { shiftMonth } from './monthly-goals.mjs';
 import { icon } from './icons.mjs';
 
@@ -137,7 +137,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,launch
     dialog.onclose=()=>{
         window.removeEventListener('pagehide',persist);
         persist();
-        dialog.remove();
+        afterClose(()=>dialog.remove());
     };
     function start(data){
         dialog.close();
@@ -149,7 +149,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,launch
         if(!await persist() || !dialog.open) return;
         start({...draft,includeNotes:include.checked});
     };
-    dialog.showModal();
+    openPopup(dialog);
     heading.focus({preventScroll:true});
 }
 

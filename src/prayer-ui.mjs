@@ -1,5 +1,5 @@
 import { icon } from './icons.mjs';
-import { dismissOutside } from './dialog.mjs';
+import { afterClose, dismissOutside, openPopup } from './dialog.mjs';
 import { stylePicker } from './picker.mjs';
 import { prayerAngles, prayerLabels, prayerNames, prayerTimes, searchPlaces } from './prayer.mjs';
 
@@ -15,7 +15,7 @@ export function openPrayerSettings({t,read,save,today}){
     const dialog = el('dialog','glass work-dialog prayer-dialog');
     dialog.setAttribute('aria-labelledby','prayerTitle');
     dismissOutside(dialog);
-    dialog.addEventListener('close',()=>dialog.remove());
+    dialog.addEventListener('close',()=>afterClose(()=>dialog.remove()));
     const form = el('form','work-form');
     form.onsubmit = event=>event.preventDefault();
 
@@ -204,7 +204,7 @@ export function openPrayerSettings({t,read,save,today}){
     dialog.append(form);
     document.body.append(dialog);
     paint();
-    dialog.showModal();
+    openPopup(dialog);
     if(read().place) close.focus({preventScroll:true});
     else search.focus({preventScroll:true});
 }

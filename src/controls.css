@@ -68,3 +68,49 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 .compact-date #todayBtn { height:2rem; }
 @media(max-width:480px) { .day-cell { min-height:2.1rem; } .year-placeholder { min-block-size:216rem; } }
 @media(max-width:350px) { :root { --dialog-pad:.9rem; } }
+
+/* Windows. One gesture for all of them, the menu's: the panel opens from the control that
+   was pressed and closes back into it. Without a recent press it simply rises a little. */
+:is(dialog,.dialog-shade[role=dialog]) { --pop-x:50vw; --pop-y:calc(50dvh + 1.1rem); --pop-w:100%; --pop-h:100%; }
+@supports (transition-behavior:allow-discrete) {
+  :root:where([data-motion=full]) :where(dialog,.dialog-shade[role=dialog] > .glass) {
+    --shut:inset(max(0px,50% - var(--pop-h)/2) max(0px,50% - var(--pop-w)/2) round 2rem);
+    --away:calc(var(--pop-x) - 50vw) calc(var(--pop-y) - 50dvh);
+    clip-path:inset(-6rem round 7rem); translate:0 0;
+  }
+  :root[data-motion=full] dialog { transition:clip-path .22s cubic-bezier(.4,0,.5,1),translate .22s cubic-bezier(.4,0,.5,1),opacity .1s .12s,display .22s allow-discrete,overlay .22s allow-discrete; }
+  :root[data-motion=full] dialog[open] { transition:clip-path .32s cubic-bezier(.2,.85,.2,1),translate .32s cubic-bezier(.2,.85,.2,1),opacity .1s; }
+  :root[data-motion=full] dialog:not([open]) { clip-path:var(--shut); translate:var(--away); opacity:0; pointer-events:none; }
+  :root[data-motion=full] dialog::backdrop { opacity:0; transition:opacity .22s,display .22s allow-discrete,overlay .22s allow-discrete; }
+  :root[data-motion=full] dialog[open]::backdrop { opacity:1; }
+  :root[data-motion=full] :where(dialog[open],.dialog-shade[role=dialog]:not(.hidden) > .glass) > * { transition:opacity .2s .06s; }
+
+  :root[data-motion=full] .dialog-shade[role=dialog] { transition:background-color .22s,backdrop-filter .22s,display .22s allow-discrete; }
+  :root[data-motion=full] .dialog-shade[role=dialog] > .glass { transition:clip-path .32s cubic-bezier(.2,.85,.2,1),translate .32s cubic-bezier(.2,.85,.2,1),opacity .1s; }
+  :root[data-motion=full] .dialog-shade[role=dialog].hidden { background-color:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; pointer-events:none; align-items:center; justify-content:center; }
+  :root[data-motion=full] .dialog-shade[role=dialog].hidden > .glass { clip-path:var(--shut); translate:var(--away); opacity:0; transition:clip-path .22s cubic-bezier(.4,0,.5,1),translate .22s cubic-bezier(.4,0,.5,1),opacity .1s .12s; }
+
+  :root[data-motion=full] .choice-panel { transition:opacity .16s,translate .2s cubic-bezier(.2,.85,.2,1),display .16s allow-discrete,overlay .16s allow-discrete; }
+  :root[data-motion=full] .choice-panel:not(:popover-open) { opacity:0; translate:0 -.4rem; }
+  @starting-style {
+    :root[data-motion=full] dialog[open] { clip-path:var(--shut); translate:var(--away); opacity:.4; }
+    :root[data-motion=full] dialog[open]::backdrop { opacity:0; }
+    :root[data-motion=full] :where(dialog[open],.dialog-shade[role=dialog]:not(.hidden) > .glass) > * { opacity:0; }
+    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden) { background-color:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
+    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden) > .glass { clip-path:var(--shut); translate:var(--away); opacity:.4; }
+    :root[data-motion=full] .choice-panel:popover-open { opacity:0; translate:0 -.4rem; }
+  }
+}
+@supports not (transition-behavior:allow-discrete) {
+  :root[data-motion=full] :is(dialog[open],.modal-form-card,.choice-panel:popover-open) { animation:surface-in .2s cubic-bezier(.2,.8,.25,1); }
+}
+
+/* A question before something is lost */
+.confirm-dialog { width:min(23rem,calc(100% - 1.5rem)); padding:1.5rem 1.25rem 1.25rem; text-align:center; }
+.confirm-mark { display:grid; place-items:center; width:3.1rem; height:3.1rem; margin:0 auto .95rem; border-radius:50%; color:var(--success-ink); background:var(--success-bg); }
+.confirm-mark .line-icon { width:1.35rem; height:1.35rem; }
+.is-danger .confirm-mark { color:var(--missed-ink); background:var(--missed-bg); }
+.confirm-dialog h2 { font-size:1.15rem; font-weight:800; line-height:1.3; text-wrap:balance; overflow-wrap:anywhere; }
+.confirm-dialog p { margin-top:.55rem; font-size:.9rem; line-height:1.5; text-wrap:pretty; white-space:pre-line; }
+.confirm-dialog footer { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:1.35rem; }
+.confirm-dialog footer .app-button { min-height:var(--control-h); font-size:.88rem; }

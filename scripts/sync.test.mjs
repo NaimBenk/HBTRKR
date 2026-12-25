@@ -439,7 +439,10 @@ test('new actions while a transaction is in flight are drained and acknowledged'
     assert.equal(a.batches().length,0);assert.ok(server.value.tasks.every(t=>t.status==='done'));a.stop();
 });
 test('another tab never sees the previous habit state between journal removal and acknowledgement',async()=>{
-    const server=new Server(),storage=new Storage(),a=client(server,{storage}),b=client(server,{storage});
+    const server=new Server(),storage=new Storage();
+    Object.assign(server.value,normalize(server.value));
+    const a=client(server,{storage}),b=client(server,{storage});
+    b.normalize=raw=>({...clone(raw),...normalize(raw)});
     const date='2026-09-07';
     a.record(edit(a.view,d=>d.completions[date]={Lecture:'done'}));
     b.rebase();
@@ -769,8 +772,10 @@ test('legacy tab cache is isolated and an obsolete server write leaves the previ
     const server=new Server(), storage=new Storage(), tab=client(server,{storage});
     const good={...base(),_rev:4,_writerVersion:4,monthlyNotes:{'2026-12':[{id:'test',text:'intro',important:true}]}};
     tab.receive(good);
+    assert.equal(tab.read('cache'),null);
     tab.write('cache',{...base(),_rev:5});
-    assert.deepEqual(tab.read('cache-v4'),good);
+    assert.deepEqual(normalize(tab.read('cache-v4')),normalize(good));
+    assert.ok(JSON.stringify(tab.read('cache-v4')).length < JSON.stringify(good).length);
     tab.receive({...base(),_rev:5});
     assert.deepEqual(tab.savedConflicts()[0].conflicts[0].before,good);
     tab.stop();

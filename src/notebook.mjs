@@ -1,6 +1,6 @@
-import { parseTaskLines, groupTaskRows, planTaskDrop, planTreeStep } from './task-tree.mjs';
+import { shortId, parseTaskLines, groupTaskRows, planTaskDrop, planTreeStep } from './task-tree.mjs';
 
-export function parseNotes(input, reflection = false, makeId = () => crypto.randomUUID()){
+export function parseNotes(input, reflection = false, makeId = shortId){
     if(!input.trim() && (reflection || !/[\r\n]/.test(input))) return [];
     if(reflection) return [{id:makeId(),text:input.trim(),kind:'reflection'}];
     const notes = [];

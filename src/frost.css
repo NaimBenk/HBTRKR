@@ -592,7 +592,7 @@
 .note-actions button { min-height:2.7rem; font-size:.84rem; padding-inline:1.1rem; }
 .note-error:not(:empty) { font-size:.85rem; color:var(--error); margin-top:.5rem; }
 :where(:root[data-motion=full]) {
-  .modal-form-card, .note-format:not([hidden]), .goal-dialog[open], .selection-tools:not([hidden]), .status-palette, .day-color-picker {
+  .note-format:not([hidden]), .selection-tools:not([hidden]), .status-palette, .day-color-picker {
     animation:surface-in .2s cubic-bezier(.2,.8,.25,1);
   }
   .is-task-selected .mobile-task-main::after,
@@ -625,7 +625,6 @@
   .month-task-card.is-expanded:not(.is-local-refresh) .month-title-row { animation:action-in .26s ease-out; }
   .note-row:not(.is-moving) { transition:background-color .17s, opacity .15s, box-shadow .2s; }
   .mobile-mode-toggle:not(.is-swipe-tracking) .mobile-mode-option { transition:color .18s, transform .18s; }
-  .note-dialog[open] { animation:surface-in .2s cubic-bezier(.2,.8,.25,1); }
 }
 @keyframes action-in { from { opacity:0; translate:0 .28rem; } }
 /* Settings retain the menu's glass shell and its close target. */
@@ -662,7 +661,7 @@
 .compact-setting input::before,.switch::before { content:""; display:block; width:1.2rem; aspect-ratio:1; border-radius:50%; background:var(--frost-ink); }
 .compact-setting input:checked,.switch:checked { background:var(--accent); }
 .compact-setting input:checked::before,.switch:checked::before { background:var(--on-accent); translate:1.15rem; }
-[dir=rtl] .compact-setting input:checked::before,.switch:checked::before { translate:-1.15rem; }
+[dir=rtl] :is(.compact-setting input,.switch):checked::before { translate:-1.15rem; }
 :where(:root[data-motion=full]) {
   .compact-setting input,.compact-setting input::before,.switch::before { transition:background-color .2s,translate .22s cubic-bezier(.2,.8,.22,1); }
 }
@@ -879,6 +878,9 @@ body:has(.app-header.hidden) .day-bottom-stack { display:none !important; }
 .goal-month-nav + p { margin-block:.4rem .1rem; }
 .archived-choices summary { cursor:pointer; padding:.55rem; font-weight:650; font-size:.82rem; color:var(--accent); }
 .archived-choices .goal-choice + .goal-choice { margin-top:.4rem; }
+.goal-archived { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.35rem; margin-top:.4rem; }
+.goal-archived .note-action { color:var(--frost-muted); }
+@media(hover:hover) { .goal-archived .note-action:hover { color:var(--missed-ink); background:var(--missed-bg); } }
 :root[data-view=home] #actionDock[data-month-add=false] #dockCapsule,:root[data-view=day]:is([data-mode=badging],[data-mode=schedule]) #dockCapsule { --base-steps:0; }
 :root[data-view=home] #actionDock[data-month-add=false] #dockCapsule[data-steps="0"],
 :root[data-view=day]:is([data-mode=badging],[data-mode=schedule]) #dockCapsule[data-steps="0"] { display:none; }
@@ -922,9 +924,7 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
   }
   .mobile-mode-toggle:not(.is-swipe-tracking)::before { transition:transform .34s cubic-bezier(.18,.92,.21,1.08),width .28s,background-color .22s; }
   .goal-month-nav :is(input,.choice-trigger) { animation:surface-in .2s ease-out; }
-  :is(.modal-form-card,.goal-dialog[open],.note-dialog[open]) { animation:panel-rise .31s cubic-bezier(.18,.82,.22,1); }
 }
-@keyframes panel-rise { from { transform:translateY(12px); } 75% { transform:translateY(-1px); } }
 @keyframes record-shine { from { transform:translateX(-90%); } to { transform:translateX(90%); } }
 /* Form menus use the native top layer so they also work inside the goal dialog. */
 .choice-trigger,.choice-item {
@@ -975,7 +975,6 @@ body:has(#navPanel[aria-hidden=false],dialog[open],[aria-modal=true].flex) .toas
 .month-choices [role=listbox] { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .month-choices .choice-item { justify-content:center; font-size:.79rem; padding-inline:.1rem; text-transform:capitalize; }
 :where(:root[data-motion=full]) {
-  .choice-panel:popover-open { animation:surface-in .2s cubic-bezier(.18,.85,.2,1); }
   .choice-trigger .line-icon:last-child { transition:transform .2s; }
   .choice-item,.choice-trigger { transition:background-color .18s,border-color .18s; }
 }
@@ -1341,10 +1340,11 @@ a,label,summary,select,[role=button] { -webkit-tap-highlight-color:transparent; 
 .trophies details .trophy-list :is(.trophy-name,.trophy-mark) { opacity:.6; }
 
 /* Prayer times: a row with its own switch in the menu, then the settings */
-.prayer-links { position:relative; }
+.prayer-links > :is(.nav-action,.switch) { grid-area:2/1; }
 .prayer-links .nav-action { padding-inline-end:4.4rem !important; }
-.prayer-links small { margin-inline-start:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--frost-muted); font-size:.78rem; }
-.prayer-links .switch { position:absolute; inset-inline-end:.8rem; bottom:.575rem; }
+.prayer-links .nav-action span { flex:none; }
+.prayer-links small { flex:1; text-align:end; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--frost-muted); font-size:.78rem; }
+.prayer-links .switch { place-self:center end; margin:0; margin-inline-end:.8rem; z-index:1; }
 .prayer-town { display:grid; gap:.4rem; font-size:.85rem; font-weight:650; }
 .prayer-search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.4rem; align-items:center; }
 .prayer-search input::-webkit-search-cancel-button { display:none; }

@@ -39,7 +39,7 @@ Les habitudes, tâches, couleurs, validations, notes, emplois, pointages et cré
 
 ## Salaire et planning
 
-À la première ouverture sur un appareil sans préférences, choisis les modes à afficher. **Continuer** montre quelques gestes adaptés à tes choix. **Passer le tuto** garde ta sélection ou, si tu n’as rien coché, les cinq modes. Le guide reste disponible dans **Options → Gestes → Revoir le tutoriel**.
+À la première ouverture sur un appareil sans préférences, choisis les modes à afficher. **Continuer** montre, en petites animations, seulement ce qui concerne tes choix. **Passer** garde ta sélection ou, si tu n’as rien coché, les cinq modes. Le guide reste disponible dans **Options → Gestes → Revoir le tutoriel**.
 
 Sur téléphone, la molette passe en boucle par **Salaire**, **Planning**, **Habitudes**, **Tâches** et **Notes** : glisse pour changer de mode ou touche-la pour ouvrir la liste. Sur ordinateur, la barre latérale affiche tous les modes, les bilans, le calendrier et le menu ; les actions de la page sont en haut à droite. Cliquer sur le mode ouvert revient à aujourd’hui. Dans **Options → Modes visibles**, les cases et les flèches règlent la visibilité et l’ordre sur cet appareil.
 
