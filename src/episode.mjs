@@ -44,14 +44,22 @@ function el(tag,cls,text){
     return node;
 }
 
+// Without photos the show goes on.
+const shots = async read=>{ try { return (await read()).map(({blob,month})=>({url:URL.createObjectURL(blob),month})); } catch { return []; } };
+const monthName = (month,locale)=>new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
+const january = (year,goalUI,locale)=>{ const month = Number(year)+1+'-01'; return {goals:goalUI.titles(month),nextLabel:monthName(month,locale)}; };
+// The yearly report is the end of the December episode: nothing to fill in twice.
+export async function yearEpisode({period,goalUI,albums,locale}){
+    return {...january(period,goalUI,locale),yearPhotos:await shots(()=>albums.year(period))};
+}
 export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums,cover,launch}){
-    const annual = period.length===4, year = period.slice(0,4);
+    const year = period.slice(0,4), december = period.endsWith('-12');
     const dialog = el('dialog','glass work-dialog episode-dialog');
     const form = el('form','work-form');
     form.autocomplete = 'off';
     dialog.setAttribute('aria-labelledby','episodeTitle');
     const header = el('header','episode-toolbar');
-    const heading = el('h2','',t(annual ? 'Préparer l’année' : 'Préparer l’émission'));
+    const heading = el('h2','',t('Préparer l’émission'));
     heading.id = 'episodeTitle';
     heading.tabIndex = -1;
     const close = el('button','close-button');
@@ -59,9 +67,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
     close.setAttribute('aria-label',t('Fermer'));
     close.onclick = ()=>dialog.close();
     header.append(heading,close);
-    const monthFormat = new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'});
-    const info = el('p','episode-info',annual ? t('Bilan annuel')+' · '+year
-        : t('Épisode')+' '+period.slice(5)+' · '+monthFormat.format(new Date(period+'-01')));
+    const info = el('p','episode-info',t('Épisode')+' '+period.slice(5)+' · '+monthName(period,locale));
     const grid = el('div','work-fields');
     const history = read(), {number,money} = formats(locale);
     // The last known value of each field, as a landmark while typing.
@@ -73,13 +79,15 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         const value = history[month][name];
         return shortMonth.format(new Date(month+'-01'))+' · '+(step ? (step===1 ? number : money).format(value) : value);
     }
-    // One record per period: December also fills the one of its year.
+    // One record per period. In December the look back is the one of the year, asked once.
     const records = [];
     function addRecord(key,host){
         const record = {key,draft:history[key] || {},inputs:[]};
         records.push(record);
+        const yearly = key.length===4;
         for(const [title,list] of chaptersOf(key)){
-            host.append(el('h3','work-wide',title==='L’année prochaine' ? String(Number(key)+1) : t(title)));
+            if(december && list===back) continue;
+            host.append(el('h3','work-wide',!yearly ? t(title) : title==='L’année prochaine' ? String(Number(key)+1) : t('Bilan de l’année')+' '+key));
             list.forEach(([name,label,step],index)=>{
                 const wide = !step || step && index===list.length-1 && index%2===0;
                 const quarter = quarters.indexOf(name);
@@ -94,7 +102,8 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
                     input.step = step;
                     input.inputMode = step===1?'numeric':'decimal';
                 } else input.maxLength = textLimit;
-                input.value = record.draft[name] ?? '';
+                // A look back already written for December becomes the one of its year.
+                input.value = record.draft[name] ?? (yearly ? own.draft[name] : '') ?? '';
                 if(key.length===7) input.placeholder = landmark(name,step);
                 record.inputs.push([name,step,input]);
                 field.append(input);
@@ -111,38 +120,26 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         label.append(el('span','',t(text)),input);
         return [label,input];
     }
-    const own = addRecord(period,grid);
+    let own;
+    own = addRecord(period,grid);
     const status = el('span','episode-help',t('Rien n’est obligatoire'));
     status.setAttribute('role','status');
     info.append(' · ',status);
-    const december = period.endsWith('-12');
     const [notesRow,include] = toggle('Inclure mes notes du mois',!!hasNotes && own.draft.includeNotes!==false);
-    const [yearRow,withYear] = toggle('Enchaîner avec le bilan de l’année',december);
-    const nextMonth = annual ? '' : shiftMonth(period,1);
-    const nextLabel = annual ? '' : monthFormat.format(new Date(nextMonth+'-01'));
-    if(!annual){
-        const goals = el('button','app-button work-wide episode-goals');
-        goals.type = 'button';
-        const refreshGoals = ()=>{
-            const titles = goalUI.titles(nextMonth);
-            goals.replaceChildren(el('span','',t('Objectifs du mois')+' · '+nextLabel),icon('edit'));
-            if(titles.length) goals.append(el('small','',titles.join(' · ')));
-        };
-        goals.onclick = ()=>goalUI.editForEpisode(nextMonth,refreshGoals);
-        refreshGoals();
-        grid.append(goals,el('h3','work-wide',t('Le mois en photos')),photoStrip({period,albums,t,status}));
-        if(hasNotes) grid.prepend(notesRow);
-        // The last episode closes the month and the year in one go.
-        if(december){
-            grid.prepend(yearRow);
-            const more = el('details','work-wide episode-year');
-            const fields = el('div','work-fields');
-            more.append(el('summary','',t('Préparer l’année')+' '+year),fields);
-            addRecord(year,fields);
-            grid.append(more);
-            withYear.onchange = ()=>{ more.hidden = !withYear.checked; };
-        }
-    }
+    const nextMonth = shiftMonth(period,1), nextLabel = monthName(nextMonth,locale);
+    if(hasNotes) grid.prepend(notesRow);
+    grid.append(el('h3','work-wide',t('Le mois en photos')),photoStrip({period,albums,t,status}));
+    if(december) addRecord(year,grid);
+    const goals = el('button','app-button work-wide episode-goals');
+    goals.type = 'button';
+    const refreshGoals = ()=>{
+        const titles = goalUI.titles(nextMonth);
+        goals.replaceChildren(el('span','',t('Objectifs du mois')+' · '+nextLabel),icon('edit'));
+        if(titles.length) goals.append(el('small','',titles.join(' · ')));
+    };
+    goals.onclick = ()=>goalUI.editForEpisode(nextMonth,refreshGoals);
+    refreshGoals();
+    grid.append(goals);
     const actions = el('footer','');
     const submit = el('button','app-button app-button--primary',t('Lancer l’émission'));
     submit.type='submit';
@@ -206,11 +203,9 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         if(!await persist() || !dialog.open) return;
         launching = true;
         dialog.close();
-        // Without photos the show goes on.
-        const shots = async read=>{ try { return (await read()).map(({blob,month})=>({url:URL.createObjectURL(blob),month})); } catch { return []; } };
-        const both = december && withYear.checked;
-        const show = {...own.draft,includeNotes:include.checked,withYear:both,nextLabel,goals:annual ? [] : goalUI.titles(nextMonth),
-            photos:annual ? [] : await shots(()=>albums.list(period)),yearPhotos:annual || both ? await shots(()=>albums.year(year)) : []};
+        const show = {...own.draft,includeNotes:include.checked,nextLabel,goals:goalUI.titles(nextMonth),
+            // The photos of December were just seen.
+            photos:await shots(()=>albums.list(period)),yearPhotos:december ? (await shots(()=>albums.year(year))).filter(photo=>photo.month!==period) : []};
         // The window leaves first, the pages are composed in the next frame.
         requestAnimationFrame(()=>setTimeout(()=>launch(show)));
     };
@@ -453,7 +448,9 @@ function renderPhotos({photos,build,title,label}){
 }
 // What was planned a month ago, next to what became of it.
 function renderPlan({stats,data,locale,t,build}){
-    const month = shiftMonth(stats.period,-1), lesson = data.history?.[month]?.lesson, rows = stats.goal.rows;
+    const month = shiftMonth(stats.period,-1), {history = {}} = data;
+    // December leaves its lesson in the look back of the year.
+    const lesson = history[month]?.lesson || month.endsWith('-12') && history[month.slice(0,4)]?.lesson, rows = stats.goal.rows;
     if(!lesson && !rows.length) return;
     const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(month+'-01'));
     const body = build(t('Le plan du mois dernier'));
@@ -501,7 +498,7 @@ export function renderMonth({stats,data,locale,t,period,finale,build,statistics,
     });
     notes(false);
     renderPhotos({photos:data.photos,build,title:t('Le mois en photos'),label:()=>t('Photo')+' · '+period});
-    renderBack({data,t,build});
+    if(!finale) renderBack({data,t,build});
     notes(true);
 }
 

@@ -395,9 +395,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-photo-add:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
 .episode-photos img { width:100%; height:100%; object-fit:cover; }
 .episode-photos .close-button { position:absolute; top:.2rem; inset-inline-end:.2rem; width:1.8rem; height:1.8rem; min-height:0; background:rgba(0,0,0,.55); color:#fff; }
-.episode-year { border:1px solid var(--frost-edge); border-radius:.95rem; padding:.2rem .85rem; }
-.episode-year summary { padding:.7rem 0; font-weight:750; font-size:.92rem; cursor:pointer; }
-.episode-year .work-fields { margin:0 0 .6rem; padding:0; overflow:visible; }
 .is-presenting.one-chapter .recap-tabs,.is-presenting .recap-tabs [hidden],.episode-cover .stage-head h2,.episode-cover .stage-foot span { display:none !important; }
 .recap-tabs.is-idle::before { opacity:0; }
 
@@ -449,6 +446,8 @@ button.recap-col:focus-visible { background:var(--control); }
 .portrait .episode-moods { grid-template-columns:repeat(2,minmax(0,1fr)); }
 
 /* Money: what is left, then where it comes from */
+.episode-figure.is-money { padding-bottom:22px; }
+.episode-figure.is-money > strong { font-size:.8em; margin-block:auto; }
 .episode-money { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:5px 14px; margin-top:8px; font-size:19px; font-weight:650; }
 .episode-money span { color:var(--frost-muted); }
 .episode-money bdi { text-align:end; }
@@ -522,7 +521,7 @@ button.recap-col:focus-visible { background:var(--control); }
   height:auto; min-height:max-content; white-space:normal; text-align:start; border-radius:.85rem;
 }
 .episode-goals span { color:var(--accent); }
-.episode-goals small { grid-column:1/-1; font-size:.8rem; color:var(--frost-muted); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.episode-goals small { grid-column:1/-1; min-height:1.45em; font-size:.8rem; color:var(--frost-muted); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .episode-prompt { overflow-wrap:anywhere; min-width:0; }
 .stage-empty { color:var(--frost-muted); font-size:32px; text-align:center; margin:auto; }
 .stage-content:not(.stage-board):has(> .stage-empty) { display:grid; }
@@ -555,12 +554,24 @@ button.recap-col:focus-visible { background:var(--control); }
 /* The line across the track is the month before. */
 .stage-ranks .stage-track { position:relative; overflow:visible; }
 .stage-ranks .stage-track b { position:absolute; inset-block:-.18em; width:4px; margin-inline-start:-2px; border-radius:4px; background:var(--frost-ink); }
-.is-falling :is(.stage-track i,.stage-months i::before) { background:var(--priority); }
+.is-falling :is(.stage-track i,.stage-month-bar i) { background:var(--priority); }
 .is-falling .stage-rank-head strong { color:var(--priority); }
-.stage-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:6px; }
-.stage-months i { position:relative; display:grid; place-items:center; height:1.35em; border-radius:8px; overflow:hidden; background:var(--hover); font-style:normal; font-size:.62em; font-weight:700; isolation:isolate; }
-.stage-months i::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--accent); opacity:calc(var(--level)*.8); }
-.stage-months .is-empty { color:var(--frost-muted); opacity:.55; }
+.stage-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:8px; min-height:0; }
+.stage-months > div { display:grid; grid-template-rows:auto minmax(0,1fr) auto; justify-items:center; gap:3px; min-width:0; min-height:0; font-size:17px; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+.stage-months > :not(.is-empty) bdi::after { content:"%"; font-size:.8em; }
+.stage-months span { color:var(--frost-muted); font-weight:600; }
+.stage-month-bar { width:100%; display:flex; align-items:flex-end; border-radius:7px; background:var(--hover); overflow:hidden; }
+.stage-month-bar i { width:100%; border-radius:7px; background:var(--accent); opacity:calc(.35 + var(--level)*.65); }
+.stage-months .is-empty { opacity:.45; }
+/* Every habit of the year on the same scale, one under the other: months line up. */
+.stage-ranks.is-year { grid-auto-rows:minmax(0,1fr); align-content:stretch; gap:18px; }
+.stage-ranks.is-year .stage-rank { grid-template-columns:minmax(0,15rem) minmax(0,1fr); gap:28px; }
+.stage-ranks.is-year .stage-rank-head { flex-direction:column; align-items:flex-start; justify-content:center; gap:4px; }
+.stage-ranks.is-year .stage-rank-head strong { order:-1; margin:0; padding:0; font-size:1.5em; line-height:1; }
+.portrait .stage-ranks.is-year .stage-rank { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:10px; }
+.portrait .stage-ranks.is-year .stage-rank-head { flex-direction:row; align-items:center; gap:16px; }
+.portrait .stage-ranks.is-year .stage-rank-head strong { order:0; margin-inline-start:auto; }
+.portrait .stage-months { gap:5px; }
 .stage-copy {
   display:flex; flex-direction:column; justify-content:safe center; gap:18px;
   font-size:32px; line-height:1.42; font-weight:560; text-wrap:pretty;
@@ -608,7 +619,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .stage-goals li { animation:stage-in .4s cubic-bezier(.16,.84,.24,1) .18s both; }
   .recap-bar { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) calc(120ms + var(--delay,0ms)*1.6) both; }
   .episode-cover .episode-days { animation:none; }
-  .episode-months i { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) .26s both; }
+  :is(.episode-months,.stage-month-bar) i { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) .26s both; }
   .episode-days i { transform-origin:bottom; animation:stage-grow .8s cubic-bezier(.16,.84,.24,1) calc(160ms + var(--i)*16ms) both; }
   .episode-moments > div,.episode-ahead li { animation:stage-in .45s cubic-bezier(.16,.84,.24,1) .16s both; }
   :is(.stage-track i,.episode-money i,.episode-versus i,.recap-meter i) { transform-origin:left; animation:stage-fill .75s cubic-bezier(.16,.84,.24,1) .2s both; }

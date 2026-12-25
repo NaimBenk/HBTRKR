@@ -1,7 +1,7 @@
 import { yearCount, yearRows } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { capital, prepareEpisode, renderMonth, renderYear, renderYearAhead, renderNext } from './episode.mjs';
+import { capital, prepareEpisode, yearEpisode, renderMonth, renderYear, renderYearAhead, renderNext } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -120,6 +120,7 @@ function goalRows(body,rows,all){
 // From the strongest to the weakest: the last lines are the ones to talk about.
 function habitRows(body,rows,annual,months,t){
     body.classList.add('stage-ranks');
+    body.classList.toggle('is-year',annual);
     for(const row of rows){
         const item = el('article','stage-rank');
         const line = el('div','stage-rank-head');
@@ -131,8 +132,12 @@ function habitRows(body,rows,annual,months,t){
         if(annual){
             const year = el('div','stage-months');
             row.months.forEach((month,index)=>{
-                const cell = el('i',month.planned ? '' : 'is-empty',months[index]);
-                cell.style.setProperty('--level',(month.percent || 0)/100);
+                const cell = el('div',month.planned ? '' : 'is-empty'), bar = el('i','');
+                bar.style.height = Math.max(3,month.percent || 0)+'%';
+                bar.style.setProperty('--level',(month.percent || 0)/100);
+                const track = el('div','stage-month-bar');
+                track.append(bar);
+                cell.append(el('bdi','',month.planned ? String(month.percent) : '—'),track,el('span','',months[index]));
                 year.append(cell);
             });
             item.append(year);
@@ -408,7 +413,7 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
                 } else {
                     const rows = [...stats.rows].sort((a,b)=>b.percent-a.percent);
                     const initial = format({month:'narrow'}), months = Array.from({length:12},(_,index)=>initial.format(new Date(Date.UTC(2026,index,1))));
-                    for(const page of share(rows,portrait ? 8 : 6)) habitRows(build(titled('Habitudes')),page,stats.annual,months,t);
+                    for(const page of share(rows,stats.annual ? (portrait ? 5 : 4) : portrait ? 8 : 6)) habitRows(build(titled('Habitudes')),page,stats.annual,months,t);
                 }
             }
             chapter = '';
@@ -429,14 +434,18 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
         }
         open(stats,host);
         if(deck.notesOnly) notePart();
-        else if(stats.annual) yearPart(stats,host);
+        else if(stats.annual){
+            // The same pages as the end of December, down to the first step of January.
+            yearPart(stats,host);
+            if(deck.data.goals.length) renderNext({data:deck.data,t,build});
+        }
         else {
             const month = part;
             renderMonth({stats,data:{...deck.data,history:deck.history()},locale:lang,t,period:part.period,finale,build,statistics,
                 notes:reflections=>{ if(deck.data.includeNotes) notePart(reflections); }});
             if(finale) yearPart(deck.year.stats,deck.year.source);
             part = month;
-            renderNext({data:deck.data,t,build});
+            renderNext({data:finale ? {...deck.data,lesson:''} : deck.data,t,build});
         }
         if(!pages.length) build(t('Notes')).append(el('p','stage-empty',t('Aucune note pour cette période.')));
         // A tab without a page has nothing to open.
@@ -515,13 +524,18 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
         else if(Math.hypot(dx,dy)<10) showControls(!root.classList.contains('controls-visible'));
     });
     return {
-        prepare(store,launch){
+        async prepare(store,launch){
             const period = stats.period;
+            if(stats.annual){
+                const data = await yearEpisode({period,...store,locale:locale()});
+                if(stats.period===period && !root.classList.contains('hidden')) launch({data,history:store.read,yearGoals:store.yearGoals});
+                return;
+            }
             prepareEpisode({period,...store,t,locale:locale(),
                 hasNotes:notes[period]?.some(note=>note.text.trim()),
                 launch(data){
                     if(stats.period!==period || root.classList.contains('hidden')) return store.cover(false);
-                    launch({data,month:period,history:store.read,yearGoals:store.yearGoals,annual:data.withYear && store.annual});
+                    launch({data,month:period,history:store.read,yearGoals:store.yearGoals,annual:period.endsWith('-12') && store.annual});
                 }});
         },
         update(data,notebook){

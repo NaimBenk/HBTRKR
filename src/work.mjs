@@ -167,3 +167,31 @@ export function validWork(work){
     return !!work && typeof work==='object' && !Array.isArray(work) &&
         Object.entries(work).every(([id,item])=>validEntry(id,item));
 }
+
+const letters = text=>globalThis.Intl?.Segmenter ? Array.from(new Intl.Segmenter().segment(text),part=>part.segment) : Array.from(text);
+export const isEmoji = letter=>/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(letter);
+// What the narrow column shows of a job or a plan, and what is left to say beside it:
+// a name of two characters is already whole, an emoji stands for the rest of its name.
+export function marks(names){
+    const small = /^(de|du|des|la|le|les|et|en|of|the|and|y|el|los|las)$/i;
+    const upper = list=>list.join('').toLocaleUpperCase();
+    const parts = names.map(name=>{
+        const all = letters(name.trim()), kept = all.filter(letter=>letter.trim());
+        const text = all.filter(letter=>!isEmoji(letter)).join('').replace(/\s+/g,' ').trim();
+        return {name:name.trim(),whole:kept.length<=2 ? kept.join('') : '',emoji:kept.find(isEmoji),text};
+    });
+    const words = parts.map(({name,text})=>{
+        const list = (text || name).split(/[\s·,/-]+/u).map(word=>word.replace(/^\p{L}[’']/u,'')).filter(word=>word && !small.test(word));
+        return list.length ? list : [text || name];
+    });
+    const starts = words.map(([first])=>upper(letters(first).slice(0,2)));
+    const initials = words.map((list,index)=>list.length>1 ? upper(list.slice(0,2).map(word=>letters(word)[0])) : starts[index]);
+    const alone = (list,index)=>list.indexOf(list[index])===list.lastIndexOf(list[index]);
+    const emojis = parts.map(part=>part.whole || part.emoji);
+    return parts.map(({name,whole,emoji,text},index)=>{
+        if(whole) return {mark:whole,rest:''};
+        // Two names under the same emoji are told apart by their letters.
+        if(emoji && alone(emojis,index)) return {mark:emoji,rest:text || name};
+        return {mark:alone(initials,index) ? initials[index] : alone(starts,index) ? starts[index] : letters(starts[index])[0]+(index+1),rest:text || name};
+    });
+}

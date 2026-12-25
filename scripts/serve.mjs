@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import icon from '../netlify/functions/icon.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.PORT) || 4173;
@@ -28,6 +29,13 @@ function resolveRequestPath(requestUrl){
 
 const server = createServer(async (request, response) => {
   try {
+    // The one function of the site, as Netlify runs it.
+    if(request.url?.startsWith('/icons/theme/')){
+      const answer = await icon(new Request(`http://${host}:${port}${request.url}`));
+      response.writeHead(answer.status, Object.fromEntries(answer.headers));
+      response.end(Buffer.from(await answer.arrayBuffer()));
+      return;
+    }
     let filePath = resolveRequestPath(request.url || '/');
     if(!filePath){
       response.writeHead(403).end('Forbidden');

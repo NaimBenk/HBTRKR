@@ -212,7 +212,7 @@ ui('the show tells habits, looks back and never lists a task',{},async({run,unti
     await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(400);
     assert.doesNotMatch(await run("return document.querySelector('#monthSummary').textContent"),/Tâche/);
     await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
-    await run("const form=document.querySelector('.episode-dialog form'); for(const [name,text] of [['worked','Me lever tôt'],['failed','Le téléphone']]) [...form.elements].find(field=>field.name.slice(5).endsWith('.'+name)).value=text; form.dispatchEvent(new Event('change'))");
+    await run("const form=document.querySelector('.episode-dialog form'); for(const [name,text] of [['worked','Me lever tôt'],['failed','Le téléphone']]) [...form.elements].find(field=>field.name.split('.')[1]===name).value=text; form.dispatchEvent(new Event('change'))");
     // A photo stays in the browser and gets its page.
     await run("const canvas=document.createElement('canvas'); canvas.width=2400; canvas.height=1200; canvas.getContext('2d').fillRect(0,0,2400,1200); const blob=await new Promise(done=>canvas.toBlob(done,'image/png')); const box=new DataTransfer(); box.items.add(new File([blob],'a.png',{type:'image/png'})); box.items.add(new File(['x'],'b.png',{type:'image/png'})); const input=document.querySelector('.episode-photo-add input'); input.files=box.files; input.dispatchEvent(new Event('change',{bubbles:true}))");
     await until("document.querySelector('.episode-photos img')?.naturalWidth");
@@ -227,6 +227,30 @@ ui('the show tells habits, looks back and never lists a task',{},async({run,unti
     const all = titles.join('\n');
     assert.match(all,/Me lever tôt[^]*Le téléphone/); assert.match(all,/Le mois en photos/); assert.match(all,/Synthèse/);
     assert.doesNotMatch(all,/Tâche|Régularité/);
+});
+
+ui('the yearly report is the end of the December episode, with nothing to fill in again',{},async({run,until})=>{
+    const titles = "const titles=[]; for(;;){ titles.push(document.querySelector('.stage-sheet h2').textContent); const next=document.querySelector('.stage-next'); if(next.disabled) return titles; next.click(); }";
+    await run("document.querySelector('#menuYearRecap').click()"); await until("!document.querySelector('#modalYear').classList.contains('hidden')"); await wait(400);
+    await run("document.querySelector('#yearPrettyBtn').click()"); await until("document.querySelector('.stage-sheet')");
+    assert.equal(await run("return !!document.querySelector('.episode-dialog')"),false);
+    const alone = await run(titles);
+    assert.ok(alone.some(title=>/^Habitudes/.test(title)));
+    assert.equal(await run("return new Set([...document.querySelectorAll('.stage-ranks.is-year .stage-months')].map(row=>row.children.length)).size<2"),true);
+});
+
+ui('the installed application takes the colours of the theme, the pay slip hides the daily amounts',{},async({run,until,mode})=>{
+    const links = "return ['manifest','apple-touch-icon'].map(rel=>document.querySelector('link[rel='+rel+']').getAttribute('href'))";
+    await until("document.querySelector('link[rel=manifest]').getAttribute('href').startsWith('/icons/theme/')");
+    const [manifest,icon] = await run(links);
+    assert.equal(manifest.slice(0,26),icon.slice(0,26));
+    assert.equal(await run("const {icons}=await (await fetch('"+manifest+"')).json(); return (await Promise.all(icons.map(({src})=>createImageBitmap ? fetch(src).then(r=>r.blob()).then(createImageBitmap).then(({width})=>width) : 0))).join()"),'192,512,192,512');
+    await run("document.querySelector('.theme-slider [data-mode=light],[data-mode=light]').click()");
+    await until("document.querySelector('link[rel=manifest]').getAttribute('href')!=='"+manifest+"'");
+    await mode('badging');
+    await run("document.querySelector('.share-pay').click()"); await until("document.querySelector('.time-report')");
+    assert.match(await run("return document.querySelector('.report-lead').textContent"),/€/);
+    assert.doesNotMatch(await run("return document.querySelector('.time-report table').textContent"),/€|Montant/);
 });
 
 ui('a slanted swipe moves nothing, a new slot is not pressed by the finger that made it',{},async({run,until,touch,mode})=>{

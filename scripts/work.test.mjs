@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -216,4 +216,16 @@ test('holiday multiplier follows the start date of a night shift even across New
     assert.equal(eve.total,285);
     assert.equal(holiday.total,eve.total);
     assert.equal(holiday.pay,eve.pay*2);
+});
+
+test('a job or a plan shows its emoji, its initials, or itself when it is two characters long',()=>{
+    const shown = (...names)=>marks(names).map(({mark,rest})=>[mark,rest]);
+    assert.deepEqual(shown('Café du Port','Cours particuliers'),[['CA','Café du Port'],['CO','Cours particuliers']]);
+    // Already whole: nothing is repeated beside the column.
+    assert.deepEqual(shown('AB','☕','🍕🏠','A☕'),[['AB',''],['☕',''],['🍕🏠',''],['A☕','']]);
+    // The emoji in the column, the words beside it, wherever the emoji stands.
+    assert.deepEqual(shown('☕ Café du Port','Livraison 🛵','👨🏽‍🍳 Chef','🇫🇷 Paris'),[['☕','Café du Port'],['🛵','Livraison'],['👨🏽‍🍳','Chef'],['🇫🇷','Paris']]);
+    // The same emoji twice would say nothing.
+    assert.deepEqual(shown('☕ Port','☕ Gare'),[['PO','Port'],['GA','Gare']]);
+    assert.deepEqual(shown('Planning 1','Vacances'),[['P1','Planning 1'],['VA','Vacances']]);
 });

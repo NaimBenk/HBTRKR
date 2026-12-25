@@ -3,27 +3,27 @@
   "short_name": "HBTRK",
   "description": "Habitudes, tâches, notes, salaire et bilans dans un calendrier annuel clair.",
   "lang": "fr",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#111113",
   "theme_color": "#111113",
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -38,10 +38,10 @@
   "shortcuts": [
     {
       "name": "Calendrier",
-      "url": "./#/home",
+      "url": "/#/home",
       "icons": [
         {
-          "src": "./icons/icon-192.png",
+          "src": "/icons/icon-192.png",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -50,32 +50,38 @@
   ],
   "screenshots": [
     {
-      "src": "./icons/screen-1.png",
+      "src": "/icons/screen-1.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Les tâches du jour"
     },
     {
-      "src": "./icons/screen-2.png",
+      "src": "/icons/screen-2.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Les habitudes et objectifs du mois"
     },
     {
-      "src": "./icons/screen-3.png",
+      "src": "/icons/screen-3.png",
       "sizes": "1080x1920",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Le bilan du mois"
     },
     {
-      "src": "./icons/screen-wide.png",
+      "src": "/icons/screen-wide.png",
       "sizes": "1280x720",
       "type": "image/png",
       "form_factor": "wide",
       "label": "Le calendrier sur ordinateur"
     }
-  ]
+  ],
+  "launch_handler": {
+    "client_mode": [
+      "focus-existing",
+      "auto"
+    ]
+  }
 }

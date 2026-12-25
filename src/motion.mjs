@@ -270,8 +270,8 @@ export function createDock(dock){
         replay(){ seen.clear(); this.sync(); }
     };
 }
-// Every switch answers the press. Its bar stretches on the way to the choice; when the choice
-// was already made, it leans towards its neighbour and comes back.
+// Every switch answers the press. Its bar glides to the choice, barely stretched; when the choice
+// was already made, it only leans a little towards its neighbour.
 export function slideBar(toggle,from,to,vertical,live,gap = '0px'){
     if(reduced.matches || document.hidden || !toggle.offsetWidth) return;
     const side = vertical || toggle.matches(':dir(ltr)') ? 1 : -1;
@@ -279,10 +279,10 @@ export function slideBar(toggle,from,to,vertical,live,gap = '0px'){
         const shift = `calc(${side*place}*(100% + ${gap}))`;
         return vertical ? `translate3d(0,${shift},0) scale(${across},${along})` : `translate3d(${shift},0,0) scale(${along},${across})`;
     };
-    const lean = to ? -.16 : .16;
-    toggle.animate(from===to ? [{transform:at(to)},{transform:at(to+lean,1.06,.95),offset:.38},{transform:at(to-lean*.2,.98,1),offset:.72},{transform:at(to)}]
-        : [{transform:live},{transform:at(from+(to-from)*.62,1.16,.86),offset:.4},{transform:at(to+Math.sign(to-from)*.05,.97,1.02),offset:.76},{transform:at(to)}],
-        {duration:from===to ? 300 : 360,easing:'ease-out',pseudoElement:'::before'});
+    const lean = to ? -.05 : .05;
+    toggle.animate(from===to ? [{transform:at(to)},{transform:at(to+lean),offset:.4},{transform:at(to)}]
+        : [{transform:live},{transform:at(from+(to-from)*.6,1.06,.97),offset:.4},{transform:at(to)}],
+        {duration:from===to ? 220 : 280,easing:'ease-out',pseudoElement:'::before'});
 }
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);

@@ -83,7 +83,7 @@ export function previewData(today,isHabitActiveOn){
     preview.temporaryNotes = [note('t1','Code du portail : demander au voisin'),note('t2','Taille des étagères : 80 × 30')];
 
     const terms = (name,rate,premium)=>({name,rate,premium,from:1260,until:360,doubleHoliday:true,hoursOnly:false});
-    const jobs = {cafe:terms('Café du Port',1240,1550),cours:terms('Cours particuliers',2200,2200)};
+    const jobs = {cafe:terms('☕ Café du Port',1240,1550),cours:terms('Cours particuliers',2200,2200)};
     preview.work = {'plan-1':{type:'plan',plan:1,name:'Vacances'}};
     for(const [id,job] of Object.entries(jobs)) preview.work[id] = {type:'job',...job};
     for(const offset of [-1,0]) for(const [index,day] of [2,4,9,11,16,18,23].entries()){

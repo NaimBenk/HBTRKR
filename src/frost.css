@@ -299,6 +299,8 @@
 .option-group[open] > summary svg:first-child { color:var(--accent); }
 .option-group > div { padding:.15rem .75rem .85rem; }
 .option-group h3 { margin:.35rem .1rem 0; font-size:.78rem; font-weight:650; color:var(--frost-muted); }
+.install-steps { display:grid; gap:.6rem; line-height:1.5; }
+.install-steps small { color:var(--frost-muted); font-size:.82rem; }
 .option-actions { display:grid; gap:.45rem; }
 .option-actions .nav-action { background:var(--control); }
 @media(hover:hover) { .option-group > summary:hover { background:var(--hover); } }
@@ -1172,6 +1174,7 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 #actionDock .mobile-mode-toggle .line-icon { width:1.2rem; height:1.2rem; }
 .work-tabs b { display:none; }
 #actionDock .work-tabs b { display:grid; font-size:.8rem; font-weight:800; letter-spacing:.01em; }
+#actionDock .work-tabs b.is-emoji { font-size:1.2rem; line-height:1; }
 /* Five jobs or schedules at a glance, the others by scrolling. */
 #actionDock #workScope { max-height:calc(5*var(--cell) + .5rem); overflow-y:auto; scrollbar-width:none; border-radius:2rem; flex-shrink:1; min-height:calc(2*var(--cell)); }
 #actionDock #workScope:has(button:nth-child(6)) .work-tabs { touch-action:pan-y; }

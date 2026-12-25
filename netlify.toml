@@ -17,6 +17,12 @@
   force = true
 
 [[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
   from = "/scripts/*"
   to = "/404.html"
   status = 404

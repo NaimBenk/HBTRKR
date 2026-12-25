@@ -803,6 +803,10 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         if(boot.ink) root.style.setProperty('--boot-ink',boot.ink);
         document.querySelector('meta[name="theme-color"]').content=boot.bg;
         if(boot.icon?.startsWith('data:image/png')) document.querySelector('link[rel=icon]').href=boot.icon;
+        if(/^[0-9a-f]{6}-[0-9a-f]{6}$/.test(boot.look)){
+          document.querySelector('link[rel=manifest]').setAttribute('href','/icons/theme/'+boot.look+'.webmanifest');
+          document.querySelector('link[rel=apple-touch-icon]').setAttribute('href','/icons/theme/'+boot.look+'-full-180.png');
+        }
       }
     } catch {}
   </script>
@@ -1044,16 +1048,11 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <button id="closeInstall" type="button" class="close-button" aria-label="Fermer"></button>
       </div>
       
-      <div class="space-y-4">
-        <div>
-          <h4 class="font-semibold mb-2 text-sm">iPhone et iPad (Safari)</h4>
-          <p class="text-xs frost-muted">Appuie sur le bouton de partage de Safari, puis choisis « Sur l’écran d’accueil ».</p>
-        </div>
-        
-        <div>
-          <h4 class="font-semibold mb-2 text-sm">Android</h4>
-          <p class="text-xs frost-muted">Ouvre le menu ⋮ de Chrome, puis choisis « Installer l’application ».</p>
-        </div>
+      <div class="install-steps">
+        <p data-device="ios">Touche le bouton de partage, puis « Sur l’écran d’accueil ».</p>
+        <p data-device="android">Ouvre le menu ⋮ du navigateur, puis choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p>
+        <p data-device="desktop">Dans Brave, Chrome ou Edge, clique sur l’icône d’installation, à droite de la barre d’adresse.</p>
+        <small>Choisis ton thème avant : l’icône en prend les couleurs.</small>
       </div>
     </div>
   </div>
@@ -1076,6 +1075,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       <button type="button" class="nav-action" id="menuYearRecap" aria-haspopup="dialog"><span>Bilan de l’année</span></button>
       <button type="button" class="nav-action" id="menuStudio" aria-haspopup="dialog" aria-controls="studioDialog"><span>Studio OBS</span></button>
     </section>
+    <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
     <section class="nav-section goal-links">
       <h3>Objectifs</h3>
       <div class="nav-tiles">
@@ -1200,7 +1200,6 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <input id="tutorial" type="checkbox" role="switch" checked>
       </label>
       <button type="button" class="nav-action" id="replayWelcome"><span>Revoir le tutoriel</span></button>
-      <button type="button" id="menuInstall" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Zm5 14h2"/></svg><span>Installer l’application</span></button>
       <div class="support-links">
         <a href="mailto:naim.benkherouf@gmail.com" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 7l9 6 9-6"/></svg><span>Contactez-moi</span></a>
         <a href="mailto:naim.benkherouf@gmail.com?subject=Soutenir%20HBTRK" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13a6 6 0 0 1 8.2-8 6 6 0 0 1 8.2 8Z"/></svg><span>Soutenir HBTRK</span></a>

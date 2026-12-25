@@ -45,6 +45,7 @@ export function openAlbums(owner){
         // Returns how many files could not be read, so that nothing disappears in silence.
         async add(month,files){
             const room = albumLimit-(await list(month)).length;
+            navigator.storage?.persist?.().catch(()=>{});
             let refused = Math.max(0,files.length-room);
             for(const file of [...files].slice(0,Math.max(0,room))){
                 try { const blob = await shrink(file); await run('readwrite',store=>store.add({album:album(month),blob})); }

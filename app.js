@@ -732,7 +732,10 @@ const menuCalendar = document.getElementById('menuCalendar');
 const menuLogout  = document.getElementById('menuLogout');
 const menuInstall = document.getElementById('menuInstall');
 // Opened from its icon, there is nothing left to install.
-menuInstall.hidden = navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
+const installed = navigator.standalone===true || matchMedia('(display-mode: standalone)').matches;
+menuInstall.hidden = installed;
+// Its offline copy and its photos are not a cache the browser may empty.
+if(installed) navigator.storage?.persist?.().catch(()=>{});
 
 const modalInstall = document.getElementById('modalInstall');
 const closeInstall = document.getElementById('closeInstall');
@@ -745,6 +748,7 @@ window.addEventListener('beforeinstallprompt', event => {
 
 window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
+    menuInstall.hidden = true;
     showToast(t('HBTRK est installé.'));
 });
 
@@ -1104,6 +1108,9 @@ menuInstall.onclick = async () => {
         if(choice.outcome === 'accepted') showToast(t('Installation lancée.'));
         return;
     }
+    const device = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints>1 && /Macintosh/.test(navigator.userAgent) ? 'ios'
+        : /Android/.test(navigator.userAgent) ? 'android' : 'desktop';
+    for(const step of modalInstall.querySelectorAll('[data-device]')) step.hidden = step.dataset.device!==device;
     popupOrigin(modalInstall);
     modalInstall.classList.remove('hidden');
     modalInstall.classList.add('flex');
@@ -4012,12 +4019,14 @@ choiceName.id = 'choiceName';
 choiceName.setAttribute('aria-hidden','true');
 document.body.append(choiceName);
 function nameChoice(option){
+    for(const animation of choiceName.getAnimations()) animation.cancel();
+    const text = option.dataset.rest ?? (option.title || option.getAttribute('aria-label') || option.textContent);
+    if(!text) return;
     const box = option.getBoundingClientRect(), left = box.left > innerWidth/2;
-    choiceName.textContent = option.title || option.getAttribute('aria-label') || option.textContent;
+    choiceName.textContent = text;
     choiceName.style.top = box.top+box.height/2+'px';
     choiceName.style.right = left ? innerWidth-box.left+12+'px' : 'auto';
     choiceName.style.left = left ? 'auto' : box.right+12+'px';
-    for(const animation of choiceName.getAnimations()) animation.cancel();
     const shift = reduced.matches ? 'none' : 'translateX('+(left ? 8 : -8)+'px)';
     choiceName.animate([{opacity:0,transform:shift},{opacity:1,transform:'none',offset:.1},{opacity:1,transform:'none',offset:.82},{opacity:0,transform:'none'}],1300);
 }
@@ -4252,6 +4261,21 @@ function paintTabIcon(root){
     const link = document.querySelector('link[rel=icon]');
     link.removeAttribute('sizes');
     link.href = canvas.toDataURL('image/png');
+    // The canvas writes any colour as #rrggbb.
+    const hex = name=>{ paint.fillStyle = name; return paint.fillStyle.slice(1); };
+    root.dataset.look = hex(style.getPropertyValue('--bg').trim())+'-'+hex('rgb('+style.getPropertyValue('--accent-rgb')+')');
+    clearTimeout(appIconTimer);
+    appIconTimer = setTimeout(dressApp,1200);
+}
+// The installed application wears it too: its address changes with the theme, and the
+// browser offers the new icon. A colour being chosen settles first.
+let appIconTimer;
+function dressApp(){
+    const at = '/icons/theme/'+document.documentElement.dataset.look;
+    for(const [rel,path] of [['manifest',at+'.webmanifest'],['apple-touch-icon',at+'-full-180.png']]){
+        const link = document.querySelector('link[rel='+rel+']');
+        if(link.getAttribute('href')!==path) link.setAttribute('href',path);
+    }
 }
 
 // Read by the inline script of index.html, before any module is loaded.
@@ -4265,7 +4289,7 @@ function rememberBootColors(root){
     }
     const boot = JSON.stringify({theme:root.dataset.theme,palette:root.dataset.palette,vars,
         ink:getComputedStyle(root).getPropertyValue('--frost-ink').trim(),
-        bg:document.querySelector('meta[name="theme-color"]').content,icon:document.querySelector('link[rel=icon]').href});
+        bg:document.querySelector('meta[name="theme-color"]').content,look:root.dataset.look,icon:document.querySelector('link[rel=icon]').href});
     try { if(localStorage.getItem('hbtrk:boot')!==boot) localStorage.setItem('hbtrk:boot',boot); } catch {}
 }
 

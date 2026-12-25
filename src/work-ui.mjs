@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs';
 import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts } from './work.mjs';
+import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts, isEmoji, marks } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { cascade, enter } from './motion.mjs';
 import { renderActions } from './selection.mjs';
@@ -44,20 +44,6 @@ const duration = minutes => isolate(timeText(minutes).replace(':',' h '));
 const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
     ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
-
-// Two characters stand for a job or a schedule where only an icon fits.
-export function monograms(names){
-    const small = /^(de|du|des|la|le|les|et|en|of|the|and|y|el|los|las)$/i;
-    const upper = letters=>letters.join('').toLocaleUpperCase();
-    const words = names.map(name=>{
-        const list = name.trim().split(/[\s·,/-]+/u).map(word=>word.replace(/^\p{L}[’']/u,'')).filter(word=>word && !small.test(word));
-        return list.length ? list : [name.trim()];
-    });
-    const starts = words.map(([first])=>upper(Array.from(first).slice(0,2)));
-    const initials = words.map((list,index)=>list.length>1 ? upper(list.slice(0,2).map(word=>Array.from(word)[0])) : starts[index]);
-    const alone = (list,index)=>list.indexOf(list[index])===list.lastIndexOf(list[index]);
-    return names.map((name,index)=>alone(initials,index) ? initials[index] : alone(starts,index) ? starts[index] : Array.from(starts[index])[0]+(index+1));
-}
 
 export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,syncModeToggleVisual,prayers = () => []}){
     let selectedJob = '', showAll = false, plan = 0;
@@ -331,15 +317,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         group.setAttribute('aria-label',t(label));
         group.dataset.selectedMode = String(selected);
         group.dataset.signature = signature;
-        const marks = monograms(items.map(([,name])=>name));
+        const shown = marks(items.map(([,name])=>name));
         for(const [index,[key,name,symbol]] of items.entries()){
             const item = action('',null,null,'mobile-mode-option');
-            const mark = el('b','',symbol ? undefined : marks[index]);
+            const mark = el('b',!symbol && isEmoji(shown[index].mark) ? 'is-emoji' : '',symbol ? undefined : shown[index].mark);
             if(symbol) mark.append(icon(symbol));
             mark.setAttribute('aria-hidden','true');
             item.append(mark,el('span','',name));
             item.dataset.mode = String(key);
             item.title = name;
+            if(!symbol) item.dataset.rest = shown[index].rest;
             group.append(item);
         }
         group.pick = pick;
@@ -442,7 +429,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         }
         const table = el('table');
         const head = table.createTHead().insertRow();
-        for(const label of ['Date','Horaires','Heures',...(salary ? ['Montant'] : [])]){
+        for(const label of ['Date','Horaires','Heures']){
             const cell = el('th','',t(label));
             cell.scope = 'col';
             head.append(cell);
@@ -458,7 +445,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             hours.append(el('bdi','',range));
             if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause)+' '+t('min') : duration(shift.pause))));
             row.append(day,hours,el('td','',duration(one.total)));
-            if(salary) row.append(el('td','',shift.terms.hoursOnly ? '—' : money(one.pay)));
             lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
         }
         sheet.append(table);
