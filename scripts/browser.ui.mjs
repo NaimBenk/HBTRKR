@@ -1,0 +1,278 @@
+// npm run test:ui — the gestures no unit test can see, played in an installed browser on the local preview.
+// BROWSER=<path> picks another Chromium than the one found.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const wait = ms=>new Promise(done=>setTimeout(done,ms));
+const browser = [process.env.BROWSER,
+    ...[process.env.PROGRAMFILES,process.env['PROGRAMFILES(X86)'],process.env.LOCALAPPDATA].filter(Boolean).flatMap(root=>
+        ['Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe','BraveSoftware/Brave-Browser/Application/brave.exe'].map(name=>join(root,name))),
+    '/usr/bin/google-chrome','/usr/bin/chromium','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(path=>path && existsSync(path));
+let server, port, chrome, profile, address, control, turn = 0;
+const asked = new Map();
+const command = (method,params={})=>new Promise(done=>{ asked.set(++turn,done); control.send(JSON.stringify({id:turn,method,params})); });
+
+before(async()=>{
+    if(!browser) return;
+    // A free port: two runs at once must not share, nor stop, the same server.
+    port = await new Promise(done=>{ const probe = createServer().listen(0,'127.0.0.1',()=>{ const {port} = probe.address(); probe.close(()=>done(port)); }); });
+    server = spawn(process.execPath,[fileURLToPath(new URL('serve.mjs',import.meta.url))],{env:{...process.env,PORT:port},stdio:'ignore'});
+    profile = mkdtempSync(join(tmpdir(),'hbtrk-ui-'));
+    chrome = spawn(browser,['--headless=new','--remote-debugging-port=0','--no-first-run','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+    address = await new Promise(done=>{
+        let text = '';
+        chrome.stderr.on('data',part=>{ text += part; const found=/ws:\/\/([^/]+)\/\S+/.exec(text); if(found) done(found); });
+    }).then(([url,host])=>{ control = new WebSocket(url); return new Promise(done=>{ control.onopen=()=>done(host); }); });
+    control.onmessage = ({data})=>{ const {id,result} = JSON.parse(data); if(id){ asked.get(id)(result); asked.delete(id); } };
+});
+after(async()=>{
+    chrome?.kill();
+    server?.kill();
+    await wait(400);
+    if(profile) try { rmSync(profile,{recursive:true,force:true}); } catch { /* still held by the browser */ }
+});
+
+// A fresh page, as on a phone or a computer, with the errors it reports.
+async function page({phone=true,welcome=false,motion='no-preference'}={}){
+    // One private context each: pages running side by side never share their storage.
+    const {browserContextId} = await command('Target.createBrowserContext');
+    const {targetId} = await command('Target.createTarget',{url:'about:blank',browserContextId});
+    const socket = new WebSocket('ws://'+address+'/devtools/page/'+targetId), waiting = new Map(), errors = [];
+    await new Promise(done=>{ socket.onopen=done; });
+    socket.onmessage = ({data})=>{
+        const {id,result,method,params} = JSON.parse(data);
+        if(id){ waiting.get(id)(result); waiting.delete(id); }
+        if(method==='Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description);
+    };
+    let last = 0;
+    const send = (method,params={})=>new Promise(done=>{ waiting.set(++last,done); socket.send(JSON.stringify({id:last,method,params})); });
+    const run = async source=>{
+        const {result,exceptionDetails} = await send('Runtime.evaluate',{expression:'(async()=>{'+source+'})()',awaitPromise:true,returnByValue:true,userGesture:true});
+        if(exceptionDetails) throw new Error(exceptionDetails.exception?.description);
+        return result.value;
+    };
+    const until = async(source,label=source)=>{
+        for(let tries=0;tries<80;tries++){ if(await run('return !!('+source+')').catch(()=>false)) return; await wait(100); }
+        assert.fail('never happened: '+label);
+    };
+    await send('Page.enable'); await send('Runtime.enable');
+    // Several pages run side by side: each must believe it is the one in front.
+    await send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    await send('Emulation.setDeviceMetricsOverride',{width:phone?390:1440,height:phone?844:900,deviceScaleFactor:1,mobile:phone});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:phone});
+    await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:(welcome?'':"localStorage.setItem('hbtrk:welcome','1')")});
+    await send('Page.navigate',{url:'http://127.0.0.1:'+port+'/?preview=1'});
+    await until("document.querySelector('#menuRecap svg') && !document.documentElement.classList.contains('opening') && document.querySelector('.month-task-card,#dayHabitsList > *')");
+    const touch = (type,...points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y])=>({x,y}))});
+    return {run,until,errors,send,touch,
+        async key(key,code){ for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code}); await wait(450); },
+        mode:async name=>{ await run("document.querySelector('#mobileDayModeToggle button').click()"); await wait(400); await run("document.querySelector('.wheel-menu [data-mode="+name+"]').click()"); await until("document.documentElement.dataset.mode==='"+name+"'"); await wait(200); await run(settle); },
+        // Asked to the browser, not to the page: a page may be gone before it answers.
+        close:()=>command('Target.disposeBrowserContext',{browserContextId})};
+}
+const ui = (name,options,body)=>test(name,{skip:!browser && 'no Chromium found'},async()=>{
+    const view = await page(options);
+    await body(view);
+    assert.deepEqual(view.errors,[]);
+    await view.close();
+});
+// Measured on the final picture, not halfway through an entrance.
+const settle = "for(let turn=0;turn<4;turn++){ await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))); for(const a of document.getAnimations()) if(Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish(); }";
+const shut = "document.querySelector('#modalMonth').classList.contains('hidden')";
+
+describe('in a browser',{concurrency:3,timeout:120000},()=>{
+
+// Escape reaches the page as the back gesture of a phone does: through CloseWatcher alone.
+const backOnly = "addEventListener('keydown',event=>{ if(event.key==='Escape') event.stopImmediatePropagation(); },true)";
+
+ui('back leaves the options, the presentation, then the report, one step at a time',{},async({run,until,key})=>{
+    await run(backOnly);
+    await run("document.querySelector('#burgerBtn').click()"); await wait(400);
+    await run("document.querySelector('#menuOptions').click()"); await wait(300);
+    await key('Escape',27);
+    assert.equal(await run("return document.querySelector('#optionsPane').hidden && document.querySelector('#navPanel').ariaHidden"),'false');
+    await run("document.querySelector('#menuRecap').click()"); await until('!'+shut);
+    await wait(400);
+    await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
+    await run("document.querySelector('.episode-dialog form').requestSubmit()"); await until("document.querySelector('.stage-sheet')");
+    await key('Escape',27);
+    assert.equal(await run("return document.querySelector('#modalMonth').classList.contains('is-presenting')"),false);
+    assert.equal(await run('return '+shut),false);
+    await key('Escape',27);
+    assert.equal(await run('return '+shut),true);
+});
+
+for(const motion of ['no-preference','reduce']) ui('every page of the presentation holds in its frame, upright and lying · motion '+motion,{motion},async({run,until,key,send})=>{
+    await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(400);
+    await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
+    await run("document.querySelector('.episode-dialog form').requestSubmit()"); await until("document.querySelector('.stage-sheet')");
+    for(const [width,height] of [[390,844],[844,390]]){
+        await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true}); await wait(700);
+        for(let more=true;more;){
+            await run(settle);
+            const state = await run("const s=document.querySelector('.stage-sheet'),b=s.querySelector('.stage-content'); return {title:s.querySelector('h2').textContent,over:Math.max(b.scrollHeight-b.clientHeight,b.scrollWidth-b.clientWidth),sheets:document.querySelectorAll('.stage-sheet').length,said:s.closest('.summary-card').querySelector('[role=status]').textContent,last:document.querySelector('.stage-next').disabled}");
+            assert.equal(state.sheets,1);
+            assert.ok(state.over<=2,width+' '+state.title+' overflows by '+state.over);
+            assert.ok(state.said.startsWith(state.title));
+            more = !state.last;
+            if(more) await run("document.querySelector('.stage-next').click()");
+        }
+        await run("while(!document.querySelector('.stage-prev').disabled) document.querySelector('.stage-prev').click()");
+    }
+    await key('Escape',27);
+});
+
+ui('back gives up a new habit, pressing beside a slot keeps its colour',{},async({run,until,key,touch,mode})=>{
+    await run(backOnly);
+    await mode('habits');
+    const habits = "return document.querySelectorAll('#dayHabitsList [data-habit-row]').length";
+    const count = await run(habits);
+    await run("document.querySelector('#addHabitBtn,#dayAdd').click()"); await until("!document.querySelector('#modalAddHabit').classList.contains('hidden')");
+    await run("document.querySelector('#habitNameInput').value='Essai'");
+    await key('Escape',27);
+    assert.equal(await run("return document.querySelector('#modalAddHabit').classList.contains('hidden')"),true);
+    assert.equal(await run(habits),count);
+    // A list of tasks left by mistake is found again, Cancel really drops it.
+    await mode('tasks');
+    const add = "document.querySelector('#dayAdd').click()", list = "document.querySelector('#textInputMultiline').value";
+    await run(add); await run(list+"='Pain\\nLait'"); await key('Escape',27);
+    assert.equal(await run("return document.querySelector('#textInputModal').classList.contains('hidden')"),true);
+    await run(add); assert.equal(await run('return '+list),'Pain\nLait');
+    await run("document.querySelector('#textInputCancel').click()");
+    await run(add); assert.equal(await run('return '+list),'');
+    await key('Escape',27);
+    await mode('schedule');
+    const open = "document.querySelector('.schedule-slot:not(.is-shift)').click()";
+    const colour = "return [...document.querySelectorAll('.slot-colors button')].findIndex(button=>button.ariaPressed==='true')";
+    await run(open); await until("document.querySelector('.slot-colors')");
+    const before = await run(colour);
+    await run("document.querySelectorAll('.slot-colors button')["+((before+1)%6)+"].click()");
+    await touch('touchStart',[195,8]); await wait(40); await touch('touchEnd');
+    await until("!document.querySelector('.work-dialog[open]')"); await wait(400);
+    await run(open); await until("document.querySelector('.slot-colors')");
+    assert.equal(await run(colour),(before+1)%6);
+});
+
+ui('the right-hand column keeps its seats from one mode to the next',{},async({run,mode})=>{
+    const seats = "return [...document.querySelectorAll('#actionDock > *')].filter(x=>x.offsetWidth).map(x=>{const r=x.getBoundingClientRect();return Math.round(r.bottom)+' '+Math.round(r.right)}).sort()";
+    const bottom = {};
+    for(const name of ['notes','badging','schedule']){ await mode(name); await run(settle); bottom[name] = await run(seats); }
+    assert.deepEqual(bottom.schedule,bottom.badging);
+    assert.equal(bottom.notes.at(-1),bottom.badging.at(-1));
+    // The menu and the first switch never move; only a second switch comes and goes.
+    for(const seat of bottom.notes) assert.ok(bottom.badging.includes(seat),seat);
+    assert.equal(await run("return document.querySelectorAll('#actionDock .is-leaving').length"),0);
+});
+
+ui('a backup brings every task back, whatever the account holds since',{},async({run,until,key,mode})=>{
+    // The account has a habit chosen as a goal, the file knows neither.
+    await mode('habits');
+    await run("document.querySelector('.habit-day-button:not(.is-goal)').focus()");
+    await run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',key:' ',shiftKey:true,bubbles:true}))"); await wait(300);
+    await run("[...document.querySelectorAll('.selection-tools [data-action=star]')].find(button=>button.offsetWidth).click()"); await wait(500);
+    await key('Escape',27);
+    assert.ok(await run("return document.querySelectorAll('.habit-day-button.is-goal').length"));
+    const tasks = ['Simple','Reportée'].map((name,i)=>({id:'back-'+i,name,date:'2026-01-0'+(i+1),kind:'task',status:'pending',...(i ? {rolloverFromId:'gone',rolloverRootId:'gone'} : {})}));
+    const backup = {habits:[],completions:{},tasks};
+    await run("const input=document.querySelector('input[type=file]'), box=new DataTransfer(); box.items.add(new File(["+JSON.stringify(JSON.stringify(backup))+"],'b.json',{type:'application/json'})); input.files=box.files; input.dispatchEvent(new Event('change',{bubbles:true}))");
+    await until("document.querySelector('.confirm-dialog[open]')");
+    await run("[...document.querySelectorAll('.confirm-dialog button')].at(-1).click()"); await wait(2500);
+    await run("location.hash='#/day/2026-01-02'"); await wait(700);
+    if(await run("return document.documentElement.dataset.mode")!=='tasks') await mode('tasks');
+    assert.match(await run("return document.querySelector('#dayHabitsList').innerText"),/Reportée/);
+    assert.doesNotMatch(await run('return document.body.innerText'),/concurrente/);
+});
+
+ui('the column holds on a short phone, undo and redo included',{},async({run,mode,send})=>{
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:601,deviceScaleFactor:1,mobile:true});
+    await mode('tasks');
+    for(const press of ['.mobile-task-button','.mobile-task-button','#undoButton']){ await run("document.querySelector('"+press+"').click()"); await wait(400); }
+    for(const name of ['badging','schedule']){
+        await mode(name); await run(settle);
+        const seats = await run("return [...document.querySelectorAll('#actionDock > *')].filter(x=>x.offsetWidth).map(x=>{const r=x.getBoundingClientRect();return [r.top,r.bottom]}).sort((a,b)=>a[0]-b[0])");
+        assert.ok(seats[0][0]>=0 && seats.at(-1)[1]<=601,JSON.stringify(seats));
+        for(let i=1;i<seats.length;i++) assert.ok(seats[i][0]>=seats[i-1][1]-1,JSON.stringify(seats));
+    }
+});
+
+ui('a slanted swipe moves nothing, a new slot is not pressed by the finger that made it',{},async({run,until,touch,mode})=>{
+    await mode('tasks');
+    const order = "return [...document.querySelectorAll('.mobile-task-row')].map(x=>x.dataset.taskId).join()";
+    const before = await run(order);
+    const [x,y] = await run("const r=document.querySelectorAll('.mobile-task-button')[1].getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]");
+    // Start and first move leave together: on a busy machine a pause would be a real long press.
+    touch('touchStart',[x-50,y]); touch('touchMove',[x-36,y-14]);
+    for(let i=3;i<=12;i++){ await wait(50); await touch('touchMove',[x-50+i*8,y-i*8]); }
+    await touch('touchEnd'); await wait(500);
+    assert.equal(await run(order),before);
+    await mode('schedule');
+    const [a,b] = await run("const r=document.querySelector('.schedule-scroll').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height*.6]");
+    touch('touchStart',[a,b]); await touch('touchEnd');
+    await until("document.querySelector('.work-dialog[open]')"); await wait(500);
+    assert.equal(await run("return document.activeElement.tagName"),'TEXTAREA');
+});
+
+ui('the tutorial holds on a small phone and keeps the modes that were ticked',{welcome:true},async({run,until,send})=>{
+    await send('Emulation.setDeviceMetricsOverride',{width:360,height:640,deviceScaleFactor:1,mobile:true});
+    await until("document.querySelector('#welcome[open]')");
+    await run("document.querySelectorAll('#welcome [data-mode]').forEach((button,i)=>{ if(i<2) button.click(); })");
+    await run(settle);
+    let steps = 0;
+    while(await run("return !!document.querySelector('#welcome[open]')") && steps<20){
+        assert.ok(await run("const d=document.querySelector('#welcome'); return d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().bottom<=innerHeight+1 && d.scrollHeight<=d.clientHeight+1"),'step '+steps);
+        await run("document.querySelector('#nextWelcome').click()"); await run(settle);
+        steps++;
+    }
+    assert.ok(steps>2 && steps<20);
+    assert.equal(await run("return JSON.parse(localStorage.getItem('hbtrk:appearance')).modes.length"),2);
+});
+
+ui('the day still changes, and says so, after a visit to the calendar',{},async({run,until})=>{
+    for(const view of ['home','day']){ await run("document.querySelector('#menuCalendar').click()"); await until("document.documentElement.dataset.view==='"+view+"'"); await wait(500); }
+    const before = await run('return location.hash');
+    await run("document.querySelector('#nextDay').click()"); await wait(500);
+    assert.notEqual(await run('return location.hash'),before);
+    assert.ok(await run("const status=document.querySelector('#viewStatus'); return status.getClientRects().length && status.textContent"));
+});
+
+ui('the calendar comes back on the same day after the phone was turned during the show',{},async({run,until,key,send})=>{
+    const turn = async(width,height)=>{ await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true,
+        screenOrientation:width>height ? {type:'landscapePrimary',angle:90} : {type:'portraitPrimary',angle:0}}); await wait(700); };
+    const today = "const day=document.querySelector('.compact-day.is-focused-day,.compact-day.is-today'); const {top,bottom}=day.getBoundingClientRect(); return bottom>0 && top<innerHeight";
+    await run("document.querySelector('#menuCalendar').click()"); await wait(1100);
+    assert.ok(await run(today),'start');
+    await run("document.querySelector('#menuRecap').click()"); await wait(800);
+    await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
+    await run("document.querySelector('.episode-dialog form').requestSubmit()"); await until("document.querySelector('.stage-sheet')"); await wait(600);
+    await turn(844,390); await key('Escape',27); await wait(400); await key('Escape',27); await wait(400);
+    assert.ok(await run(today),'lying');
+    await turn(390,844);
+    assert.ok(await run(today),'upright');
+});
+
+ui('emptying a list from the selection bar leaves the keyboard on the page',{},async({run,mode})=>{
+    for(const [name,row] of [['tasks','.mobile-task-button'],['habits','.habit-day-button']]){
+        await mode(name);
+        for(let left=9;left && await run("return !!document.querySelector('"+row+"')");left--){
+            await run("const button=document.querySelector('"+row+"'); button.focus(); button.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',key:' ',shiftKey:true,bubbles:true}))"); await wait(200);
+            await run("const trash=[...document.querySelectorAll('.selection-tools [data-action=trash]')].find(button=>button.offsetWidth); trash.focus(); trash.click()"); await wait(500);
+            const confirm = "document.querySelector('.confirm-dialog[open] button:last-of-type')";
+            if(await run('return !!'+confirm)){ await run("[...document.querySelectorAll('.confirm-dialog[open] button')].at(-1).click()"); await wait(500); }
+            assert.notEqual(await run('return document.activeElement.tagName'),'BODY',name);
+        }
+        assert.equal(await run("return document.querySelectorAll('"+row+"').length"),0);
+    }
+});
+
+ui('a computer opens the report from the side bar',{phone:false},async({run,until})=>{
+    await run("document.querySelector('#sideRail .rail-group button').click()"); await until('!'+shut);
+    assert.ok(await run("return document.documentElement.scrollWidth<=innerWidth"));
+});
+});

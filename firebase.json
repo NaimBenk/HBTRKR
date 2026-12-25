@@ -1,6 +1,7 @@
 {
   "firestore": {
-    "rules": "docs/firestore-hbtrk.rules"
+    "rules": "docs/firestore-hbtrk.rules",
+    "indexes": "docs/firestore.indexes.json"
   },
   "emulators": {
     "firestore": {

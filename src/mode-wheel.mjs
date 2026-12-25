@@ -80,6 +80,7 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
     const menu = document.createElement('div');
     menu.className = 'wheel-menu glass-toolbar';
     menu.popover = 'manual';
+    menu.setAttribute('role','group');
     let opened = false;
     const hide = ()=>{
         if(opened) return;
@@ -190,6 +191,7 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         }));
         opened = true;
         menu.inert = false;
+        menu.setAttribute('aria-label',root.getAttribute('aria-label') || '');
         current.setAttribute('aria-expanded','true');
         menu.style.minWidth = bounds.width+'px';
         if(!menu.matches(':popover-open')) menu.showPopover();

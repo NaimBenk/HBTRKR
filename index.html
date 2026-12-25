@@ -167,7 +167,6 @@ input { -webkit-tap-highlight-color: transparent; }
   font-weight: 750;
 }
 @media(hover:hover) { .app-button:hover { border-color: var(--frost-muted); background:var(--hover); color:var(--frost-ink); } }
-.app-button.hidden { display: none; }
 .app-button--ghost { background: transparent; border-color: transparent; }
 .app-button--compact { padding: .35rem .7rem; }
 .dayToggle { min-width: 0; border: 1px solid var(--frost-edge); }
@@ -366,7 +365,6 @@ input { -webkit-tap-highlight-color: transparent; }
   touch-action:pan-y;
   transition:border-color .18s ease, box-shadow .18s ease;
 }
-.mobile-mode-toggle[data-selected-mode="tasks"] { --mode-position:1; }
 .mobile-mode-toggle::before {
   content:"";
   position:absolute;
@@ -553,7 +551,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
 .month-task-card.is-expanded .compact-day { min-height: 10rem; padding: .58rem; }
 .compact-day.is-focused-day { border-color:var(--frost-focus); box-shadow:0 0 0 2px rgba(var(--accent-rgb),.25); }
 
-.compact-task { min-height: 2rem; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.compact-task { min-height: 2rem; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; hyphens:auto; }
 .compact-task-row { position: relative; --subtask-indent:1.2rem; }
 .mobile-task-row { --subtask-indent:2.4rem; }
 .compact-task-row.is-subtask { margin-inline-start:var(--subtask-indent); }
@@ -748,7 +746,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   .year-placeholder { min-block-size:186rem; }
 }
 :root[data-motion=reduced] {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
   </style>
   <!-- Flat list of the static imports of app.js, checked by scripts/release.test.mjs. -->
@@ -864,7 +862,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
           <span id="syncStatusLabel" class="sync-status-label">Connexion…</span>
         </div>
       </div>
-      <span id="calendarContext" aria-hidden="true"></span>
+      <button type="button" id="calendarContext"></button>
       <div id="noteScope" class="mobile-mode-toggle" role="group" aria-label="Portée des notes" data-selected-mode="monthly" hidden>
         <button type="button" class="mobile-mode-option" data-mode="monthly" aria-pressed="true" aria-label="Mensuel"><span>Mensuel</span></button>
         <button type="button" class="mobile-mode-option" data-mode="permanent" aria-pressed="false" aria-label="Permanent"><span>Permanent</span></button>
@@ -880,6 +878,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
     <button id="syncRetry" type="button" class="app-button app-button--ghost app-button--compact">Réessayer</button>
   </section>
 
+  <div id="viewStatus" class="sr-only" role="status"></div>
   <main id="homePage" class="pt-20 pb-24 max-w-5xl mx-auto px-4 space-y-10 overflow-auto" aria-label="Calendrier annuel" style="scroll-behavior: smooth;">
     <div id="appLoading" class="sr-only" role="status">Chargement de ton calendrier…</div>
   </main>
@@ -1001,7 +1000,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   </div>
 
   <div id="modalMonth" class="recap-modal fixed inset-0 hidden items-center justify-center dialog-shade" role="dialog" aria-modal="true" aria-labelledby="monthModalTitle">
-    <div id="monthShareCard" class="glass summary-card modal-card">
+    <div class="glass summary-card modal-card">
       <div class="summary-toolbar no-export">
         <h2 id="monthModalTitle" class="summary-title">Bilan mensuel</h2>
         <button id="monthPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
@@ -1010,7 +1009,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       </div>
       <div class="recap-tabs mobile-mode-toggle" role="group" aria-label="Vue du bilan">
         <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true"><span>Synthèse</span></button>
-        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Rythme</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Régularité</span></button>
         <button type="button" class="mobile-mode-option" data-mode="details" aria-pressed="false"><span>Détail</span></button>
         <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false"><span>Notes</span></button>
       </div>
@@ -1019,7 +1018,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   </div>
 
   <div id="modalYear" class="recap-modal fixed inset-0 hidden items-center justify-center dialog-shade" role="dialog" aria-modal="true" aria-labelledby="yearModalTitle">
-    <div id="yearShareCard" class="glass summary-card modal-card">
+    <div class="glass summary-card modal-card">
       <div class="summary-toolbar no-export">
         <h2 id="yearModalTitle" class="summary-title">Bilan annuel</h2>
         <button id="yearPrettyBtn" class="app-button" type="button" aria-pressed="false"><span>Présentation</span></button>
@@ -1028,7 +1027,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       </div>
       <div class="recap-tabs mobile-mode-toggle" role="group" aria-label="Vue du bilan">
         <button type="button" class="mobile-mode-option" data-mode="overview" aria-pressed="true"><span>Synthèse</span></button>
-        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Rythme</span></button>
+        <button type="button" class="mobile-mode-option" data-mode="regularity" aria-pressed="false"><span>Régularité</span></button>
         <button type="button" class="mobile-mode-option" data-mode="details" aria-pressed="false"><span>Détail</span></button>
         <button type="button" class="mobile-mode-option" data-mode="notes" aria-pressed="false"><span>Notes</span></button>
       </div>
@@ -1073,6 +1072,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
     </div>
     <section class="nav-section">
       <button type="button" id="menuCalendar" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M7 3v4m10-4v4M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 13h2m4 0h2m-8 4h2"/></svg><span>Calendrier</span></button>
+      <button type="button" class="nav-action" id="menuRecap" aria-haspopup="dialog"><span>Bilan du mois</span></button>
       <button type="button" class="nav-action" id="menuStudio" aria-haspopup="dialog" aria-controls="studioDialog"><span>Studio OBS</span></button>
       <button type="button" class="nav-action" id="menuOptions" aria-controls="optionsPane" aria-expanded="false">
         <svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m5 0h8M4 17h8m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>

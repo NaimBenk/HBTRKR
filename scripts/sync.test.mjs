@@ -471,6 +471,29 @@ test('habit rename on phone retains concurrent PC completions under the new name
     b.record(edit(b.view,d=>d.habits[0].name='Lire'));await b.flush();
     assert.deepEqual(server.value.completions,{'2026-09-07':{Lire:'done'}});a.stop();b.stop();
 });
+const named = (id,name)=>({...clone(habit),id,name});
+test('a name released by a rename is free for another habit of the same change',()=>{
+    const before=edit(base(),d=>{d.habits=[named('h1','Course')];d.completions={'2026-09-07':{Course:'done'}};});
+    const after=edit(base(),d=>{d.habits=[named('h1','Sport'),named('h3','Course')];d.completions={'2026-09-07':{Course:'done'}};});
+    const restored=merge(before,before,after);
+    assert.equal(restored.conflicts.length,0);
+    assert.deepEqual(restored.data.habits.map(h=>h.id+h.name).sort(),['h1Sport','h3Course']);
+    assert.deepEqual(restored.data.completions,{'2026-09-07':{Course:'done'}});
+    const swapped=edit(after,d=>{d.habits=[named('h1','Course'),named('h3','Sport')];d.completions={};});
+    assert.deepEqual(merge(edit(after,d=>{d.completions={};}),edit(after,d=>{d.completions={};}),swapped).data.habits.map(h=>h.id+h.name).sort(),['h1Course','h3Sport']);
+});
+test('two habits never share a name, whatever was renamed meanwhile',()=>{
+    const initial=edit(base(),d=>d.habits=[named('h1','Course')]);
+    const local=edit(base(),d=>d.habits=[named('h1','Sport'),named('h3','Course')]);
+    // The other device renamed the same habit, took the target name, or added the name back.
+    for(const remote of [[named('h1','Marche')],[named('h1','Course'),named('h9','Sport')],[named('h1','Marche'),named('h9','Course')]]){
+        const {data,conflicts}=merge(edit(base(),d=>d.habits=remote),initial,local);
+        const names=data.habits.map(h=>h.name);
+        assert.equal(new Set(names).size,names.length,names.join());
+        assert.ok(conflicts.length);
+        for(const {id} of remote) assert.ok(data.habits.some(h=>h.id===id));
+    }
+});
 test('completion from an old habit name is applied to the renamed stable habit id',()=>{
     const initial=base(),remote=edit(initial,d=>d.habits[0].name='Lire');
     const local=edit(initial,d=>d.completions['2026-09-07']={Lecture:'done'});
@@ -492,6 +515,12 @@ test('concurrent rollover generation is idempotent and cannot resurrect a skippe
     assert.equal(merge(deleted,initial,rolled).data.tasks.length,1);
     const completed=edit(initial,d=>d.tasks[0].status='done');
     assert.equal(merge(completed,initial,rolled).data.tasks.length,1);
+});
+test('a restored backup keeps the tasks once carried over, even without their origin',async()=>{
+    const server=new Server(),a=client(server);
+    const backup=edit(a.view,d=>d.tasks.push(task('carried',{rolloverFromId:'gone',rolloverRootId:'gone'})));
+    a.record(backup,{restoring:true});await a.flush();
+    assert.ok(server.value.tasks.some(t=>t.id==='carried'));assert.equal(a.conflicts.length,0);a.stop();
 });
 test('undo restores a deleted task without removing a newer remote task',async()=>{
     const server=new Server(),a=client(server),b=client(server);
@@ -655,6 +684,8 @@ test('permission denial identifies the right Firebase project, distinct from exp
     assert.match(syncErrorMessage({code:'permission-denied'}),/Firestore/);
     assert.match(syncErrorMessage({code:'firestore/permission-denied'}),/refuse/);
     assert.match(syncErrorMessage({code:'unauthenticated'}),/session Firebase/);
+    assert.match(syncErrorMessage({code:'invalid-argument'}),/archive tes anciennes tâches/);
+    assert.equal(retryDelay({code:'invalid-argument'},0),60000);
 });
 test('monthly notes survive backup including paragraphs, Arabic, punctuation and empty months',()=>{
     const notes={'2026-12':[{id:'one',text:'Question ?\n\nUne réponse. 🎙️'},{id:'two',text:'فكرة جميلة'}]};

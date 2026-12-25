@@ -10,8 +10,9 @@ function node(tag, className, text){
     return element;
 }
 const pct = value => value === null ? '—' : value + '%';
-const ratio = item => item.planned ? item.done + ' / ' + item.planned : '—';
-const fraction = (done,total) => total ? done + ' / ' + total : '—';
+// Digits keep their order inside an Arabic sentence.
+const fraction = (done,total) => total ? '\u2066' + done + ' / ' + total + '\u2069' : '—';
+const ratio = item => fraction(item.done,item.planned);
 const tone = delta => delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
 
 export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,answer,monthlyNotes = {}}){
@@ -155,12 +156,11 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
     function score(label,value,caption,container = scores){
         const cell = node('div','recap-score');
         const small = node('small','',caption);
-        if(typeof caption === 'string' && /^\d+ \/ /.test(caption)) small.dir = 'ltr';
         cell.append(node('span','',t(label)),node('bdi','recap-value',value),small);
         container.append(cell);
         return cell;
     }
-    const main = score('Habitudes réalisées',pct(stats.percent),stats.planned ? '\u2066' + ratio(stats) + '\u2069 ' + t('validations') : t('Aucune habitude planifiée'));
+    const main = score('Habitudes réalisées',pct(stats.percent),stats.planned ? ratio(stats) + ' ' + t('validations') : t('Aucune habitude planifiée'));
     if(stats.delta !== null) main.querySelector('.recap-value').append(badge(stats.delta));
     score('Jours complets',fraction(stats.perfect,stats.plannedDays),t('Toutes les habitudes'));
     score('Tâches terminées',ratio(task),task.planned ? pct(task.percent) : t('Aucune tâche'));

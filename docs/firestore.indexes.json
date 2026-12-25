@@ -1,0 +1,80 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "data",
+      "fieldPath": "completions",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "work",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "tasks",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "habits",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "dayColors",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "taskRolloverSkips",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "monthlyNotes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "permanentNotes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "temporaryNotes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "monthlyGoals",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "yearGoals",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "episodes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "habitPeriods",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "nestedParents",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "data",
+      "fieldPath": "conflicts",
+      "indexes": []
+    }
+  ]
+}

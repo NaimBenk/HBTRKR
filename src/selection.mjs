@@ -106,6 +106,11 @@ export function selectionActions(rows,ids,field,commit,t,notify){
 // Merge takes the edit slot so the remaining controls never shift.
 const slots = ['edit','all','check','copy','star','up','down','indent','outdent','flag','move','duplicate','trash'];
 const slot = name => slots.indexOf(name === 'merge' ? 'edit' : name);
+// The bar goes away with its buttons: whoever used the keyboard continues from the row.
+export function returnFocus(bar,row){
+    if(bar.contains(document.activeElement)) row?.querySelector('button')?.focus({preventScroll:true});
+}
+
 export function renderActions(bar, translate, actions){
     actions.sort(([a],[b])=>slot(a)-slot(b));
     bar.setAttribute('aria-label',translate('Actions sur la sélection'));

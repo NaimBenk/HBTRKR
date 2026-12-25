@@ -1,7 +1,7 @@
-import { yearCount } from './year-goals.mjs';
+import { yearCount, yearRows } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { prepareEpisode, renderEpisode } from './episode.mjs';
+import { capital, prepareEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -10,9 +10,10 @@ function el(tag,cls,text){
     return node;
 }
 const pct = n=> n == null ? '—' : n+'%';
-const ratio = row=> row.planned ? row.done+' / '+row.planned : '—';
+// Digits and signs keep their order inside an Arabic sentence.
+const ltr = text=>'\u2066'+text+'\u2069';
+const ratio = row=> row.planned ? ltr(row.done+' / '+row.planned) : '—';
 const two = n=>String(n).padStart(2,'0');
-const publicViews = ['overview','regularity','details'];
 // Spread the rows evenly: a last page never holds a single leftover line.
 const share = (rows,size)=>{
     const pages = Math.ceil(rows.length/size);
@@ -101,11 +102,12 @@ function scoreboard(body,source,stats,mode,t){
     if(takeaway?.children.length) body.append(takeaway.cloneNode(true));
 }
 
-function details(stats,t,habitsOnly){
-    const {goal,task,rows,annual} = stats;
+// What the summary has no room for. Tasks and the first three goals are already on it.
+function details(stats,t){
+    const {goal,rows,annual} = stats;
     const sections = [];
-    if(stats.yearGoals?.length) sections.push({title:stats.yearGoalsTitle,checks:true,rows:stats.yearGoals});
-    if(!habitsOnly && goal.rows.length){
+    if(annual && stats.yearGoals?.length) sections.push({title:stats.yearGoalsTitle,checks:true,rows:stats.yearGoals});
+    if(goal.rows.length>3){
         sections.push({title:t(annual ? 'Objectifs mensuels':'Objectifs du mois'),rows:goal.rows.map(row=>({
             title:row.title, value:pct(row.percent), rate:row.percent, caption:row.planned ? ratio(row)+' '+t('validations') : t('À évaluer')
         }))});
@@ -115,16 +117,6 @@ function details(stats,t,habitsOnly){
             title:row.habit.name, value:pct(row.percent), rate:row.percent,
             caption:ratio(row)+'   ·   '+t('Série de validations')+' '+row.best, delta:row.delta
         }))});
-    }
-    if(!habitsOnly && task.planned){
-        const counts = [['Fait',task.done],['Non fait',task.missed]];
-        const items = counts.map(([key,n])=>({
-            title:t(key), caption:n+' / '+task.planned, value:pct(Math.round(100*n/task.planned)),
-            rate:100*n/task.planned, missed:key==='Non fait'
-        }));
-        if(task.priority.planned) items.push({title:t('Prioritaires terminées'),caption:ratio(task.priority),
-            rate:task.priority.percent,value:pct(task.priority.percent)});
-        sections.push({title:t('Tâches'),rows:items});
     }
     return sections;
 }
@@ -161,9 +153,8 @@ function detailRows(body,rows,t){
         const name = el('bdi','',row.title);
         line.append(name);
         if(row.delta) line.append(el('bdi','recap-delta '+(row.delta < 0 ? 'is-down' : 'is-up'),
-            (row.delta>0?'+':'')+row.delta+' '+t('pts')));
+            ltr((row.delta>0?'+':'')+row.delta)+' '+t('pts')));
         line.append(el('strong','',row.value));
-        item.classList.toggle('missed',!!row.missed);
         item.append(line,meter(row.rate),el('bdi','stage-caption',row.caption));
         body.append(item);
     }
@@ -222,6 +213,7 @@ function noteRow(row){
 
 // Measure in the actual stage font and aspect ratio. Only the current slide is
 // mounted after pagination, so hidden pages never enter the exported image.
+const sections = new WeakMap();
 function notePages(section,build,locale){
     const bodies = [];
     let body;
@@ -256,29 +248,32 @@ function notePages(section,build,locale){
             next();
         }
     }
-    grow(bodies,[56,50,45,41,37]);
+    // The pages of a section share one size, found when the first of them is shown.
+    for(const body of bodies) sections.set(body,bodies);
 }
 
 // Few words deserve a large type: take the biggest size every page of the section can hold.
 function grow(bodies,sizes){
-    const fits = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1;
+    const fits = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1
+        && [...body.querySelectorAll('.episode-figure > strong')].every(value=>value.scrollWidth<=value.clientWidth+1);
     for(const size of sizes){
         for(const body of bodies) body.style.fontSize = size+'px';
         if(bodies.every(fits)) return;
     }
     for(const body of bodies) body.style.fontSize = '';
 }
-export function createPresentation({root,host,tabs,t,locale,select,exit}){
-    let episode;
+// One deck for every report. `deck` says what it holds: the notes alone, a month with
+// what was typed for the show, a year, or December followed by its year.
+export function createPresentation({root,host,tabs,t,locale,mark,exit}){
+    let deck = {};
     let shown = null;
-    let stats, notes, pages = [], index = 0, portrait, idle, revision = 0, total = 0;
+    let stats, notes, pages = [], index = 0, portrait, idle, ahead, revision = 0;
     const active = ()=>root.classList.contains('is-presenting');
     const card = root.querySelector('.summary-card');
     const controls = el('div','stage-controls no-export');
     const toolbar = root.querySelector('.summary-toolbar');
     const pager = el('div','stage-pager');
     const count = el('bdi','');
-    count.setAttribute('aria-live','polite');
     const arrow = delta=>{
         const button = el('button',delta < 0 ? 'stage-prev':'stage-next');
         button.type = 'button';
@@ -288,7 +283,10 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
     };
     const prev = arrow(-1), next = arrow(1);
     pager.append(prev,count,next);
-    card.prepend(controls);
+    // Outside the controls: hidden buttons are never read out.
+    const status = el('p','sr-only');
+    status.setAttribute('role','status');
+    card.prepend(controls,status);
     controls.append(toolbar,tabs,pager);
 
     function showControls(show,hideLater=true){
@@ -300,28 +298,34 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
     function step(by){
         if(!active()) return;
         const target = index+by;
-        if(target>=0 && target<pages.length){
-            display(target,by);
-            return;
-        }
-        if(episode) return;
-        // Public statistics can be traversed without ever exposing notes.
-        const modes = publicViews.indexOf(host.dataset.slide);
-        const adjacent = modes>=0 && publicViews[modes+by];
-        if(adjacent) select(adjacent,by<0);
+        if(target>=0 && target<pages.length) display(target,by);
+    }
+    // The tabs are the chapters of the deck. In December, stay in the part on screen.
+    function jump(chapter){
+        const current = pages[index];
+        const inside = pages.filter(page=>page.dataset.chapter===chapter);
+        const page = inside.find(page=>page.dataset.part===current?.dataset.part) || inside[0];
+        if(page && page!==current) display(pages.indexOf(page),pages.indexOf(page)-index);
     }
     function display(target,direction=0){
         index = Math.max(0,Math.min(pages.length-1,target));
         const page = pages[index];
-        const mode = episode ? -1 : publicViews.indexOf(host.dataset.slide);
-        prev.disabled = index===0 && mode<=0;
-        next.disabled = index===pages.length-1 && (mode<0 || mode===publicViews.length-1);
-        const number = index+1+Math.max(0,mode);
+        const total = pages.length, number = index+1;
+        prev.disabled = index===0;
+        next.disabled = number===total;
+        mark(page.dataset.chapter);
         count.textContent = number+' / '+total;
+        status.textContent = page.querySelector('h2').textContent+', '+count.textContent;
         page.querySelector('.stage-number').textContent = two(number)+' / '+two(total);
         page.style.setProperty('--progress',total>1 ? (number-1)/(total-1) : 1);
         host.querySelectorAll('.stage-sheet').forEach(child=>{if(child!==page) child.remove();});
         if(page.parentNode!==host) host.append(page);
+        size(page);
+        // A weight met for the first time was measured with another font: compose again once it is there.
+        const current = revision;
+        if(document.fonts.status==='loading') document.fonts.ready.then(()=>{
+            if(active() && revision===current) render(index);
+        });
         fit();
         if(!controls.contains(document.activeElement) || document.activeElement?.disabled) host.focus({preventScroll:true});
         // Replay the entrance on every visit; a data refresh keeps the slide still.
@@ -332,6 +336,19 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             page.style.setProperty('--from',Math.sign(direction)*(document.dir==='rtl' ? -1 : 1)*26+'px');
         }
         shown = page;
+        prepare(pages[index+1],current);
+    }
+    // The next page finds its type size while this one is read: turning it is immediate.
+    function prepare(page,current){
+        clearTimeout(ahead);
+        if(!page || page.dataset.sized) return;
+        ahead = setTimeout(()=>{
+            if(!active() || revision!==current || page.parentNode) return;
+            host.append(page);
+            size(page);
+            void page.offsetHeight;
+            page.remove();
+        },900);
     }
     function fit(){
         const page = pages[index];
@@ -342,81 +359,120 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
     }
     function render(target=0,direction=0){
         if(!active() || !stats || !host.clientWidth) return;
-        const current = ++revision;
-        const mode = episode ? 'episode' : host.dataset.slide;
+        revision++;
         portrait = host.clientWidth < host.clientHeight;
         host.querySelector('.stage-sheet')?.remove();
         pages = [];
         const lang = locale();
         const format = options=>new Intl.DateTimeFormat(lang,{timeZone:'UTC',...options});
-        const period = format(stats.annual ? {year:'numeric'} : {month:'long',year:'numeric'}).format(new Date(stats.start));
-        const label = {overview:'Synthèse',regularity:'Régularité',details:'Détail',notes:'Notes',episode:'Épisode'}[mode];
         const range = format({day:'numeric',month:'short'});
-        const partial = stats.current ? range.format(new Date(stats.start))+' – '+range.format(new Date(stats.end)) : '';
+        const finale = !!deck.year;
+        let part, chapter = '';
+        function open(stats,source){
+            part = {stats,source,
+                period:format(stats.annual ? {year:'numeric'} : {month:'long',year:'numeric'}).format(new Date(stats.start)),
+                partial:stats.current ? range.format(new Date(stats.start))+' – '+range.format(new Date(stats.end)) : ''};
+        }
+        const footer = finale || !stats.annual ? t('Épisode')+' '+Number((deck.month || stats.period).slice(5)) : t('Bilan annuel');
         function build(title,month){
-            const page = el('section','stage-sheet stage-'+mode);
+            const page = el('section','stage-sheet');
+            page.dataset.chapter = chapter;
+            page.dataset.part = part.stats.period;
             page.classList.toggle('portrait',portrait);
             const head = el('header','stage-head');
             const eyebrow = el('div','stage-eyebrow');
             const brand = document.querySelector('#appTitle .brand-wordmark');
             if(brand) eyebrow.append(brand.cloneNode(true));
-            eyebrow.append(el('span','stage-period',month || period));
-            if(!month && partial) eyebrow.append(el('span','',partial));
-            head.append(eyebrow,el('h2','',title || t(label)));
+            eyebrow.append(el('span','stage-period',capital(month || part.period,lang)));
+            if(!month && part.partial) eyebrow.append(el('span','',part.partial));
+            head.append(eyebrow,el('h2','',title));
             const content = el('div','stage-content');
             const foot = el('footer','stage-foot');
-            foot.append(el('span','',episode ? t(label)+' '+Number(stats.period.slice(5)) : t(stats.annual ? 'Bilan annuel' : 'Bilan mensuel')));
             // Reserve the counter height before measuring long notes.
-            foot.append(el('i',''),el('bdi','stage-number','00 / 00'));
+            foot.append(el('span','',footer),el('i',''),el('bdi','stage-number','00 / 00'));
             page.append(head,content,foot);
+            // Only the page being composed is in the document: the others cost no layout.
+            pages.at(-1)?.remove();
             host.append(page);
             pages.push(page);
             return content;
         }
-        const perPage = portrait ? 7 : 5;
-        const perGoals = portrait ? 14 : 16;
-        const sections = details(stats,t,!!episode);
-        function addStatistics(view){
-            if(view!=='details'){
-                scoreboard(build(episode ? t(view==='overview'?'Synthèse':'Régularité') : undefined),host,stats,view,t);
-                return;
-            }
-            for(const {title,rows,checks} of sections){
-                for(const part of share(rows,checks ? perGoals : perPage)){
-                    if(checks) goalRows(build(title),part,rows);
-                    else detailRows(build(title),part,t);
+        function goalPages(title,rows){
+            const size = portrait ? 14 : 16;
+            for(const page of share(rows,size)) goalRows(build(title),page,rows);
+        }
+        // December shows both: the year always names itself.
+        const titled = name=>t(name)+(part.stats.annual ? ' '+part.stats.period : '');
+        function statistics(views = ['overview','regularity','details']){
+            for(const view of views){
+                // Without any habit there is no rhythm to show.
+                if(view==='regularity' && !part.stats.points.some(point=>point.planned)) continue;
+                chapter = view;
+                if(view!=='details') scoreboard(build(titled(view==='overview' ? 'Synthèse' : 'Régularité')),part.source,part.stats,view,t);
+                else for(const {title,rows,checks} of details(part.stats,t)){
+                    if(checks) goalPages(title,rows);
+                    else for(const page of share(rows,portrait ? 7 : 5)) detailRows(build(title),page,t);
                 }
             }
+            chapter = '';
         }
-        if(episode){
-            renderEpisode({stats,data:episode,locale:lang,t,period,build,
-                statistics:()=>publicViews.forEach(addStatistics),
-                sections:episode.includeNotes ? notebookSections(stats,notes,lang,t) : [],
-                notes:section=>notePages(section,build,lang)});
-            total=pages.length;
-        } else if(mode==='notes'){
-            for(const section of notebookSections(stats,notes,lang,t)) notePages(section,build,lang);
-            total = pages.length || 1;
+        function notePart(){
+            chapter = 'notes';
+            for(const section of notebookSections(stats,notes,lang,t)) notePages({...section,title:section.title || t('Notes')},build,lang);
+            chapter = '';
+        }
+        function yearPart(stats,source){
+            open(stats,source);
+            renderYear({stats,history:deck.history(),locale:lang,t,finale,build,statistics});
+        }
+        function nextYear(year){
+            const rows = yearRows(deck.yearGoals?.() || {},year);
+            if(rows.length) goalPages(t('Objectifs')+' '+year,rows);
+        }
+        open(stats,host);
+        if(deck.notesOnly) notePart();
+        else if(stats.annual){
+            yearPart(stats,host);
+            nextYear(String(Number(stats.period)+1));
         } else {
-            // The public report is one deck. Notes have an independent page count.
-            total = 2+Math.max(1,sections.reduce((n,{rows,checks})=>n+Math.ceil(rows.length/(checks ? perGoals : perPage)),0));
-            addStatistics(mode);
+            const month = part;
+            renderMonth({stats,data:{...deck.data,history:deck.history()},locale:lang,t,period:part.period,finale,build,statistics,
+                notes:()=>{ if(deck.data.includeNotes) notePart(); }});
+            if(finale) yearPart(deck.year.stats,deck.year.source);
+            part = month;
+            renderNext({data:deck.data,t,build});
+            if(finale) nextYear(String(Number(stats.period.slice(0,4))+1));
         }
-        if(!pages.length) build().append(el('p','stage-empty',t(mode==='notes' ? 'Aucune note pour cette période.' : 'Aucune donnée pour cette période.')));
-        for(const page of pages){
-            const body = page.querySelector('.stage-content');
-            if(body.classList.contains('stage-goals')) grow([body],portrait ? [34,30,27,24,21,18] : [38,34,30,27,24,21,18]);
-            else if(body.classList.contains('stage-ranks')) grow([body],[42,38,34,30,27,25,23]);
-            else if(body.classList.contains('episode-words')) grow([body],[104,92,80,70,60,52,45,38,32]);
-            else if(body.classList.contains('episode-next')) grow([body],[84,74,64,56,48,42,36,30,25]);
-            else if(body.classList.contains('episode-figures')) grow([body],[72,64,56,48,42,36,30]);
-        }
+        if(!pages.length) build(t('Notes')).append(el('p','stage-empty',t('Aucune note pour cette période.')));
+        // A tab without a page has nothing to open.
+        const chapters = new Set(pages.map(page=>page.dataset.chapter));
+        for(const tab of tabs.children) tab.hidden = !chapters.has(tab.dataset.mode);
+        root.classList.toggle('one-chapter',[...tabs.children].filter(tab=>!tab.hidden).length<2);
         prev.setAttribute('aria-label',t('Page précédente'));
         next.setAttribute('aria-label',t('Page suivante'));
         display(target,direction);
-        if(document.fonts.status==='loading') document.fonts.ready.then(()=>{
-            if(active() && revision===current) render(index);
-        });
+    }
+    // The largest type each kind of page can hold, found when the page is first shown.
+    function size(page){
+        if(page.dataset.sized) return;
+        page.dataset.sized = 'true';
+        const body = page.querySelector('.stage-content'), section = sections.get(body);
+        if(section){
+            // Compared side by side, then only the page on screen stays.
+            const sheets = section.map(body=>body.parentElement);
+            for(const sheet of sheets) if(sheet!==page) host.append(sheet);
+            grow(section,[56,50,45,41,37]);
+            for(const sheet of sheets){
+                sheet.dataset.sized = 'true';
+                if(sheet!==page) sheet.remove();
+            }
+        }
+        else if(body.classList.contains('stage-goals')) grow([body],portrait ? [34,30,27,24,21,18] : [38,34,30,27,24,21,18]);
+        else if(body.classList.contains('stage-ranks')) grow([body],[42,38,34,30,27,25,23,20,18]);
+        else if(body.classList.contains('episode-words')) grow([body],[104,92,80,70,60,52,45,38,32]);
+        else if(body.classList.contains('episode-next')) grow([body],[84,74,64,56,48,42,36,30,25]);
+        else if(body.classList.contains('episode-figures')) grow([body],[72,64,56,48,42,36,30]);
+        else if(body.classList.contains('episode-moods')) grow([body],[46,42,38,34,30,27,24,21]);
     }
 
     new ResizeObserver(()=>{
@@ -466,26 +522,33 @@ export function createPresentation({root,host,tabs,t,locale,select,exit}){
             prepareEpisode({period,...store,t,locale:locale(),
                 hasNotes:notes[period]?.some(note=>note.text.trim()),
                 launch(data){
-                    if(stats.period!==period || root.classList.contains('hidden')) return;
-                    episode=data;
-                    root.classList.toggle('is-episode',!!episode);
-                    launch();
+                    if(stats.period!==period || root.classList.contains('hidden')) return store.cover(false);
+                    launch({data,month:period,history:store.read,yearGoals:store.yearGoals,annual:data.withYear && store.annual});
                 }});
         },
         update(data,notebook){
             stats=data;
             notes=notebook;
-            if(active()) render(index);
+            if(!active()) return;
+            if(deck.annual) deck.year=deck.annual();
+            render(index);
         },
-        show(last=false,direction=0){ shown = null; render(last ? Infinity : 0,direction); },
+        show(content){
+            deck = {...content,year:content.annual ? content.annual() : null};
+            shown = null;
+            render();
+        },
+        jump,
         start(){
             host.focus({preventScroll:true});
             showControls(false);
         },
         stop(){
-            episode=null;
+            deck={};
             shown=null;
-            root.classList.remove('is-episode');
+            status.textContent='';
+            root.classList.remove('one-chapter');
+            for(const tab of tabs.children) tab.hidden=false;
             revision++;
             showControls(false);
             host.querySelector('.stage-sheet')?.remove();

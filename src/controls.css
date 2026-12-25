@@ -28,16 +28,17 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 
 /* Typed or picked */
 .app-input,.goal-input,.goal-select,.choice-trigger,#textInputForm .app-input,.habit-field .app-input,.note-dialog textarea,
-.work-form .app-input:not([type=checkbox]),.work-panel select {
+.work-form .app-input:not([type=checkbox]) {
   min-height:var(--control-h); border-radius:var(--field-radius); border:1px solid var(--frost-edge); padding-inline:.9rem;
 }
 .goal-month-nav .choice-trigger { border:0; min-height:2.5rem; padding-inline:.2rem; }
-:is(.app-input,.goal-input,.goal-select,.note-dialog textarea,.work-panel select):focus,
+:is(.app-input,.goal-input,.goal-select,.note-dialog textarea):focus,
 #textInputForm .app-input:focus { outline:2px solid var(--frost-focus); outline-offset:-2px; border-color:transparent; }
 .schedule-number .app-input { padding-inline:.5rem; }
 .goal-choice,.palette-grid button,.mode-choices label { min-height:var(--control-h); border-radius:var(--field-radius); }
 :is(.goal-choice,.mode-choices,.work-fields) input[type=checkbox] { width:1.2rem; height:1.2rem; accent-color:var(--accent); }
-.dayToggle { height:var(--control-s); border-radius:.8rem; }
+.dayToggle,.slot-days button { height:var(--control-h); border-radius:.8rem; }
+.app-input.app-input.app-input[aria-invalid=true] { border-color:var(--error); outline-color:var(--error); }
 .slot-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:clamp(.18rem,1vw,.38rem); }
 .slot-days button { max-width:none; font-size:.8rem; }
 .slot-colors button { border-radius:.8rem; height:var(--control-s); max-width:none; }
@@ -57,6 +58,15 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 .job-manager .work-entry { align-items:center; row-gap:.1rem; font-weight:650; font-size:.9rem; padding:.7rem 1rem; }
 .job-manager .work-entry > small { grid-column:1; text-align:start; font-weight:500; }
 .job-manager .work-entry svg { grid-area:1/2/3/3; width:1.05rem; height:1.05rem; }
+
+/* A native list wears the site's own arrow. */
+select.app-input {
+  appearance:none; padding-inline-end:2.4rem; background-repeat:no-repeat; background-size:.95rem; background-position:right .85rem center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a92' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+select.app-input:dir(rtl) { background-position:left .85rem center; }
+/* Saving stays in reach however long the form is, or however high the keyboard. */
+.work-form > footer { position:sticky; bottom:calc(-1*var(--dialog-pad)); z-index:2; margin:0 calc(-1*var(--dialog-pad)) calc(-1*var(--dialog-pad)); padding:.7rem var(--dialog-pad) var(--dialog-pad); background:linear-gradient(transparent,var(--panel) .7rem); }
 
 /* Calendar titles and phone wheels keep a full thumb-sized target */
 @media(pointer:coarse) {
@@ -114,3 +124,25 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 .confirm-dialog p { margin-top:.55rem; font-size:.9rem; line-height:1.5; text-wrap:pretty; white-space:pre-line; }
 .confirm-dialog footer { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:1.35rem; }
 .confirm-dialog footer .app-button { min-height:var(--control-h); font-size:.88rem; }
+
+/* Windows high contrast: what color alone says is drawn again. */
+@media(forced-colors:active) {
+  .close-button::before,.close-button::after { background:CanvasText; }
+  .recap-bar,.recap-bar *,.stage-track i,.slot-colors button,.palette-grid button::before,.schedule-slot,.compact-setting input,.switch,#glassRange { forced-color-adjust:none; }
+  :is(.compact-setting input,.switch,#glassRange):not(:focus-visible) { outline:1px solid CanvasText; }
+  #navPanel .menu-head { background:Canvas; }
+  [aria-pressed=true],[aria-checked=true],.is-active { outline:2px solid Highlight; outline-offset:-2px; }
+}
+
+/* A phone on its side has width to spare and little height: the two switches stand side by side. */
+@media(orientation:landscape) and (max-height:520px) and (min-width:540px) {
+  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) { overflow:visible; max-height:none; }
+  :root:not(.desktop-layout) #actionDock #workFilter .work-tabs,
+  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) #workScope .work-tabs { height:min(55dvh,12rem); }
+  :root:not(.desktop-layout) #actionDock:has(#dockCapsule[data-steps="2"]) #workFilter .work-tabs { height:min(55dvh,12rem,calc(100dvh - 14rem)); }
+  :root:not(.desktop-layout) #actionDock:has(#workFilter:not([hidden])) #workScope {
+    position:absolute; inset-inline-end:calc(100% + .4rem); bottom:calc(2*2.75rem + .9rem); width:var(--dock-size); max-height:none;
+  }
+  :root:not(.desktop-layout) .work-panel.schedule { padding-inline-end:calc(2*var(--dock-size) + .5rem); }
+  :root:not(.desktop-layout) .work-panel.badging { width:min(100%,100% - 6rem); }
+}

@@ -22,10 +22,9 @@ export function openPrayerSettings({t,read,save,today}){
     const head = el('header','work-row');
     const title = el('h2','',t('Heures de prière'));
     title.id = 'prayerTitle';
-    const close = el('button','note-action');
+    const close = el('button','close-button');
     close.type = 'button';
     close.setAttribute('aria-label',t('Fermer'));
-    close.append(icon('cross'));
     close.onclick = ()=>dialog.close();
     head.append(title,close);
 

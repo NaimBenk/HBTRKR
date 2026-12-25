@@ -83,8 +83,8 @@ export function slidePage(list,title,step,vertical=false,fresh=false){
     cascade(list,Math.sign(step),vertical);
 }
 // What closes goes back towards its button before it leaves the page.
-export function leave(element,transform = 'scale(.9)'){
-    const out = move(element,[{opacity:1,transform:'none'},{opacity:0,transform}],120,'ease-in');
+export function leave(element,transform = 'scale(.9)',from = {opacity:1,transform:'none'}){
+    const out = move(element,[from,{opacity:0,transform}],120,'ease-in');
     if(!out) return element.remove();
     element.inert = true;
     out.effect.updateTiming({fill:'forwards'});
@@ -194,22 +194,67 @@ export function dropStrip(strip,wheel,open){
 }
 // The column under the thumb: what stays slides to its new place, what arrives comes in
 // from the edge, one after the other from the thumb upwards, and its labels follow.
+// Notes, pay and the schedule each bring a switch and an action. They take the same seat:
+// the control stays, resizes if it must, and only what is written inside changes.
+const seats = {noteScope:'switch',workFilter:'switch',workScope:'scope'};
+const seatOf = item=>seats[item.id] || (item.matches('.share-pay,.expand-schedule,.erase-notes') ? 'action' : item);
+// The highlight of a vertical switch, in pixels from its own top.
+function thumb(shell){
+    const style = shell.style, height = (shell.clientHeight-6.4)/(Number(style.getPropertyValue('--mode-count')) || 1);
+    return {height:height+'px',transform:'translate3d(0,'+height*(Number(style.getPropertyValue('--mode-position')) || 0)+'px,0)'};
+}
 export function createDock(dock){
     const seen = new Map();
-    let frame = 0;
+    let frame = 0, resizing = [];
     function play(){
         frame = 0;
-        const items = [...dock.children].filter(item=>item.offsetWidth && getComputedStyle(item).visibility !== 'hidden');
-        const now = new Map(items.map(item=>[item,{box:item.getBoundingClientRect(),key:item.matches('button,#dockCapsule') ? '' : item.innerText}]));
+        // Interrupted, everything starts again from where it is seen, not from where it was going.
+        for(const state of seen.values()){
+            const shift = getComputedStyle(state.item).transform;
+            if(shift.startsWith('matrix')) state.low -= new DOMMatrix(shift).m42;
+        }
+        for(const animation of resizing) animation.cancel();
+        resizing = [];
+        const items = [...dock.children].filter(item=>item.offsetWidth && !item.inert && getComputedStyle(item).visibility !== 'hidden');
+        const now = new Map(items.map(item=>{
+            const seat = seatOf(item), shell = ['switch','scope'].includes(seat) ? item.querySelector('.work-tabs') || item : null;
+            // Distance to the thumb and height, whatever movement is still playing.
+            const height = item.offsetHeight, low = dock.offsetHeight-item.offsetTop-height;
+            return [seat,{item,shell,low,height,picture:item.cloneNode(true),display:getComputedStyle(item).display,key:shell ? shell.innerText : seat === 'action' ? item.className : '',thumb:shell && thumb(shell)}];
+        }));
         const side = document.documentElement.dir === 'rtl' ? -1 : 1, off = 'translateX('+side*130+'%)';
-        let arrived = 0;
-        for(const [item,{box,key}] of [...now].sort(([,a],[,b])=>b.box.bottom-a.box.bottom)){
-            const before = seen.get(item);
-            if(before && before.key === key){
-                const y = before.box.bottom-box.bottom;
-                if(y) move(item,[{transform:'translateY('+y+'px)'},{transform:'none'}],300,'cubic-bezier(.3,1.25,.4,1)');
+        // What leaves goes out by the edge it came from: a picture of it, the control is already gone.
+        if(!reduced.matches && !document.hidden) for(const [seat,{item,picture,display,low,height,side:came}] of seen){
+            if(now.has(seat)) continue;
+            // Already hidden, an arrival cut short only tells how far it had come: it leaves from there.
+            const done = came ? playing.get(item)?.effect.getComputedTiming().progress ?? 1 : 1;
+            const copy = item.innerHTML ? item.cloneNode(true) : picture;
+            copy.hidden = false;
+            copy.setAttribute('aria-hidden','true');
+            copy.classList.add('is-leaving');
+            Object.assign(copy.style,{display,position:'absolute',bottom:low+'px',height:height+'px',maxHeight:'none',pointerEvents:'none'});
+            dock.append(copy);
+            leave(copy,off+' scale(.86)',{transform:'translateX('+side*130*(1-done)+'%) scale('+(.86+.14*done)+')',opacity:Math.min(1,done/.35)});
+        }
+        // A switch that starts from its former height pushes what stands above it.
+        let arrived = 0, lift = 0;
+        for(const [seat,{item,shell,low,height,key,thumb}] of [...now].sort(([,a],[,b])=>a.low-b.low)){
+            const before = seen.get(seat), glide = 'cubic-bezier(.3,1.1,.4,1)';
+            if(before){
+                const y = low-before.low+lift, grown = before.height-height;
+                if(y) move(item,[{transform:'translateY('+y+'px)'},{transform:'none'}],280,glide);
+                if(before.key === key) continue;
+                if(!shell){ move(item.querySelector('svg'),[{opacity:0},{opacity:1}],200); continue; }
+                if(reduced.matches || document.hidden) continue;
+                if(grown){
+                    lift += grown;
+                    resizing.push(shell.animate([{height:shell.offsetHeight+grown+'px'},{height:shell.offsetHeight+'px'}],{duration:280,easing:glide}));
+                }
+                resizing.push(shell.animate([before.thumb,thumb],{duration:280,easing:glide,pseudoElement:'::before'}));
+                for(const label of shell.children) move(label,[{opacity:0},{opacity:1}],220);
                 continue;
             }
+            now.get(seat).side = side;
             const delay = arrived++*45;
             const enter = (node,frames,duration,wait)=>move(node,frames,duration,'cubic-bezier(.25,1.2,.4,1)')?.effect.updateTiming({delay:wait,fill:'backwards'});
             enter(item,[{transform:off+' scale(.86)',opacity:0},{opacity:1,offset:.35},{transform:'none',opacity:1}],320,delay);
@@ -217,7 +262,7 @@ export function createDock(dock){
                 enter(label,[{transform:'translateY(.7rem)',opacity:0},{transform:'none',opacity:1}],240,delay+90+index*40));
         }
         seen.clear();
-        for(const [item,state] of now) seen.set(item,state);
+        for(const [seat,state] of now) seen.set(seat,state);
     }
     return {
         // Several changes in the same frame make one movement.

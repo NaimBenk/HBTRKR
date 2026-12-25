@@ -14,7 +14,7 @@ function app(stored = {}){
     const scope = createContext({JSON,Boolean,encodeURIComponent,console:{error(){}},navigator:{onLine:true},
         localStorage:{getItem:key=>storage.get(key) ?? null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
         extractLocalPart:email=>email.split('@')[0],normalizeData:value=>value,clearAllCaches(){},updateUndoButton(){},
-        goalUI:{reset(){}},workUI:{clearSelection(){}},notesUI:{close(){}},clearHabitSelection(){},homePage:{},t:key=>key,
+        goalUI:{reset(){}},workUI:{clearSelection(){}},notesUI:{close(){}},clearHabitSelection(){},homePage:{},textDrafts:new Map(),t:key=>key,
         clearRealtimeSubscription(){},connectAttempt:0,connectionFailed:()=>log.push('échec'),showInitialSyncState:()=>log.push('attente'),setSyncStatus:state=>log.push('état '+state),
         setAuthedUI:on=>log.push(on ? 'connecté' : 'déconnecté'),
         loadFirestore:async()=>{ if(scope.broken) throw new Error('offline'); },
@@ -49,7 +49,9 @@ test('a known device opens its copy at once and only then receives a sender',asy
 test('another account never inherits the copy that was on screen',async()=>{
     const f = returning();
     f.scope.openLocalCopy();
+    f.scope.textDrafts.set('Tâches','Pain');
     await f.scope.openAccount(bob);
+    assert.equal(f.scope.textDrafts.size,0);
     assert.deepEqual(f.log.filter(line=>/journal|arrêt/.test(line)),['journal ada','arrêt ada','journal bob']);
     assert.equal(f.state().docRef,'users/bob/data/fourpill-v3');
     assert.equal(JSON.parse(f.storage.get('hbtrk:account')).uid,'bob');

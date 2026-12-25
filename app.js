@@ -4,7 +4,7 @@ import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
-import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys } from './src/selection.mjs';
+import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys, returnFocus } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
@@ -564,6 +564,8 @@ function bindInputEnterSubmit(form, submitButton){
     });
 }
 
+// How each window that is not a <dialog> closes when one presses beside it, or goes back.
+const windowClosers = new Map();
 const textInputModal = document.getElementById('textInputModal');
 const textInputForm = document.getElementById('textInputForm');
 const textInputTitle = document.getElementById('textInputTitle');
@@ -574,6 +576,9 @@ const textInputMultilineHint = document.getElementById('textInputMultilineHint')
 const textInputConfirm = document.getElementById('textInputConfirm');
 const textInputCancel = document.getElementById('textInputCancel');
 let textInputResolver = null;
+// What was being added when one went back, by window title: found again at the next opening.
+const textDrafts = new Map();
+let textInputAdds = false;
 let textInputUsesMultiline = false;
 
 function closeTextInputModal(value = null){
@@ -588,12 +593,15 @@ function requestTextInput({ title, description = '', value = '', placeholder = '
     if(textInputResolver) closeTextInputModal(null);
     textInputUsesMultiline = multiline;
     const listInput = multiline && !value;
+    textInputAdds = !value;
+    const draft = textInputAdds && textDrafts.get(title) || '';
+    textDrafts.delete(title);
     textInputForm.dataset.list = String(listInput);
     textInputTitle.textContent = title;
     textInputDescription.textContent = description;
     const activeInput = multiline ? textInputMultiline : textInputValue;
     const inactiveInput = multiline ? textInputValue : textInputMultiline;
-    activeInput.value = value;
+    activeInput.value = value || draft;
     activeInput.placeholder = placeholder;
     activeInput.classList.remove('hidden');
     inactiveInput.classList.add('hidden');
@@ -625,6 +633,10 @@ bindOverlayClose(textInputModal,()=>{
     const input = textInputUsesMultiline ? textInputMultiline : textInputValue;
     if(input.value.trim() || (textInputUsesMultiline && input.value.includes('\n'))) textInputForm.requestSubmit(textInputConfirm);
     else closeTextInputModal(null);
+},()=>{
+    const {value} = textInputUsesMultiline ? textInputMultiline : textInputValue;
+    if(textInputAdds && value.trim()) textDrafts.set(textInputTitle.textContent,value);
+    closeTextInputModal(null);
 });
 
 const caches = { streaks:new Map(), bestStreak:new Map(), monthRate:new Map() };
@@ -671,17 +683,22 @@ fileInput.addEventListener('change', async (e) => {
 
     const previousRevision = Number.isFinite(Number(data._rev)) ? Number(data._rev) : 0;
     const normalized = normalizeData(imported);
+    // Announce what the file holds, not what is kept from this account.
+    const incoming = backupSummary(normalized) || '';
     if(imported.temporaryNotes === undefined && data.temporaryNotes) normalized.temporaryNotes = data.temporaryNotes;
     if(imported.permanentNotes === undefined && data.permanentNotes) normalized.permanentNotes = data.permanentNotes;
     if(imported.monthlyNotes === undefined && data.monthlyNotes) normalized.monthlyNotes = data.monthlyNotes;
     if(imported.work === undefined && data.work) normalized.work = data.work;
     if(imported.episodes === undefined && data.episodes) normalized.episodes = data.episodes;
     if(imported.yearGoals === undefined && data.yearGoals) normalized.yearGoals = data.yearGoals;
-    if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.monthlyGoals;
+    // Goals kept from this account cannot follow a habit the file does not have.
+    if(imported.monthlyGoals === undefined && data.monthlyGoals) normalized.monthlyGoals = data.habits
+        .filter(habit=>!normalized.habits.some(({id})=>id === habit.id))
+        .reduce((plans,{id})=>forgetHabit(plans,{id,name:''}),data.monthlyGoals);
     if(imported.habits.length && !normalized.habits.length) throw new Error('invalid-habits');
     if(imported.tasks?.length && !normalized.tasks.length) throw new Error('invalid-tasks');
     const question=t('Remplacer les données actuelles par cette sauvegarde ?');
-    if(!await askConfirm({title:question,text:backupSummary(normalized) || '',action:t('Remplacer'),cancel:t('Annuler'),symbol:'download'})){
+    if(!await askConfirm({title:question,text:incoming,action:t('Remplacer'),cancel:t('Annuler'),symbol:'download'})){
         fileInput.value='';
         return;
     }
@@ -691,7 +708,8 @@ fileInput.addEventListener('change', async (e) => {
     clearAllCaches();
     closeDayColorPicker();
     renderVisibleDataAfterFullChange();
-    if(!await persistDebounced()) return;
+    // The file is the truth: a task once carried over comes back even without its origin.
+    if(!await persistDebounced(SAVE_DELAY,{restoring:true})) return;
     showToast([t('Importation réussie'),backupSummary(data)].filter(Boolean).join(' · '));
 
     } catch (err) {
@@ -896,7 +914,31 @@ usage.ontoggle=()=>{
         row.append(t(label),value);
         body.append(row);
     }
+    // Tasks are the first cause of growth: two years stay, the backup keeps the rest.
+    const year=new Date().getFullYear()-1, old=data.tasks.filter(task=>task.date<year+'-01-01').length;
+    if(!old) return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='app-button';
+    button.append(icon('download'),t('Archiver les tâches d’avant {n}').replace('{n}',year));
+    button.onclick=()=>archiveTasks(year,old);
+    body.append(button);
 };
+async function archiveTasks(year,count){
+    const sure=await askConfirm({title:t('Archiver les tâches d’avant {n}').replace('{n}',year)+' ?',
+        text:t('{n} lignes quittent HBTRK, après l’export d’une sauvegarde complète. Habitudes, notes et salaire ne changent pas.').replace('{n}',count),
+        action:t('Archiver'),cancel:t('Annuler'),symbol:'download',danger:false});
+    if(!sure || !await exportBackup()) return;
+    // A browser never says whether a download was kept: only the owner can.
+    if(!await askConfirm({title:t('La sauvegarde est bien enregistrée ?'),
+        text:t('Vérifie le fichier avant de continuer : les tâches retirées ne se retrouvent que dedans.'),
+        action:t('Retirer les tâches'),cancel:t('Annuler'),symbol:'trash'})) return;
+    data.tasks=data.tasks.filter(task=>task.date>=year+'-01-01');
+    clearAllCaches();
+    renderVisibleDataAfterFullChange();
+    if(await persistDebounced()) showToast(t('Tâches archivées dans la sauvegarde.'));
+    usage.ontoggle();
+}
 function displayMenuOptions(open,animate=true){
     usage.open=false;
     usage.querySelector('summary').textContent=t('Stockage estimé');
@@ -972,12 +1014,14 @@ burgerBtn.addEventListener('click',event=>{
 });
 
 document.getElementById('closeMenu').onclick = closeNavPanel;
+const stepBackInMenu = ()=>optionsPane.hidden ? closeNavPanel() : displayMenuOptions(false);
+windowClosers.set(navPanel,stepBackInMenu);
 navOverlay.onclick = closeNavPanel;
 document.addEventListener('keydown', event => {
-    if(!navIsOpen) return;
+    if(!navIsOpen || document.querySelector('dialog[open]')) return;
     if(event.key === 'Escape'){
-        if(!optionsPane.hidden) displayMenuOptions(false);
-        else closeNavPanel();
+        event.preventDefault();
+        stepBackInMenu();
     }
     if(event.key === 'Tab'){
         const targets = [...navPanel.querySelectorAll('button:enabled,input:enabled,a[href],select:enabled')].filter(el=>el.getClientRects().length);
@@ -1019,13 +1063,16 @@ menuImport.onclick = () => {
     closeNavPanel();
 };
 
-menuExport.onclick = () => {
-    if(!initialSynced) return;
+async function exportBackup(){
     const backup = createBackupPayload();
     const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
-    saveFile(blob,`HBTRK-backup-${formatDateKey(new Date())}.json`).then(saved=>{
-        if(saved) showToast([t('Sauvegarde exportée'),backupSummary(backup.data)].filter(Boolean).join(' · '));
-    });
+    const saved=await saveFile(blob,`HBTRK-backup-${formatDateKey(new Date())}.json`);
+    if(saved) showToast([t('Sauvegarde exportée'),backupSummary(backup.data)].filter(Boolean).join(' · '));
+    return saved;
+}
+menuExport.onclick = () => {
+    if(!initialSynced) return;
+    exportBackup();
     closeNavPanel();
 };
 
@@ -1109,10 +1156,11 @@ function expandedMonthCard(year, month){
     return document.querySelector(`.month-task-card[data-year="${year}"][data-month="${month}"]`);
 }
 
-function refreshHomeMonthCard(year, month, { animate = true } = {}){
+function refreshHomeMonthCard(year, month, { animate = true, placed = false } = {}){
     const current = expandedMonthCard(year, month);
     if(!current) return null;
-    const scrollLeft = current.querySelector('.compact-calendar-wrap')?.scrollLeft || 0;
+    // Reading the position lays out the month about to be replaced: skip it when a day is scrolled to next.
+    const scrollLeft = !placed && current.querySelector('.compact-calendar-wrap')?.scrollLeft || 0;
     const replacement = makeHomeMonthCard(year, month);
     if(!animate) replacement.classList.add('is-local-refresh');
     current.replaceWith(replacement);
@@ -1177,7 +1225,7 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null, unfold =
         const [previousYear, previousMonth] = previousMonthKey.split('-').map(Number);
         refreshHomeMonthCard(previousYear, previousMonth);
     }
-    refreshHomeMonthCard(year, month, {animate:unfold});
+    refreshHomeMonthCard(year, month, {animate:unfold,placed:!!targetDateKey});
     syncHomeModeControl();
     placeExpandedMonth(year, month, targetDateKey, unfold);
 }
@@ -1611,9 +1659,11 @@ async function setTaskImportant(task, important){
     persistDebounced();
 }
 
+// A day without any task shows no figure rather than a failure.
+const rateLabel = rate => rate === null ? '' : Math.round(rate*100)+'%';
 function taskCompletionRate(dateKey, dayTasks = tasksForDate(dateKey)){
     const tasks = dayTasks.filter(task => task.kind !== 'separator');
-    if(!tasks.length) return 0;
+    if(!tasks.length) return null;
     return tasks.filter(task => task.status === TASK_STATUS.DONE).length / tasks.length;
 }
 
@@ -1712,9 +1762,8 @@ async function renameTask(task){
 function refreshCompactProgress(dateKey){
     const dayCell = document.querySelector(`.compact-day[data-date-key="${dateKey}"]`);
     if(dayCell){
-        const rate = Math.round(taskCompletionRate(dateKey) * 100);
         const rateEl = dayCell.querySelector('.compact-day-rate');
-        if(rateEl) rateEl.textContent = `${rate}%`;
+        if(rateEl) rateEl.textContent = rateLabel(taskCompletionRate(dateKey));
     }
     const date = parseDateKey(dateKey);
     const monthCard = document.querySelector(`.compact-month-card[data-year="${date.getFullYear()}"][data-month="${date.getMonth()}"]`);
@@ -1746,9 +1795,19 @@ function setTaskButtonContent(button, task){
     if(button.classList.contains('compact-task')) button.title = label;
 }
 
+// When the row that had the focus goes away, the keyboard continues in the list.
+function keepFocus(update){
+    const inside = [dayHabitsList,taskSelectionBar,habitSelectionBar].some(place=>place.contains(document.activeElement));
+    update();
+    if(inside && document.activeElement === document.body) (dayHabitsList.querySelector('button') || dayAdd).focus({preventScroll:true});
+}
+
 function renderedTaskRows(taskId){
     return Array.from(document.querySelectorAll('[data-task-id]')).filter(row => row.dataset.taskId === taskId);
 }
+
+// The hidden calendar holds the same tasks: the keyboard needs the row on screen.
+const visibleTaskRow = id=>renderedTaskRows(id).find(row=>row.getClientRects().length);
 
 function isTaskInSelection(task){
     return taskSelection?.date === task.date && taskSelection.ids.has(task.id);
@@ -1793,7 +1852,7 @@ function refreshTaskSelection(){
             clearTaskSelection();
             data.tasks = data.tasks.filter(row=>!ids.has(row.id) || updated.has(row.id))
                 .map(row=>updated.get(row.id) ?? row);
-            rerenderTaskViews(date,true);
+            keepFocus(()=>rerenderTaskViews(date,true));
             persistDebounced();
         },t,showToast);
         // A title selected with its group can still be renamed.
@@ -1836,6 +1895,7 @@ function refreshTaskSelection(){
 function clearTaskSelection(){
     endTaskDrag();
     if(!taskSelection) return;
+    returnFocus(taskSelectionBar,visibleTaskRow(taskSelection.anchor));
     taskSelection = null;
     refreshTaskSelection();
 }
@@ -2021,6 +2081,7 @@ async function duplicateSelectedTasksTomorrow(){
 
 function clearHabitSelection(){
     if(!habitSelection) return;
+    returnFocus(habitSelectionBar,[...document.querySelectorAll('[data-habit-row].is-habit-selected')].find(row=>row.getClientRects().length));
     habitSelection = null;
     leaveCopy(habitSelectionBar);
     habitSelectionBar.hidden = true;
@@ -2185,13 +2246,17 @@ function releaseTaskClickSuppression(row){
 
 async function deleteTaskDirect(task){
     const taskDate = task.date;
+    const row = visibleTaskRow(task.id);
+    // On the keyboard, continue from the task that takes its place.
+    const near = (row?.contains(document.activeElement) || taskSelectionBar.contains(document.activeElement))
+        && (row?.nextElementSibling?.dataset.taskId || row?.previousElementSibling?.dataset.taskId);
     data.tasks = data.tasks.filter(candidate => candidate.id !== task.id);
     for(const child of data.tasks){
         if(child.parentId !== task.id) continue;
         setTaskParent(child,task.parentId);
     }
-    rerenderTaskViews(taskDate,true);
-    if(taskSelection) refreshTaskSelection();
+    keepFocus(()=>{ rerenderTaskViews(taskDate,true); if(taskSelection) refreshTaskSelection(); });
+    if(near) visibleTaskRow(near)?.querySelector('button')?.focus({preventScroll:true});
     if(!await persistDebounced()) return;
     showToast(t(task.kind !== 'separator' ? 'Tâche supprimée.' : task.name ? 'Titre supprimé.' : 'Séparation supprimée.'));
 }
@@ -2294,12 +2359,10 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
             const action = taskSelection ? 'none' : swipeAction(deltaX > 0 ? 'right' : 'left',task.kind);
             if(calendarKeepsPan(pointerState,deltaX,deltaY,action)) return;
         }
-        const movementSlop = pointerState.pointerType === 'mouse' ? 9 : 18;
-        if(Math.hypot(deltaX, deltaY) > movementSlop && (verticalIntent || taskSelection)){
-            clearTimeout(holdTimer);
-            holdTimer = null;
-            return;
-        }
+        // Any real movement gives up the long press, a slanted one too.
+        const moved = Math.hypot(deltaX, deltaY) > (pointerState.pointerType === 'mouse' ? 9 : 18);
+        if(moved) clearTimeout(holdTimer);
+        if(moved && (verticalIntent || taskSelection)) return;
         if(!taskSelection && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
             clearTimeout(holdTimer);
             holdTimer = null;
@@ -2486,7 +2549,7 @@ async function addCompactTask(dateKey){
         confirmLabel: t('Ajouter la liste'),
         multiline: true
     });
-    if(rawTasks === null) return;
+    if(!rawTasks) return;
     const added = { task:0, child:0, title:0, separator:0 };
     const parents = new Map();
     let skippedDuplicates = 0;
@@ -2550,7 +2613,7 @@ function rerenderTaskViews(dateKey,animate=false){
         const update = () => list.replaceChildren(...treeRows(tasks,makeCompactTaskRow,t,'tasks',clearTaskSelection));
         if(animate) animateOrder(list,update);
         else update();
-        currentDay.querySelector('.compact-day-rate').textContent = Math.round(taskCompletionRate(dateKey,tasks)*100)+'%';
+        currentDay.querySelector('.compact-day-rate').textContent = rateLabel(taskCompletionRate(dateKey,tasks));
     }
     const meta = card.querySelector('.compact-month-meta');
     if(meta) meta.textContent = compactMonthMeta(year, monthIndex);
@@ -2595,7 +2658,7 @@ function makeCompactDayHead(date, dateKey, completionRate){
     };
     const rate = document.createElement('span');
     rate.className = 'compact-day-rate';
-    rate.textContent = `${Math.round(completionRate * 100)}%`;
+    rate.textContent = rateLabel(completionRate);
     const headTools = document.createElement('div');
     headTools.className = 'compact-day-head-tools';
     const color = document.createElement('button');
@@ -2642,7 +2705,7 @@ function refreshExpandedHabitMetrics(dateKey){
     const current = card?.querySelector(`.compact-day[data-date-key="${dateKey}"]`);
     if(current){
         const rate = current.querySelector('.compact-day-rate');
-        if(rate) rate.textContent = `${Math.round(getCompletionRate(dateKey) * 100)}%`;
+        if(rate) rate.textContent = rateLabel(getCompletionRate(dateKey));
         applyExpandedDayAppearance(current, dateKey, 'habits');
     }
     const meta = card?.querySelector('.compact-month-meta');
@@ -2790,6 +2853,34 @@ function renderYears(){
     syncHomeModeControl();
 }
 
+// The first visit to the calendar is prepared while nothing else happens: its month is
+// built and laid out once out of sight, so the browser already knows its styles.
+function prepareCalendar(){
+    window.requestIdleCallback?.(()=>{
+        if(!homePage.classList.contains('hidden') || !focusedDateKey || !calendarModes().length) return;
+        if(homeRenderDirty) renderYears();
+        const [year,month] = focusedDateKey.split('-').map(Number);
+        expandedMonthKey ??= `${year}-${month-1}`;
+        mountYearCalendar(document.getElementById('year-'+year));
+        homePage.classList.add('is-preparing');
+        void homePage.offsetHeight;
+        homePage.classList.remove('is-preparing');
+    },{timeout:5000});
+}
+// The first report too: its words are measured once, out of sight.
+async function prepareReport(){
+    const [{renderRecap}] = await loadRecap().catch(()=>[{}]);
+    window.requestIdleCallback?.(()=>{
+        const {root,host} = monthConfig;
+        if(!renderRecap || !initialSynced || recapTicket) return;
+        renderRecap(host,recapStats(formatDateKey(new Date()).slice(0,7)),{t,locale:locale(),goalsPanel:goalUI.panel,record:()=>null,monthlyNotes:data.monthlyNotes});
+        host.dataset.slide = 'overview';
+        root.classList.add('is-preparing');
+        void host.offsetHeight;
+        root.classList.remove('is-preparing');
+    });
+}
+
 function markHomeRenderDirty(){
     homeRenderDirty = true;
 }
@@ -2857,11 +2948,12 @@ const sideRail = document.getElementById('sideRail');
 const headerBrand = document.querySelector('.app-header-brand');
 const calendarContext = document.getElementById('calendarContext');
 function syncCalendarContext(){
+    if(homePage.classList.contains('is-covered')) return;
     if(homePage.classList.contains('hidden')){
         // On a computer the bar repeats the title once it has scrolled away.
         const gone = !phoneViewport.matches && dayTitle.getBoundingClientRect().bottom < deskTools.getBoundingClientRect().top+20;
         const label = gone ? dayTitle.textContent.replace(/\s+/g,' ').trim() : '';
-        if(calendarContext.textContent !== label) calendarContext.textContent = label;
+        if(calendarContext.textContent !== label){ calendarContext.textContent = label; calendarContext.title = label && t('Bilan du mois'); }
         return;
     }
     const card = expandedMonthKey && homePage.querySelector('.is-expanded.month-task-card');
@@ -2873,8 +2965,9 @@ function syncCalendarContext(){
             label = title.textContent;
         }
     }
-    if(calendarContext.textContent !== label) calendarContext.textContent = label;
+    if(calendarContext.textContent !== label){ calendarContext.textContent = label; calendarContext.title = label && t('Bilan du mois'); }
 }
+calendarContext.onclick = ()=>recapButtons[0].click();
 window.addEventListener('scroll',syncCalendarContext,{passive:true});
 window.addEventListener('resize',syncCalendarContext);
 const bottomModes = document.querySelector('.mobile-day-mode');
@@ -2898,9 +2991,10 @@ function placeWorkFilter(){
     const showExpand = phoneViewport.matches && host?.classList.contains('schedule') && !workFilter.hidden;
     if(!showExpand) expandSchedule.remove();
     if(phoneViewport.matches){
-        const anchor = showShare ? sharePay : showExpand ? expandSchedule : burgerBtn;
-        if(anchor!==burgerBtn && anchor.nextElementSibling!==burgerBtn) burgerBtn.before(anchor);
-        if(workFilter.nextElementSibling!==anchor) anchor.before(workFilter);
+        // Same seats as in Notes: the action under the thumb, where + stands, then the switch.
+        const action = showShare ? sharePay : showExpand && expandSchedule;
+        if(action && actionDock.firstElementChild!==action) actionDock.prepend(action);
+        if(noteScope.nextElementSibling!==workFilter) noteScope.after(workFilter);
     } else if(card){
         card.classList.toggle('can-share',!!showShare);
         if(showShare && sharePay.parentElement!==card) card.append(sharePay);
@@ -2946,7 +3040,8 @@ function applyLayout(){
     if(phone){
         bottomModes.prepend(dayMode);
         bottomModes.after(bottomNav,actionDock);
-        actionDock.append(noteScope,workScope,burgerBtn);
+        // From the thumb upwards: the menu never moves, the switches stand above it.
+        actionDock.append(burgerBtn,noteScope,workScope);
         railToggle.remove();
         deskTools.before(headerBrand);
     } else {
@@ -3018,6 +3113,10 @@ const recapButtons = ['chart','trend'].map((name,yearly)=>{
     recapGroup.append(button);
     return button;
 });
+// The phone has no side bar: the same report opens from the menu, under the thumb.
+const menuRecap = document.getElementById('menuRecap');
+menuRecap.prepend(icon('chart'));
+menuRecap.onclick = ()=>{ closeNavPanel(); recapButtons[0].click(); };
 function shownPeriod(){
     if(!dayPage.classList.contains('hidden') && focusedDateKey) return [Number(focusedDateKey.slice(0,4)),Number(focusedDateKey.slice(5,7))-1];
     if(expandedMonthKey) return expandedMonthKey.split('-').map(Number);
@@ -3046,7 +3145,7 @@ function placeControls(){
     const erase = notes?.eraseButton;
     const previous = actionDock.querySelector('.erase-notes');
     if(previous && previous!==erase) previous.remove();
-    if(erase && phone && noteScope.nextElementSibling!==erase) noteScope.after(erase);
+    if(erase && phone && erase.nextElementSibling!==burgerBtn) burgerBtn.before(erase);
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
@@ -3198,7 +3297,8 @@ function persistDebounced(delay = SAVE_DELAY, options = {}){
 function changeHistory(action){
     if(!syncClient?.view) return;
     try {
-        const applied = syncClient[action]();
+        let applied;
+        keepFocus(()=>{ applied = syncClient[action](); });
         updateUndoButton();
         if(applied){
             schedulePersistenceFlush(0);
@@ -3395,7 +3495,8 @@ window.addEventListener('storage', event => {
             const cached=client.read('cache-v4');
             if(cached && (!client.remote || cached._rev>client.remote._rev)) client.receive(cached,false);
             else client.rebase();
-            flushPersistence();
+            // The writing tab groups its own checks; this one is only a safety net.
+            schedulePersistenceFlush(GROUPED_LIMIT);
         } catch(error){ console.error('local journal error',error);setSyncStatus('error'); }
     },16);
 });
@@ -3579,7 +3680,7 @@ async function deleteHabitsFromDate(habits, dateKey, onChanged){
         for(const habit of habits) delete data.completions[completionDate][habit.name];
         if(Object.keys(data.completions[completionDate]).length === 0) delete data.completions[completionDate];
     }
-    if(typeof onChanged === 'function') onChanged();
+    if(typeof onChanged === 'function') keepFocus(onChanged);
     else renderYears();
     syncHomeModeControl();
     syncMobileDayMode();
@@ -3694,12 +3795,9 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
             const action = enableSwipe && !habitSelection ? swipeAction(deltaX > 0 ? 'right' : 'left','habit') : 'none';
             if(calendarKeepsPan(state,deltaX,deltaY,action)) return;
         }
-        const slop = state.pointerType === 'mouse' ? 9 : 18;
-        if(Math.abs(deltaY) > slop && verticalIntent){
-            clearTimeout(holdTimer);
-            holdTimer = null;
-            return;
-        }
+        const moved = Math.hypot(deltaX,deltaY) > (state.pointerType === 'mouse' ? 9 : 18);
+        if(moved) clearTimeout(holdTimer);
+        if(moved && verticalIntent) return;
         if(enableSwipe && !habitSelection && Math.abs(deltaX) > 8 && Math.abs(deltaX) > Math.abs(deltaY) * 1.15){
             clearTimeout(holdTimer);
             holdTimer = null;
@@ -4249,7 +4347,7 @@ function warnStorage(){
         if(localStorage.getItem('hbtrk:storage-warning') === month) return;
         localStorage.setItem('hbtrk:storage-warning',month);
     } catch { /* A repeated reminder is harmless. */ }
-    showToast(t('Stockage rempli à {n} %. Exporte une sauvegarde, puis supprime d’anciennes tâches.').replace('{n}',Math.round(100*size/limit)));
+    showToast(t('Stockage rempli à {n} %. Archive tes anciennes tâches depuis Options → Stockage estimé.').replace('{n}',Math.round(100*size/limit)));
 }
 function showOpeningPrompt(){
     if(!welcomePending) return goalUI.maybePrompt();
@@ -4277,7 +4375,8 @@ function gestureHint(kind){
         const action = swipeAction(side,kind);
         if(action !== 'none') labels.push((side === 'left' ? '← ' : '→ ')+t(gestureLabels[action]));
     }
-    return labels.join(' · ');
+    // A line never starts with the dot.
+    return labels.join('\u00a0· ');
 }
 
 function savePreference(key,value){
@@ -4631,6 +4730,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     }
     syncHomeModeControl();
     const changedDay = !monthly && !schedule && previousDay && previousDay!==dateKey;
+    if(changedDay) document.getElementById('viewStatus').textContent = dayTitle.textContent.replace(/\s+/g,' ').trim();
     if(changedDay) pullDay(dayHabitsList,dayTitle,dateKey>previousDay ? 1 : -1,{daily:true});
     if(goToday){
         feedback(document.getElementById('todayBtn'));
@@ -4654,7 +4754,8 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
 // or month instead of reusing a pixel offset from the old layout.
 let calendarAnchor = null;
 function rememberCalendarPosition(){
-    if(homePage.classList.contains('hidden')) return;
+    // A window on top would be read in place of the day behind it.
+    if(homePage.classList.contains('hidden') || document.documentElement.classList.contains('has-window')) return;
     const x = window.innerWidth / 2;
     const y = window.innerHeight / 2;
     const center = document.elementFromPoint(x, y);
@@ -4675,14 +4776,16 @@ if(!('onscrollend' in window)){
         if(event.target === document || event.target.classList?.contains('compact-calendar-wrap')) idle = setTimeout(rememberCalendarPosition,160);
     }, { capture:true, passive:true });
 }
+let turnedWhileCovered = false;
+function returnToAnchor(){
+    // Behind the show nothing is laid out: the day comes back with the calendar.
+    turnedWhileCovered = homePage.classList.contains('is-covered');
+    if(!turnedWhileCovered && homePage.contains(calendarAnchor) && !homePage.classList.contains('hidden')) calendarAnchor.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
+}
 window.matchMedia('(orientation:landscape)').addEventListener('change', () => {
-    if(homePage.classList.contains('hidden') || !calendarAnchor?.isConnected) return;
+    // Anything read before the new layout would name another day.
     const anchor = calendarAnchor;
-    requestAnimationFrame(() => {
-        if(homePage.contains(anchor) && !homePage.classList.contains('hidden')){
-            anchor.scrollIntoView({ block:'center', inline:'center', behavior:'instant' });
-        }
-    });
+    requestAnimationFrame(() => { calendarAnchor = anchor; returnToAnchor(); });
 });
 
 function syncViewButton(){
@@ -4729,19 +4832,16 @@ function recapNode(tag, text, className = ''){
 }
 
 function recapStats(period,today = formatDateKey(new Date())){
-    return buildRecap({period,today,habits:data.habits,tasks:data.tasks,
+    const stats = buildRecap({period,today,habits:data.habits,tasks:data.tasks,
         goals:goalUI.overview(),yearGoals:data.yearGoals,isActive:isHabitActiveOn,isDone:isHabitDone});
-}
-
-function yearGoalsTitle(stats){
-    return t('Objectifs')+' '+stats.period.slice(0,4);
+    if(stats.yearGoals) stats.yearGoalsTitle = t('Objectifs')+' '+period.slice(0,4);
+    return stats;
 }
 function refreshYearStats(config){
     const {year,month} = config.root.dataset;
     const annual = config===yearConfig;
     const stats = recapStats(annual ? year : formatDateKey(new Date(year,month,1)).slice(0,7));
     if(!stats.yearGoals) return;
-    stats.yearGoalsTitle = yearGoalsTitle(stats);
     config.presentation?.update(stats,data.monthlyNotes || {});
 }
 
@@ -4753,7 +4853,12 @@ async function displayRecap(period, config, focus){
     catch{ showToast(t('Impossible de charger le bilan.'),'error'); return; }
     if(ticket!==recapTicket || owner!==currentUser?.uid) return;
     const [{renderRecap},{createPresentation}]=modules;
-    config.prepare(createPresentation);
+    config.prepare(createPresentation,year=>{
+        // December also shows its year: same report, drawn aside.
+        const stats = recapStats(year), source = document.createElement('div');
+        renderRecap(source,stats,{t,locale:locale(),record:()=>null});
+        return {stats,source};
+    });
     const today = formatDateKey(new Date());
     const stats = recapStats(period,today);
     const {root,host,title,closeBtn} = config;
@@ -4787,9 +4892,6 @@ async function displayRecap(period, config, focus){
         }
         return best ? Math.round(best * 100) : null;
     };
-    if(stats.yearGoals){
-        stats.yearGoalsTitle = yearGoalsTitle(stats);
-    }
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes,
         answer:(question,text)=>answerPrompt(stats,config,question,text)});
     // The bars grow once the window has opened, not while it does.
@@ -4847,9 +4949,10 @@ function goHome(targetDate,replaceRoute = false){
     homePage.classList.remove('hidden');
     dayPage.classList.add('hidden');
     document.getElementById('menuReport').hidden = true;
-    syncViewButton();
     updateRouteHash('#/home', replaceRoute || !window.location.hash);
+    // The new month first: the controls then measure the page once, as it will be seen.
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
+    syncViewButton();
     if(homeCellsDirty){
         homeCellsDirty = false;
         refreshRenderedDayCells(null, { completedOnly:true });
@@ -4966,7 +5069,9 @@ function router(){
 
 window.addEventListener('popstate', router);
 
-function bindOverlayClose(overlayEl, closeFn){
+// Pressing beside a form saves what was typed; going back saves nothing, like Escape.
+function bindOverlayClose(overlayEl, closeFn, backFn = closeFn){
+    windowClosers.set(overlayEl,backFn);
     let outside = false;
     overlayEl.addEventListener('pointerdown',event=>{ outside = event.target === overlayEl; });
     overlayEl.addEventListener('click',event=>{
@@ -4978,7 +5083,7 @@ document.getElementById('closeHabit').onclick = () => document.getElementById('c
 bindOverlayClose(modalAddHabit,()=>{
     if(document.getElementById('habitNameInput').value.trim()) addHabitForm.requestSubmit(confirmAddHabit);
     else document.getElementById('cancelAddHabit').click();
-});
+},()=>document.getElementById('cancelAddHabit').click());
 bindOverlayClose(modalInstall, ()=>{ modalInstall.classList.add('hidden'); modalInstall.classList.remove('flex'); });
 
 let app, db, docRef, unsubSnap, auth, currentUser;
@@ -5049,25 +5154,30 @@ function bindRecap(root,host,title,prefix){
     downloadBtn.prepend(icon('download'));
     const symbols = { overview:'chart',regularity:'rhythm',details:'list',notes:'notes' };
     for(const button of tabs.children) button.prepend(icon(symbols[button.dataset.mode]));
-    let presentation;
-    function prepare(createPresentation){
-        presentation ??= createPresentation({root,host,tabs,t,locale,select,exit:()=>present(false)});
+    let presentation, annualReport;
+    function prepare(createPresentation,report){
+        annualReport = report;
+        presentation ??= createPresentation({root,host,tabs,t,locale,mark,exit:()=>present(false)});
+    }
+    // The tab of the page on screen; a cover belongs to none.
+    function mark(mode){
+        tabs.classList.toggle('is-idle',!mode);
+        if(mode) return syncModeToggleVisual(tabs,mode);
+        tabs.dataset.selectedMode = '';
+        for(const tab of tabs.children) tab.setAttribute('aria-pressed','false');
     }
     function syncLabels(){
         const presenting = root.classList.contains('is-presenting');
-        setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : prefix==='year' && host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
+        setActionLabel(prettyBtn,t(presenting ? 'Vue normale' : host.dataset.slide==='notes' ? 'Présenter les notes':'Présentation'));
         if(!downloadBtn.disabled) setActionLabel(downloadBtn,exportLabel(host));
     }
-    function select(mode,last=false){
+    function select(mode){
+        if(root.classList.contains('is-presenting')) return presentation.jump(mode);
         const previous = host.dataset.slide;
         host.dataset.slide = mode;
         if(tabs.dataset.selectedMode!==mode) syncModeToggleVisual(tabs,mode);
         syncLabels();
         host.scrollTop = 0;
-        if(root.classList.contains('is-presenting')){
-            presentation.show(last,Object.keys(symbols).indexOf(mode)-Object.keys(symbols).indexOf(previous));
-            return;
-        }
         const panel = Array.from(host.children).find(child => child.getClientRects().length);
         if(panel){
             host.style.setProperty('--opening','0ms');
@@ -5082,21 +5192,34 @@ function bindRecap(root,host,title,prefix){
         details.click();
         details.focus({preventScroll:true});
     });
-    function present(active){
+    // On a phone the show hides the calendar entirely: it is spared the style work of each window.
+    function cover(active){
+        homePage.classList.toggle('is-covered',active && phoneViewport.matches);
+        if(!active && turnedWhileCovered) returnToAnchor();
+    }
+    function present(active,deck){
+        cover(active);
         root.classList.toggle('is-presenting',active);
         prettyBtn.setAttribute('aria-pressed',String(active));
         if(!active) presentation?.stop();
+        syncLabels();
+        if(active){
+            presentation.show(deck);
+            return presentation.start();
+        }
+        mark(host.dataset.slide);
         if(root.classList.contains('hidden')) return;
-        select(tabs.dataset.selectedMode);
-        if(active) presentation.start();
-        else prettyBtn.focus({preventScroll:true});
+        select(host.dataset.slide);
+        prettyBtn.focus({preventScroll:true});
     }
     prettyBtn.onclick = () => {
         if(root.classList.contains('is-presenting')) return present(false);
+        const history = ()=>data.episodes || {}, yearGoals = ()=>data.yearGoals;
+        if(host.dataset.slide==='notes') return present(true,{notesOnly:true});
         if(prefix==='month'){
-            const owner = currentUser?.uid;
+            const owner = currentUser?.uid, {year} = root.dataset;
             return presentation.prepare({
-                goalUI, read:()=>data.episodes || {},
+                goalUI, cover, read:history, yearGoals, annual:()=>annualReport(year),
                 save(month,values,previous){
                     if(!initialSynced || owner!==currentUser?.uid || !equal(data.episodes?.[month] || {},previous)) return false;
                     const episodes = {...data.episodes};
@@ -5105,19 +5228,19 @@ function bindRecap(root,host,title,prefix){
                     data.episodes=episodes;
                     return persistDebounced();
                 }
-            },()=>present(true));
+            },deck=>present(true,deck));
         }
-        present(true);
+        present(true,{history,yearGoals});
     };
     closeBtn.onclick = () => {
         root.classList.add('hidden');
         root.classList.remove('flex');
         present(false);
     };
-    bindOverlayClose(root,() => closeBtn.click());
+    bindOverlayClose(root,() => root.classList.contains('is-presenting') ? present(false) : closeBtn.click());
     downloadBtn.onclick = () => {
         const page = host.querySelector('.stage-sheet');
-        const suffix = page ? '-'+host.dataset.slide+'-'+page.querySelector('.stage-number').textContent.split(' / ')[0] : '';
+        const suffix = page ? '-'+page.querySelector('.stage-number').textContent.split(' / ')[0] : '';
         return downloadSummaryPng({host,downloadBtn,page,filename:'HBTRK-'+title.textContent.trim()+suffix+'.png'});
     };
     const config = {root,host,title,subtitle,closeBtn,tabs,prettyBtn,downloadBtn,prepare,get presentation(){return presentation;},syncLabels,syncSteps};
@@ -5180,6 +5303,7 @@ async function downloadSummaryPng({host,downloadBtn,filename,page}){
         const canvas = await renderImage(exportRoot, {
             backgroundColor:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
             scale:Math.min(1.5,16000 / height),
+            ignoreElements:node=>node===homePage,
             logging:false,width,height,windowWidth:width,windowHeight:height
         });
         await canvasToDownload(canvas, filename);
@@ -5204,12 +5328,27 @@ function dialogControls(dialog){
         .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length
             && getComputedStyle(control).visibility === 'visible');
 }
+// The back gesture of the phone closes the window on top, as it does for a <dialog>.
+let backWatcher = null;
+function watchBack(dialog){
+    backWatcher?.destroy();
+    backWatcher = null;
+    if(!windowClosers.has(dialog) || typeof CloseWatcher !== 'function') return;
+    backWatcher = new CloseWatcher();
+    backWatcher.onclose = ()=>{
+        backWatcher = null;
+        windowClosers.get(dialog)();
+        // One level only: the menu behind the options, the report behind its presentation.
+        setTimeout(()=>{ if(!backWatcher && activeDialog === dialog) watchBack(dialog); });
+    };
+}
 const dialogObserver = new MutationObserver(() => {
     syncWindows();
     const next = dialogs.findLast(dialog => !dialog.classList.contains('hidden') && dialog.getAttribute('aria-hidden') !== 'true');
     if(next === activeDialog) return;
     const previous = activeDialog;
     activeDialog = next || null;
+    watchBack(activeDialog);
     const opener = previous && dialogOpeners.get(previous);
     if(opener?.isConnected && (!next || next.contains(opener))
         && (document.activeElement === document.body || previous.contains(document.activeElement))){
@@ -5233,12 +5372,9 @@ document.addEventListener('keydown', event => {
         }
         return;
     }
-    if(event.key !== 'Escape') return;
-    if(textInputModal?.classList.contains('flex')) closeTextInputModal(null);
-    else if(monthModal.classList.contains('flex')) monthConfig.closeBtn.click();
-    else if(yearModal.classList.contains('flex')) yearConfig.closeBtn.click();
-    else if(modalAddHabit?.classList.contains('flex')) document.getElementById('cancelAddHabit')?.click();
-    else if(modalInstall?.classList.contains('flex')) closeInstall?.click();
+    if(event.key !== 'Escape' || !activeDialog || activeDialog === navPanel) return;
+    event.preventDefault();
+    windowClosers.get(activeDialog)?.();
 });
 
 function monthLabel(key){
@@ -5656,6 +5792,8 @@ function receiveSyncedView(value){
         initialSynced = true;
         markHomeRenderDirty();
         router();
+        prepareCalendar();
+        prepareReport();
         queueMicrotask(startPrompts);
     } else {
         renderVisibleDataAfterFullChange();
@@ -5907,6 +6045,7 @@ async function openAccount(user){
         workUI.clearSelection();
         clearHabitSelection();
         notesUI.close();
+        textDrafts.clear();
         preferredNoteDay = null;
         focusedDateKey = null;
         docRef = null;
@@ -5990,90 +6129,23 @@ async function showFirebaseDiagnostic(){
     }
 }
 
-function buildLocalPreviewData(){
-    const year = currentYear;
-    const month = currentMonth;
-    const previewStart = formatDateKey(new Date(year - 1, 0, 1));
-    const habits = [
-        { name:'Hydratation', startDate:previewStart, mode:'weekly', daysOfWeek:[0,1,2,3,4,5,6] },
-        { name:'Lecture', startDate:previewStart, mode:'weekly', daysOfWeek:[0,1,2,3,4,5,6] },
-        { name:'Sport', startDate:previewStart, mode:'weekly', daysOfWeek:[1,3,5] },
-        { name:'Méditation', startDate:previewStart, mode:'interval', everyXDays:2 }
-    ];
-    const preview = { habits, tasks:[], taskRolloverSkips:{}, dayColors:{}, completions:{}, _rev:0 };
-    // Exercise comparisons and weekday charts in local preview without reading a real account.
-    let seed = 41;
-    const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const today = formatDateKey(new Date());
-    for(const date = new Date(year - 1,0,1);formatDateKey(date) <= today;date.setDate(date.getDate()+1)){
-        const key = formatDateKey(date);
-        const recent = date.getFullYear() === year;
-        const liveMonth = recent && date.getMonth() === month;
-        const rates = [recent ? .9 : .7,liveMonth ? .93 : .58,liveMonth ? .52 : .87,.65];
-        habits.forEach((habit,index) => {
-            if(isHabitActiveOn(habit,key) && random() < rates[index]){
-                preview.completions[key] ??= {};
-                preview.completions[key][habit.name] = HABIT_STATUS.DONE;
-            }
-        });
-    }
-    const taskNames = ['Envoyer le dossier', 'Appeler le garage', 'Réserver le train', 'Acheter les courses'];
-    const taskStates = [TASK_STATUS.PENDING, TASK_STATUS.DONE, TASK_STATUS.SKIPPED];
-    preview.tasks.push({
-        id: 'preview-rollover-long-task',
-        name: 'Préparer la présentation complète pour la réunion de lancement avec toute l’équipe',
-        date: formatDateKey(new Date(year, month, 1)),
-        status: TASK_STATUS.PENDING,
-        important: true,
-        groupBreakBefore: false,
-        rolloverFromId: null,
-        rolloverRootId: null
-    });
-    for(let day = 1; day <= Math.min(14, new Date(year, month + 1, 0).getDate()); day++){
-        const dateKey = formatDateKey(new Date(year, month, day));
-        if(day === 3){
-            preview.tasks.push({ id:'preview-separator-3', name:'', date:dateKey, kind:'separator', status:TASK_STATUS.PENDING, important:false, groupBreakBefore:false, rolloverFromId:null, rolloverRootId:null });
-        }
-        preview.tasks.push({
-            id: `preview-task-${day}-1`,
-            name: taskNames[(day - 1) % taskNames.length],
-            date: dateKey,
-            status: taskStates[(day - 1) % taskStates.length],
-            important: day % 4 === 0,
-            groupBreakBefore: false
-        });
-        if(day % 3 === 0){
-            preview.tasks.push({
-                id: `preview-task-${day}-2`,
-                name: `Finaliser le point ${day}`,
-                date: dateKey,
-                status: taskStates[day % taskStates.length],
-                important: false,
-                groupBreakBefore: day % 6 === 0
-            });
-        }
-    }
-    const colorSamples = ['green', 'purple', 'blue', 'orange'];
-    colorSamples.forEach((color, index) => {
-        const day = index + 1;
-        if(day <= new Date(year, month + 1, 0).getDate()) preview.dayColors[formatDateKey(new Date(year, month, day))] = color;
-    });
-    return preview;
-}
-
-function initLocalPreview(){
+// The sample account is served by the development server only: it is never published.
+async function initLocalPreview(){
+    const { previewData } = await import('./scripts/preview-data.mjs');
     localPreviewMode = true;
-    data = normalizeData(buildLocalPreviewData());
+    data = normalizeData(previewData(formatDateKey(new Date()),isHabitActiveOn));
     clearAllCaches();
     setAuthedUI(true);
     userNamePart.textContent = 'Démo HBTRK';
     userBadge.classList.remove('hidden');
     menuLogout.disabled = true;
     menuLogout.querySelector('span').textContent = t('Aperçu local');
-        setSyncStatus('local');
+    setSyncStatus('local');
     markHomeRenderDirty();
     router();
     initialSynced = true;
+    prepareCalendar();
+    prepareReport();
     // In-memory adapter for preview only; production always uses transactions.
     let previewServer = { ...structuredClone(data), _rev:1 };
     const values = new Map();
@@ -6182,7 +6254,7 @@ async function takeRelease(){
     scheduleCalendarDateRefresh();
     const localPreview = ['127.0.0.1', 'localhost'].includes(window.location.hostname) && new URLSearchParams(window.location.search).has('preview');
     if(localPreview){
-        initLocalPreview();
+        await initLocalPreview();
         return;
     }
     keepOffline();

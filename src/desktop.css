@@ -46,6 +46,7 @@
   display:flex !important; align-items:center; justify-content:flex-end; gap:1rem; box-sizing:border-box;
   width:var(--bar); max-width:none; min-height:var(--topbar); padding:0;
 }
+.desktop-layout #menuRecap { display:none; }
 .desktop-layout #calendarContext:not(:empty) {
   display:block; margin-inline-end:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   color:var(--frost-ink); font-size:1.2rem; font-weight:800; letter-spacing:-.025em;

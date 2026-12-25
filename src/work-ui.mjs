@@ -58,7 +58,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     const dialog = el('dialog','glass work-dialog');
     dialog.setAttribute('aria-labelledby','workTitle');
     document.body.append(dialog);
-    dismissOutside(dialog);
+    // Pressing beside a form that was changed keeps the change, as for tasks and notes.
+    let touched = false;
+    // Lists only say "change"; colours and days are buttons.
+    for(const type of ['input','change']) dialog.addEventListener(type,()=>{ touched = true; });
+    dialog.addEventListener('click',event=>{ if(event.target.closest('.slot-colors button,.slot-days button')) touched = true; });
+    dialog.addEventListener('close',()=>{ touched = false; });
+    dismissOutside(dialog,()=>{
+        const form = dialog.querySelector('form.work-form');
+        if(touched && form?.checkValidity()) form.requestSubmit();
+        else dialog.close();
+    });
 
     const tools=el('div','selection-tools glass-toolbar');
     tools.id='slotSelectionBar';
@@ -413,7 +423,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const hours = el('td');
             const range = isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end < shift.start ? ' +1' : ''));
             hours.append(el('bdi','',range));
-            if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))));
+            if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause)+' '+t('min') : duration(shift.pause))));
             row.append(day,hours,el('td','',duration(one.total)));
             if(salary) row.append(el('td','',shift.terms.hoursOnly ? '—' : money(one.pay)));
             lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
@@ -550,8 +560,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const sum = paySummary([shift]);
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
                 row.append(el('strong','',dateLabel(date)+(payPercent(shift)!==100?' · '+times(payPercent(shift)):' ')),
-                    shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
-                    (shift.pause?' · '+(t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))).replace(/ /g,'\u00a0'):'')),el('small','',duration(sum.total)));
+                    shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':''))+
+                    (shift.pause?' · '+(t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause)+' '+t('min') : duration(shift.pause))).replace(/ /g,'\u00a0'):'')),el('small','',duration(sum.total)));
                 section.append(row);
             }
         }
@@ -840,13 +850,16 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         requestAnimationFrame(()=>{
             if(!wrap.isConnected) return;
             const day=!position || (week && !position.week) ? column : null;
-            positionGrid(day,position ? position.top : minuteNow()*column.offsetHeight/1440-visibleHeight()/2);
+            // Open on a whole hour, its label clear of the day names.
+            const hour=column.offsetHeight/24;
+            positionGrid(day,position ? position.top : Math.floor((minuteNow()*hour/60-visibleHeight()/2)/hour)*hour-12);
         });
     }
 
     function panel(mode,date,entering){
         if(mode==='badging' && entering){
-            showAll = false;
+            // An empty month shows its days at once: they are where the first hours are typed.
+            showAll = !records('shift').some(([,shift])=>shift.date.startsWith(date.slice(0,7)));
             if(!preferences.hideSalary) savePreference('hideSalary',true);
         }
         const section = el('section','work-panel '+mode);

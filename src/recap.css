@@ -18,7 +18,8 @@
 .recap-title-group .note-action:first-child { margin-inline-start:-.55rem; rotate:180deg; }
 [dir=rtl] .recap-title-group .note-action:first-child { rotate:0deg; }
 [dir=rtl] .recap-title-group .note-action:last-child { rotate:180deg; }
-.summary-title { white-space:nowrap; font-weight:800; font-size:clamp(1rem,4.4vw,1.35rem); text-transform:capitalize; }
+.summary-title { white-space:nowrap; font-weight:800; font-size:clamp(1rem,4.4vw,1.35rem); }
+.summary-title::first-letter { text-transform:uppercase; }
 .recap-subtitle { font-size:.78rem; color:var(--frost-muted); margin-top:.15rem; white-space:nowrap; }
 .recap-subtitle span + bdi::before { content:'\00a0· '; }
 .summary-toolbar .app-button { gap:.45rem; min-height:2.55rem; padding-inline:1rem; }
@@ -128,7 +129,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .recap-note strong { min-width:0; overflow-wrap:anywhere; font-size:.96em; line-height:1.25; }
 .recap-note bdi { font-size:1.05em; font-weight:770; white-space:nowrap; }
 .recap-note.is-up bdi, .recap-facts .done { color:var(--accent); }
-.recap-note.is-down bdi, .recap-facts .missed { color:var(--negative); }
+.recap-note.is-down bdi, .recap-facts .missed { color:color-mix(in srgb,var(--negative) 80%,var(--frost-ink)); }
 .recap-empty { margin:auto 0; text-align:center; padding:2em; font-size:.94em; color:var(--frost-muted); }
 .recap-detail, .recap-details .goal-panel { background:var(--panel); border:1px solid var(--frost-edge); border-radius:1.15rem; padding:1.2rem; box-shadow:none; }
 .recap-detail h3 { font-size:1rem; font-weight:770; }
@@ -193,11 +194,17 @@ button.recap-col:focus-visible { background:var(--control); }
   .recap-tip { padding:.9rem 1rem; }
   .recap-tip p { font-size:.95rem; }
   .recap-stories { padding-inline:.8rem; }
+  /* The views sit under the thumb, as in the presentation. */
+  .recap-modal:not(.is-presenting) .recap-tabs { order:3; margin-block:0 .8rem; }
+  .recap-modal:not(.is-presenting) .recap-body { margin-bottom:.5rem; }
 }
 @media(max-width:365px) {
   .summary-card.modal-card { --gutter:.7rem; }
   .summary-toolbar .app-button,.summary-toolbar .close-button { width:2.18rem; height:2.18rem; min-height:2.18rem; }
   .summary-toolbar { gap:.25rem; }
+  .summary-title { font-size:.9rem; }
+  .recap-title-group { gap:0; }
+  .recap-title-group .note-action { width:1.8rem; }
 }
 @media(max-height:500px){
   .summary-toolbar { padding-block:.45rem; }
@@ -289,6 +296,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .exporting .goal-progress { gap:.32em; }
 .exporting .goal-line bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Presentation uses the exact same canvas on screen and in the page export. */
+:root { --stage-bg:linear-gradient(116deg,rgba(var(--accent-rgb),.11),transparent 56%),var(--bg); }
 .recap-modal.is-presenting { padding:0; background:var(--bg); backdrop-filter:none; }
 .recap-modal.is-presenting .summary-card {
   position:relative; width:100%; height:100%; max-height:none; border-radius:0; border:0;
@@ -298,6 +306,9 @@ button.recap-col:focus-visible { background:var(--control); }
   position:relative; margin:0; overflow:hidden; touch-action:pinch-zoom; outline:0; border-radius:0;
 }
 .is-presenting .recap-body > :not(.stage-sheet) { display:none; }
+/* On screen the wash fills the bands around the page too. */
+.is-presenting .recap-body { background:var(--stage-bg); }
+.is-presenting .recap-body > .stage-sheet:not(.exporting) { background:none; }
 .is-presenting .stage-controls {
   position:absolute; z-index:5; left:50%; bottom:max(1rem,env(safe-area-inset-bottom)); transform:translateX(-50%);
   display:flex; align-items:center; gap:.65rem; width:max-content; max-width:calc(100% - 1rem);
@@ -310,6 +321,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .is-presenting .stage-controls { transition:opacity .2s,translate .2s,visibility .2s; }
 }
 .is-presenting .summary-toolbar { padding:0; gap:.4rem; order:3; }
+.is-presenting .summary-toolbar .recap-title-group { visibility:hidden; }
 .is-presenting .summary-toolbar .recap-title-group,
 .is-presenting .summary-toolbar .app-button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
 .is-presenting .summary-toolbar .app-button,.is-presenting .summary-toolbar .close-button,
@@ -341,7 +353,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-sheet {
   position:absolute; top:50%; left:50%; width:1280px; height:720px; box-sizing:border-box; overflow:hidden;
   padding:38px 62px 30px; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:24px;
-  background:linear-gradient(116deg,rgba(var(--accent-rgb),.11),transparent 56%),var(--bg);
+  background:var(--stage-bg);
   color:var(--frost-ink); line-height:1.32; font-variant-numeric:tabular-nums;
   /* Use the page dimensions for chart queries, including during offscreen export. */
   container:recap / inline-size;
@@ -352,7 +364,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-eyebrow { color:var(--frost-muted); font-weight:650; font-size:18px; }
 .stage-eyebrow .brand-wordmark { width:106px; height:24px; color:var(--frost-ink); }
 .stage-eyebrow span { border-inline-start:1px solid var(--frost-edge); padding-inline-start:18px; }
-.stage-period { text-transform:capitalize; }
 .stage-head h2 { font-size:54px; font-weight:800; letter-spacing:-.04em; margin-top:20px; line-height:1.12; overflow-wrap:anywhere; }
 .stage-foot { font-size:16px; font-weight:700; letter-spacing:.075em; text-transform:uppercase; color:var(--frost-muted); }
 /* The rule of the footer is the progress of the deck. */
@@ -365,7 +376,8 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-toolbar h2:focus { outline:none; }
 .episode-info { color:var(--accent); font-size:.88rem; font-weight:700; }
 .episode-help { font-weight:500; color:var(--frost-muted); }
-.episode-dialog footer { display:flex; gap:.6rem; padding-top:.3rem; }
+.episode-dialog footer { padding-top:.3rem; }
+.episode-dialog .work-form footer .app-button { width:100%; }
 .episode-dialog .work-fields .episode-notes input { flex:none; width:2.75rem; height:1.6rem; margin:0; }
 .episode-dialog .work-fields h3 { font-size:.95rem; font-weight:800; margin-top:.5rem; }
 .episode-dialog .episode-notes { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:1rem; font-size:.9rem; font-weight:650; }
@@ -375,12 +387,13 @@ button.recap-col:focus-visible { background:var(--control); }
   .episode-dialog .work-form { max-height:none; }
 }
 .episode-dialog .app-button { font-size:.86rem; padding-inline:.85rem; }
-.is-episode .recap-tabs,.episode-cover .stage-head h2,.episode-cover .stage-foot span { display:none !important; }
+.is-presenting.one-chapter .recap-tabs,.is-presenting .recap-tabs [hidden],.episode-cover .stage-head h2,.episode-cover .stage-foot span { display:none !important; }
+.recap-tabs.is-idle::before { opacity:0; }
 
 /* Cover: the title over the month's own bars, bleeding to the edges */
 .episode-cover .stage-content { display:flex; flex-direction:column; align-items:flex-start; margin-inline:-62px; padding-inline:62px; }
 .episode-cover strong { color:var(--accent); font-size:34px; font-weight:750; margin-block:14px 10px; }
-.episode-cover h2 { font-size:140px; line-height:1.04; font-weight:850; letter-spacing:-.055em; text-transform:capitalize; max-width:100%; }
+.episode-cover h2 { font-size:140px; line-height:1.04; font-weight:850; letter-spacing:-.055em; max-width:100%; }
 .episode-cover h2 span { display:block; color:var(--frost-muted); opacity:.5; }
 .episode-days { display:flex; align-items:flex-end; gap:7px; flex:1; min-height:0; margin:26px -62px 0; align-self:stretch; padding-inline:62px; }
 .episode-days i { flex:1; min-width:0; border-radius:6px; background:var(--accent); opacity:.34; }
@@ -412,16 +425,29 @@ button.recap-col:focus-visible { background:var(--control); }
 .portrait .episode-figures[data-count="5"] .episode-figure:last-child { grid-column:1/-1; }
 .portrait .episode-figure header { flex-direction:column; align-items:flex-start; gap:6px; min-height:66px; }
 
+/* The year: twelve bars per figure, a word per month */
+.episode-cover.is-year h2 { font-size:230px; line-height:.95; }
+.episode-months { display:flex; align-items:flex-end; gap:5px; height:64px; margin-top:16px; }
+.episode-months i { flex:1; min-width:0; border-radius:4px; background:var(--accent); opacity:.38; }
+.episode-months .is-best { opacity:1; }
+.episode-months .is-below { background:var(--negative); opacity:.75; }
+.episode-moods { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-content:center; gap:30px 34px; font-size:34px; }
+.episode-moods .episode-word { align-content:start; padding-top:14px; border-top:3px solid rgba(var(--accent-rgb),.4); }
+.episode-moods .episode-word > span { text-transform:capitalize; font-size:20px; }
+.episode-moods strong { line-height:1.15; letter-spacing:-.025em; }
+.portrait .episode-moods { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
 /* Next month: the lesson beside the plan */
 .episode-next { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:56px; align-items:center; font-size:48px; }
 .episode-plan { min-width:0; }
 .episode-plan ol { list-style:none; display:flex; flex-wrap:wrap; gap:.4em; margin-top:.3em; font-size:.62em; }
-.episode-plan li { max-width:100%; padding:.42em .8em; border-radius:1.6em; border:1px solid var(--frost-edge); background:var(--control); font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
+.episode-plan li { max-width:100%; padding:.42em .8em; border-radius:1.6em; border:1px solid var(--frost-edge); background:var(--control); font-weight:700; line-height:1.25; overflow-wrap:anywhere; text-wrap:balance; }
 .episode-word + .episode-plan { border-inline-start:1px solid var(--frost-edge); padding-inline-start:56px; }
 .portrait .episode-next { grid-auto-flow:row; align-content:center; gap:44px; }
 .portrait .episode-word + .episode-plan { border-inline-start:0; padding-inline-start:0; border-top:1px solid var(--frost-edge); padding-top:44px; }
 .episode-cover.portrait .stage-content { margin-inline:-44px; padding-inline:44px; }
 .episode-cover.portrait h2 { font-size:112px; }
+.episode-cover.is-year.portrait h2 { font-size:210px; }
 .episode-cover.portrait .episode-days { margin-inline:-44px; padding-inline:44px; gap:4px; }
 
 /* Yearly goals: the tasks' pills */
@@ -482,8 +508,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-caption { color:var(--frost-muted); font-size:.67em; }
 .stage-track { height:max(9px,.33em); border-radius:10px; background:var(--hover); overflow:hidden; }
 .stage-track i { display:block; height:100%; background:var(--accent); border-radius:inherit; }
-.stage-rank.missed .stage-track i { background:var(--negative); }
-.stage-rank.missed strong { color:var(--negative); }
 .stage-copy {
   display:flex; flex-direction:column; justify-content:safe center; gap:18px;
   font-size:32px; line-height:1.42; font-weight:560; text-wrap:pretty;
@@ -507,22 +531,26 @@ button.recap-col:focus-visible { background:var(--control); }
 .portrait .stage-board { gap:22px; }
 .portrait .stage-board .recap-goals { flex-direction:column; align-items:stretch; padding:14px 20px; gap:10px; }
 .portrait .goal-lead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.portrait .goal-lead strong { font-size:32px; }
-.portrait .stage-board .goal-line { font-size:15px; }
+.portrait .goal-lead { font-size:21px; }
+.portrait .goal-lead strong { font-size:40px; }
+.portrait .stage-board .goal-line { font-size:21px; }
 .portrait .stage-board .recap-scores { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .portrait .stage-board .recap-score { padding:0; border:none; }
 .portrait .stage-board .recap-score .recap-value { font-size:36px; }
-.portrait .stage-board .recap-score > span { font-size:16px; }
+.portrait .stage-board .recap-score > span { font-size:21px; }
+.portrait .stage-board .recap-score small { font-size:19px; }
+.portrait .stage-board :is(.recap-reference,.recap-legend strong) { font-size:20px; }
 .portrait .stage-board .recap-notes { flex-direction:column; gap:6px; }
 .portrait .stage-board .recap-note { display:flex; align-items:center; gap:12px; }
-.portrait .stage-board .recap-note strong { margin-inline-start:auto; font-size:17px; }
+.portrait .stage-board .recap-note { font-size:20px; }
+.portrait .stage-board .recap-note strong { margin-inline-start:auto; font-size:21px; }
 .portrait .stage-board .recap-legend { flex-wrap:wrap; gap:2px 12px; }
-.portrait .stage-board .recap-tick { font-size:13px; }
+.portrait .stage-board .recap-tick { font-size:18px; }
 .portrait .stage-board .recap-tick.minor { display:none; }
-.portrait .stage-board .is-year .recap-tick { font-size:13px; }
+.portrait .stage-board .is-year .recap-tick { font-size:18px; }
 .portrait .stage-board .is-year .recap-tick:dir(rtl) { font-size:0; }
-.portrait .stage-board .is-year .recap-tick:dir(rtl)::after { content:attr(data-month); font-size:14px; }
-.portrait .stage-board .recap-point { font-size:13px; }
+.portrait .stage-board .is-year .recap-tick:dir(rtl)::after { content:attr(data-month); font-size:18px; }
+.portrait .stage-board .recap-point { font-size:18px; }
 .portrait .stage-board .recap-columns { gap:4px; }
 /* Landscape: the figures in one column, led by a single large one; the chart takes the rest. */
 .stage-sheet:not(.portrait) .stage-board {
@@ -533,7 +561,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-board .recap-figure { grid-area:chart; }
 .stage-board .recap-goals { grid-area:goals; }
 .stage-board > :is(.recap-notes,.recap-definition) { grid-area:foot; }
-.stage-board > .stage-empty { grid-area:1/1/-1/-1; }
 .stage-sheet:not(.portrait) .stage-board .recap-scores { display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:0; }
 .stage-sheet:not(.portrait) .stage-board .recap-score { padding:9px 0; border:0; border-top:1px solid var(--frost-edge); gap:0; }
 .stage-sheet:not(.portrait) .stage-board .recap-score:first-child { padding:0 0 9px; border:0; }
@@ -547,6 +574,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-sheet:not(.portrait) .stage-board .goal-lead strong { font-size:38px; line-height:1.25; }
 .stage-sheet:not(.portrait) .stage-board .goal-line { font-size:16px; gap:3px 12px; grid-template-columns:minmax(0,1fr) auto 3em; }
 .portrait .stage-board .recap-score:first-child { grid-column:1/-1; }
+.stage-sheet.portrait .stage-board .recap-score:first-child .recap-delta { position:static; font-size:22px; letter-spacing:normal; }
 .portrait .stage-board .recap-figure { flex:1; max-height:520px; }
 
 /* Entrance: content rises in order, bars and tracks grow from their base */
@@ -558,6 +586,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .stage-goals li { animation:stage-in .4s cubic-bezier(.16,.84,.24,1) .18s both; }
   .recap-bar { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) calc(120ms + var(--delay,0ms)*1.6) both; }
   .episode-cover .episode-days { animation:none; }
+  .episode-months i { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) .26s both; }
   .episode-days i { transform-origin:bottom; animation:stage-grow .8s cubic-bezier(.16,.84,.24,1) calc(160ms + var(--i)*16ms) both; }
   :is(.stage-track i,.episode-versus i,.recap-meter i) { transform-origin:left; animation:stage-fill .75s cubic-bezier(.16,.84,.24,1) .2s both; }
   :is(.stage-track i,.episode-versus i,.recap-meter i):dir(rtl) { transform-origin:right; }
@@ -578,7 +607,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .year-summary .compact-task-row.is-subtask { margin-inline-start:0; }
 .year-summary .compact-task-row.is-subtask::before { display:none; }
 .year-summary .compact-task-row.is-subtask + .compact-task-row:not(.is-subtask) { margin-top:.6rem; }
-.exporting .year-summary .no-export { display:none; }
 
 /* On a computer the summary uses the height it has: the chart takes what is left. */
 @media(min-width:821px) and (min-height:640px) {
@@ -595,3 +623,15 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-sheet:not(.portrait) .stage-board .recap-scores:has(.recap-score:nth-child(4)) .recap-value { margin-block:1px 0; }
 .stage-sheet:not(.portrait) .stage-board .recap-scores:has(.recap-score:nth-child(4)) .recap-score:first-child .recap-value { font-size:92px; margin-block:8px 4px; }
 .stage-board .recap-score small { justify-self:start; }
+
+/* A phone shows the page at half its size: the smallest words are drawn larger. */
+.portrait .stage-board .recap-note > span { font-size:19px; }
+.portrait .stage-board .recap-axis { font-size:18px; }
+.stage-sheet:not(.portrait) .stage-board .goal-line > * { font-size:18px; }
+.stage-sheet:not(.portrait) .stage-board :is(.recap-point,.recap-axis,.recap-tick:not(:dir(rtl))) { font-size:17px; }
+
+/* The image writer ignores masks: the tick is drawn with two borders. */
+.exporting .task-status-mark {
+  -webkit-mask:none; mask:none; background:none; width:.62em; height:.32em; margin-inline:.16em .45em;
+  border:solid currentColor; border-width:0 0 .15em .15em; transform:translateY(-.3em) rotate(-45deg);
+}

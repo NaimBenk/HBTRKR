@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { splitCopy } from '../src/presentation.mjs';
-import { episodeMetrics } from '../src/episode.mjs';
+import { episodeMetrics, yearFigures } from '../src/episode.mjs';
 
 const metrics = (stats,data)=>{
     const {words,figures} = episodeMetrics(stats,data,'en-GB',s=>s);
@@ -13,7 +13,7 @@ test('figures compare with the last earlier month that has them, never with a mi
     const result=metrics({period:'2027-01',end:'2027-01-31'},{mood:'Calm',steps:620,sport:3,income:9.9,surahs:0,history});
     assert.equal(result.sport.delta,'+3');
     assert.match(result.sport.previous,/^0 · Dec 2026/);
-    assert.equal(result.income.delta,'-€0.2');
+    assert.equal(result.income.delta,'-€0.20');
     assert.equal(result.income.tone,'is-down');
     // Months of different lengths are compared per day.
     assert.equal(result.steps.note,'20 pas par jour');
@@ -67,4 +67,33 @@ test('long reflections keep every line, accent and joined emoji across pages',()
 
 test('a single oversized grapheme never stalls pagination',()=>{
     assert.deepEqual(splitCopy('👩🏽‍💻!句',()=>false,'fr'),['👩🏽‍💻','!句']);
+});
+
+test('the year adds up its months, names the best one and only compares months known twice',()=>{
+    const history={'2025-01':{sport:5,income:800},'2026-01':{sport:8,income:1000,expenses:1200},'2026-03':{sport:14,expenses:300}};
+    const year=(key,data=history)=>Object.fromEntries(yearFigures(key,data,'en-GB',s=>s).map(item=>[item.name,item]));
+    const {sport,income,balance,expenses,steps}=year('2026');
+    // One month lacks its expenses, another its income: no balance contradicts the totals.
+    assert.equal(balance,undefined);
+    const full=year('2026',{'2026-01':{income:1000,expenses:1200.5},'2026-02':{income:300,expenses:100}});
+    assert.equal(sport.value,'22');
+    assert.equal(sport.note,'Record · March · 14');
+    assert.equal(sport.best,2);
+    assert.equal(sport.bars.length,12);
+    // March 2025 is unknown: a total of two months is not set against one.
+    assert.equal(sport.delta,undefined);
+    assert.equal(income.delta,'+€200');
+    assert.equal(expenses.note,'€750 par mois');
+    assert.equal(full.balance.value,'-€0.50');
+    assert.equal(full.balance.bars[0].below,true);
+    assert.equal(steps,undefined);
+    assert.deepEqual(year('2030'),{});
+});
+
+test('a month still running never weighs on the year before',()=>{
+    const history={'2025-11':{steps:200000},'2025-12':{steps:300000},'2026-11':{steps:210000},'2026-12':{steps:100000}};
+    const steps=running=>yearFigures('2026',history,'en-GB',s=>s,running)[0];
+    assert.equal(steps('').delta,'-190,000');
+    assert.equal(steps('2026-12').delta,'+10,000');
+    assert.equal(steps('2026-12').value,'310,000');
 });

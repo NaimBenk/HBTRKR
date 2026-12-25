@@ -1,8 +1,11 @@
+# The stricter policy only reports: once sign-in, sync and prayer times have run without a
+# violation in the console, move it into Content-Security-Policy.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), payment=(), usb=()
   Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://www.gstatic.com 'sha256-Ukj5fbGmrlJU3+//aLJtkhf0N4c9Vou2CjF53u2Wd6c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://www.gstatic.com https://*.googleapis.com https://geo.api.gouv.fr; frame-src 'self'; form-action 'self'
 /
   Cache-Control: no-cache, must-revalidate
 /index.html

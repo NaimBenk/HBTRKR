@@ -150,6 +150,12 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
         return habit === hid && date >= cutoff && !changes.some(change => change.table === 'completions'
             && change.id === key && change.after === null && equal(change.before, status));
     });
+    // A name this batch is about to change is free for another habit of the same batch.
+    const renames = changes.filter(change => change.table === 'habits' && change.kind === 'field' && change.field === 'name'
+        && equal(next.habits[change.id]?.name, change.before));
+    const leaving = new Set(renames.map(change => change.id));
+    const nameTaken = (name, id) => Object.values(next.habits).some(habit => habit.id !== id && !leaving.has(habit.id)
+        && habit.name.toLocaleLowerCase('fr-FR') === name.toLocaleLowerCase('fr-FR'));
     // Restore entities/definitions before their completions; apply skips before
     // rollover additions and order only after membership is settled.
     const priority = change => change.table === 'skips' ? 0 : ({ remove:1, add:2, field:3, value:4, order:5 })[change.kind];
@@ -184,7 +190,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
                 const origin = next.tasks[change.after.rolloverFromId];
                 if(!origin || origin.status !== 'later') continue;
             }
-            if(table === 'habits' && Object.values(next.habits).some(h => h.name.toLocaleLowerCase('fr-FR') === change.after.name.toLocaleLowerCase('fr-FR'))){
+            if(table === 'habits' && nameTaken(change.after.name, id)){
                 conflict(change); continue;
             }
             put(next[table], id, clone(change.after));
@@ -206,8 +212,7 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             }
             if(!optimistic && table === 'habits' && change.field === 'deletedAt' && change.after
                 && hasUnseenCompletions(id, change.after)){ conflict(change); continue; }
-            if(table === 'habits' && change.field === 'name'
-                && Object.values(next.habits).some(h => h.id !== id && h.name.toLocaleLowerCase('fr-FR') === change.after.toLocaleLowerCase('fr-FR'))){
+            if(table === 'habits' && change.field === 'name' && nameTaken(change.after, id)){
                 conflict(change); continue;
             }
             if(taskMoves.get(id) === change && current.date !== change.after){
@@ -230,6 +235,14 @@ export function applyChanges(source, changes, { optimistic = false } = {}){
             }
             if(change.after === null) delete next[table][id];
             else put(next[table], id, clone(change.after));
+        }
+    }
+    // Checks are stored by name: two habits must never end up sharing one.
+    if(leaving.size){
+        const names = Object.values(next.habits).map(habit => habit.name.toLocaleLowerCase('fr-FR'));
+        if(new Set(names).size < names.length){
+            for(const change of renames) conflict(change);
+            return {data:clone(source),conflicts};
         }
     }
     // Undoing a historical insertion must not orphan a check made on another device.

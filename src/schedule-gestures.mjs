@@ -79,6 +79,7 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries,select}
         draw();
         frame=requestAnimationFrame(followEdge);
     }
+    let opened=false;
     wrap.addEventListener('pointerdown',event=>{
         reset();
         suppress=false;
@@ -179,9 +180,15 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries,select}
         } else if(mode==='edit' && slot){
             move(item.dataset.key,slot,column.dataset.date,target.dataset.date,low,high);
         } else if(!slot && drag.canEdit){
+            opened=drag.touch;
             create(column.dataset.date,low ?? start,high);
         }
     });
+    // The window opens under the finger: the click that follows must not press what is in it.
+    wrap.addEventListener('touchend',event=>{
+        if(opened) event.preventDefault();
+        opened=false;
+    },{passive:false});
     for(const type of ['pointercancel','lostpointercapture']) wrap.addEventListener(type,event=>{
         if(press?.id===event.pointerId && (type==='pointercancel' || !wrap.hasPointerCapture(press.id))){
             disarm();

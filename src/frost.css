@@ -174,7 +174,7 @@
   .input-heading { margin-bottom:.6rem; }
 }
 .app-input { color:var(--frost-ink); background:var(--glass-control); border-color:var(--frost-edge); }
-.app-input::placeholder { color:var(--frost-muted); }
+.app-input::placeholder { color:var(--frost-muted); font-weight:450; }
 .app-input:focus, .goal-input:focus, .goal-select:focus { border-color:var(--frost-focus); }
 .dayToggle[aria-pressed="true"],
 .status-success, .compact-task[data-status="done"], .mobile-task-button[data-status="done"],
@@ -260,7 +260,6 @@
 #studioDialog header { padding:.7rem 1rem; border-bottom:1px solid var(--frost-edge); margin:0; }
 #studioDialog header svg { color:var(--accent); width:1.35rem; height:1.35rem; }
 #studioTitle { font-weight:800; font-size:1.06rem; }
-#studioDialog bdi { font-size:.72rem; color:var(--frost-muted); }
 #studioDialog iframe { width:100%; min-height:0; flex:1; border:none; background:var(--bg); }
 @media(max-width:639px){
   #studioDialog { width:100vw; height:100dvh; border:none; border-radius:0; }
@@ -353,7 +352,6 @@
 #dayPage[data-content-mode="notes"] .mobile-day-subline,
 :root:is([data-view=home],[data-mode=notes],[data-mode=goals],[data-mode=badging],[data-mode=schedule]) #mobileDayColor { display:none; }
 #mobileDayModeToggle { width:16rem; max-width:100%; }
-#mobileDayModeToggle .mobile-mode-option { min-width:0; padding-inline:.18rem; }
 /* Mobile navigation stays centered, even during a selection. */
 .app-logo { display:inline-flex; align-items:center; padding-inline:0; }
 .brand-wordmark { width:5.7rem; height:1.35rem; color:inherit; }
@@ -394,7 +392,6 @@ body.is-selecting #dayHabitsList { padding-bottom:calc(12.5rem + env(safe-area-i
 @media(orientation:landscape) and (max-height:520px) and (min-width:540px) and (max-width:620px){
   #todayBtn span { position:absolute; clip-path:inset(100%); }
   #todayBtn svg { display:block; }
-  #mobileDayModeToggle .mobile-mode-option { font-size:.63rem; }
 }
 
 /* The grid pans in two dimensions. Straight horizontal swipes belong to the touched row. */
@@ -572,6 +569,7 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
   font-size:1.04rem; font-weight:750;
   background:linear-gradient(var(--surface) 78%,transparent);
 }
+#navPanel .menu-head h2 { font-size:1.15rem; font-weight:800; }
 #navPanel .menu-head .close-button { border-color:transparent; background:var(--glass-control); box-shadow:none; }
 .setting-row { padding-inline:.5rem 0; display:flex; align-items:center; justify-content:space-between; gap:.6rem; font-weight:650; font-size:.86rem; }
 .font-choice { width:61%; min-width:0; }
@@ -602,8 +600,8 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 #optionsPane .nav-section:last-child { padding-bottom:0; border:0; }
 .palette-grid,.mode-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.38rem; }
 .palette-grid button,.mode-choices label,.goal-choice {
-  display:flex; align-items:center; padding:.4rem .65rem;
-  font-weight:600; background:var(--glass-control); border:1px solid transparent; cursor:pointer; overflow-wrap:anywhere; transition:background-color .2s,border-color .2s;
+  display:flex; align-items:center; gap:.55rem; padding:.4rem .65rem;
+  font-size:.86rem; font-weight:600; background:var(--glass-control); border:1px solid transparent; cursor:pointer; overflow-wrap:anywhere; transition:background-color .2s,border-color .2s;
 }
 .palette-grid button::before {
   content:""; flex:none; width:1.35rem; height:1.35rem; border-radius:50%;
@@ -629,7 +627,7 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 .palette-grid button[aria-pressed=true],.goal-choice:has(:checked),.mode-choices label:has(:checked) {
   background:rgba(var(--accent-rgb),.12); border-color:rgba(var(--accent-rgb),.5);
 }
-.mode-choices label { font-size:clamp(.65rem,3vw,.76rem); }
+.mode-choices label { font-size:.86rem; }
 .mode-choices input,.goal-choice input { flex:none; width:1rem; height:1rem; }
 .mode-choices label:has(:disabled) { cursor:default; }
 .gesture-choice { display:grid; align-items:center; gap:.4rem; grid-template-columns:minmax(0,1fr) minmax(9.7rem,55%); font-size:.82rem; padding-inline-start:.5rem; }
@@ -675,11 +673,13 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 }
 .habit-goal-badge { display:flex; justify-content:center; align-items:center; gap:.3rem; font-size:.7rem; font-weight:750; letter-spacing:.03em; line-height:1.35; }
 .habit-goal-badge svg, .selection-tools [data-action=star][aria-pressed=true] svg { width:.95rem; height:.95rem; fill:currentColor; }
-.is-goal[data-status=pending] .habit-goal-badge,.selection-tools [data-action=star][aria-pressed=true] { color:var(--accent); }
+.is-goal[data-status=pending] .habit-goal-badge { color:color-mix(in srgb,var(--accent) 60%,var(--frost-ink)); }
+.selection-tools [data-action=star][aria-pressed=true] { color:var(--accent); }
 .compact-habit.is-goal { grid-template-columns:auto minmax(0,1fr) auto; gap:.21rem; }
 .compact-habit .habit-goal-badge svg { width:.75rem; height:.75rem; }
 .mobile-habit-main:has(.is-goal),.habit-day-button.is-goal { border-radius:1.45rem; }
-.habit-day-button.is-goal { padding-block:.65rem; overflow-wrap:anywhere; }
+.habit-day-button { overflow-wrap:anywhere; }
+.habit-day-button.is-goal { padding-block:.65rem; }
 .habit-swipe-shell:has(.is-goal) { border-radius:.52rem; }
 .is-goal:not(.compact-habit,.is-best-streak) { box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.14); }
 .habit-day-button.is-goal.habit-is-done::before { position:absolute; inset-inline-start:1rem; top:50%; translate:0 -50%; }
@@ -770,6 +770,8 @@ body :is(.glass,.frost-surface),.note-dialog {
   position:absolute; right:max(.45rem,env(safe-area-inset-right)); bottom:max(1rem,env(safe-area-inset-bottom));
   display:flex; flex-direction:column-reverse; gap:.45rem; align-items:center;
   width:var(--dock-size); pointer-events:none; z-index:62;
+  /* Notes, pay and schedule share one switch: same place, same size, other words. */
+  --toggle-h:clamp(17.5rem,37dvh,20rem);
 }
 #actionDock[hidden],#actionDock [hidden],#dockCapsule .add-habit-label,
 .app-header.hidden ~ .day-bottom-stack { display:none !important; }
@@ -1140,7 +1142,7 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 #authError[data-success] { color:var(--success-ink); }
 #actionDock #noteScope {
   grid-template-columns:1fr; grid-template-rows:repeat(3,minmax(0,1fr));
-  width:var(--dock-size); height:clamp(18rem,39dvh,21rem); touch-action:pan-x;
+  width:var(--dock-size); height:var(--toggle-h); touch-action:pan-x;
 }
 #actionDock #noteScope::before {
   width:auto; inset-inline:.2rem; bottom:auto; height:calc((100% - .4rem) / 3);
@@ -1157,7 +1159,7 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 }
 @media(max-height:460px){
   :root[dir=rtl]:not(.desktop-layout) .app-header-brand { margin-right:var(--dock-size); }
-  #actionDock #noteScope { height:7.8rem; }
+  #actionDock { --toggle-h:7.8rem; }
   #actionDock #noteScope span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
 /* Disclosures sit in the leading gutter, outside the swipe surface. */
@@ -1238,7 +1240,13 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 
 #storageUsage { font-size:.84rem; padding:.45rem .7rem; }
 #storageUsage summary { cursor:pointer; font-weight:650; }
-#storageUsage meter { width:100%; margin:.6rem 0; }
+#storageUsage meter { display:block; width:100%; height:.5rem; margin:.6rem 0; appearance:none; border:0; border-radius:1rem; overflow:hidden; background:var(--control); }
+#storageUsage meter::-webkit-meter-inner-element { display:block; height:100%; }
+#storageUsage meter::-webkit-meter-bar { height:100%; border:0; border-radius:1rem; background:var(--control); }
+#storageUsage meter::-webkit-meter-optimum-value { border-radius:1rem; background:var(--accent); }
+#storageUsage meter::-moz-meter-bar { background:var(--accent); }
+#storageUsage .app-button { width:100%; margin-top:.6rem; }
+#storageUsage[open] { margin-bottom:.6rem; }
 #storageUsage div div { display:flex; justify-content:space-between; gap:.3rem; padding-block:.14rem; }
 
 /* iPhone and iPad. Text fields below 16px make Safari zoom in on focus. */
@@ -1308,3 +1316,7 @@ a,label,summary,select,[role=button] { -webkit-tap-highlight-color:transparent; 
 .prayer-dialog .work-details { padding:0; border:0; background:none; }
 .prayer-dialog summary { cursor:pointer; min-height:2.6rem; padding:.6rem .2rem; font-size:.86rem; font-weight:650; }
 .prayer-dialog a.app-button { width:100%; margin-top:.8rem; }
+#homePage { contain-intrinsic-size:auto 100vh; }
+:root:not(.desktop-layout) #homePage.is-covered { content-visibility:hidden; }
+#homePage.is-preparing { display:block !important; position:absolute; inset:0; visibility:hidden; }
+.recap-modal.is-preparing { display:flex !important; visibility:hidden; }

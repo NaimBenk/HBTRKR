@@ -1,6 +1,6 @@
 import { treeRows, revealParent } from './disclosure.mjs';
 import { selectedTaskGroup, shortId, treeActions } from './task-tree.mjs';
-import { copyAction, renderActions, selectionActions, toggleSelection, selectionHead, allAction } from './selection.mjs';
+import { copyAction, renderActions, selectionActions, toggleSelection, selectionHead, allAction, returnFocus } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
@@ -169,6 +169,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     document.querySelector('.mobile-day-mode').append(tools);
     let active = null;
     function clear(){
+        if(active) returnFocus(tools,active.list.querySelector('.is-selected,.is-task-selected') || active.list.firstElementChild);
         active?.reset();
         active = null;
         tools.hidden = true;

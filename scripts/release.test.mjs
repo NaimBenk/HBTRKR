@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -148,4 +149,12 @@ test('the offline copy lists every file of the app, and only existing ones',()=>
     assert.deepEqual(listed.filter(path=>path.startsWith('src/')).sort(),sources.sort());
     const sdk=/firebasejs\/([\d.]+)\//;
     assert.equal(worker.match(sdk)[1],read('app.js').match(sdk)[1]);
+});
+
+test('the reported security policy names the exact inline script of the page',()=>{
+    const page = readFileSync(new URL('../index.html',import.meta.url),'utf8').replaceAll('\r\n','\n');
+    const headers = readFileSync(new URL('../_headers',import.meta.url),'utf8');
+    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(scripts.length,1);
+    assert.ok(headers.includes("'sha256-"+createHash('sha256').update(scripts[0][1]).digest('base64')+"'"),'update the hash in _headers');
 });
