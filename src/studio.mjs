@@ -1,12 +1,14 @@
 import {
     colorPalettes as colors,
     fontNames as fonts,
+    palettes as paletteNames,
     languages as locales,
     translate,
     readPreferences,
 } from './preferences.mjs';
 import { icon } from './icons.mjs';
 import { setMotionPreference } from './motion.mjs';
+import { stylePicker } from './picker.mjs';
 
 const $ = (id) => document.getElementById(id),
     W = 1920,
@@ -21,7 +23,7 @@ const dict = {
     'Couleur principale': ['Main color', 'Color principal', 'اللون الرئيسي'],
     'Les deux scènes': ['Both scenes', 'Las dos escenas', 'المشهدان معًا'],
     'Raté · aperçu du graphique': ['Missed · chart preview', 'No hecho · gráfico', 'لم يتم · معاينة الرسم'],
-    'Accent personnalisé': ['Custom accent', 'Acento personalizado', 'لون مخصص'],
+    Résolution: ['Resolution', 'Resolución', 'الدقة'],
     'Couleur libre': ['Custom color', 'Color personalizado', 'لون مخصص'],
     'Pleine caméra': ['Full camera', 'Cámara completa', 'الكاميرا كاملة'],
     Caméra: ['Camera', 'Cámara', 'الكاميرا'],
@@ -75,6 +77,7 @@ for (const [id, title] of Object.entries(fonts)) {
     $('font').add(new Option(title, id));
 }
 
+const pickers = [];
 function language() {
     const original = tr('Le récap');
     lang = $('language').value;
@@ -90,6 +93,8 @@ function language() {
                 : tr(str.trim()),
         );
     for (const [node, key] of labels) node.setAttribute('aria-label', tr(key));
+    custom.title = tr('Couleur libre');
+    picker.setAttribute('aria-label', custom.title);
     $('font').options[0].text = tr('Système');
     let n = $('month').value || String(date.getMonth() + 1);
     $('month').replaceChildren();
@@ -105,6 +110,7 @@ function language() {
     options('themes', { dark: 'Sombre', light: 'Clair' }, 'theme');
     options('palettes', paletteNames[settings.theme], settings.theme);
     for (let k of ['success', 'missed']) options(k, names, k);
+    for (const refreshPicker of pickers) refreshPicker();
 }
 function updateStyle() {
     if (lastLayout !== $('language').value + '-' + $('font').value) {
@@ -122,17 +128,6 @@ layer.width = W;
 layer.height = H;
 const c = layer.getContext('2d'),
     v = $('screen').getContext('2d');
-const paletteNames = {
-    dark: {
-        graphite: 'Graphite',
-        navy: 'Navy',
-        dracula: 'Dracula',
-        black: 'Jet Black',
-        pine: 'Pin',
-        merlot: 'Merlot',
-    },
-    light: { snow: 'Neige', mist: 'Brume', sand: 'Sable', lilac: 'Lilas', sage: 'Sauge', rose: 'Rose' },
-};
 const names = { green: 'Vert', red: 'Rouge', blue: 'Bleu', purple: 'Violet', orange: 'Orange', gray: 'Gris' };
 const prefs = readPreferences(localStorage);
 setMotionPreference(prefs.motion);
@@ -147,9 +142,14 @@ const settings = {
 };
 const root = document.documentElement;
 let white, muted, dark, panel, edge, negative;
+const probe = document.createElement('i');
+probe.hidden = true;
+document.body.append(probe);
 const pad = (n) => String(n).padStart(2, '0');
 $('language').value = prefs.language;
 $('font').value = prefs.font;
+try { $('resolution').value = localStorage.getItem('hbtrk:studio-size') || '1920'; } catch {}
+if (!$('resolution').value) $('resolution').value = '1920';
 const period = new URLSearchParams(location.search).get('month');
 const date = /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? new Date(period + '-01T12:00:00') : new Date();
 $('year').value = date.getFullYear();
@@ -157,6 +157,20 @@ $('save').prepend(icon('download'));
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && window.frameElement) window.frameElement.closest('dialog')?.close();
 });
+// The free colour is the last swatch of the row: a rainbow until it is used, then the colour itself.
+let free = false;
+const custom = document.createElement('label'),
+    picker = document.createElement('input');
+custom.className = 'custom';
+picker.type = 'color';
+picker.id = 'accent';
+picker.value = '#81e9bb';
+custom.append(picker);
+for (const event of ['click', 'input'])
+    picker.addEventListener(event, () => {
+        free = true;
+        render();
+    });
 function options(id, values, key) {
     const box = $(id);
     box.replaceChildren();
@@ -169,12 +183,13 @@ function options(id, values, key) {
         if (id === 'themes' || id === 'palettes') b.append(tr(name));
         b.onclick = () => {
             settings[key] = value;
-            if (key === 'success') $('free').checked = false;
+            if (key === 'success') free = false;
             if (key === 'theme') options('palettes', paletteNames[value], value);
             render();
         };
         box.append(b);
     }
+    if (key === 'success') box.append(custom);
 }
 function styleScene() {
     const theme = settings.theme;
@@ -186,9 +201,9 @@ function styleScene() {
         success: 'success',
         missed: 'missed',
     })) {
-        for (const b of $(id).children) {
+        for (const b of $(id).querySelectorAll('button')) {
             const val = b.dataset.value;
-            b.setAttribute('aria-pressed', String(settings[key] === val));
+            b.setAttribute('aria-pressed', String(settings[key] === val && !(key === 'success' && free)));
             if (id === 'success' || id === 'missed') b.style.background = colors[val][theme][2];
         }
     }
@@ -205,13 +220,14 @@ function styleScene() {
     muted = read('frost-muted');
     dark = read('bg');
     panel = read('panel');
-    edge = read('frost-edge');
+    // A mix of two colours has to be worked out before a canvas can use it.
+    probe.style.color = 'var(--frost-edge)';
+    edge = getComputedStyle(probe).color;
     negative = read('negative');
-    accent = $('free').checked ? $('accent').value : read('accent');
+    accent = free ? picker.value : read('accent');
+    custom.classList.toggle('is-used', free);
+    custom.style.setProperty('--custom', picker.value);
 }
-$('accent').addEventListener('input', () => {
-    $('free').checked = true;
-});
 let duo = true,
     accent;
 function box(x, y, w, h, r, color) {
@@ -291,6 +307,14 @@ function render() {
         season = +$('season').value,
         title = $('titleInput').value.trim() || tr('Le récap'),
         episode = (season ? tr('Saison') + ' ' + season + '  ·  ' : '') + tr('Épisode') + ' ' + n;
+    // Same drawing at every size: only the grid of pixels changes.
+    const size = +$('resolution').value;
+    if (layer.width !== size) {
+        layer.width = size;
+        layer.height = (size * 9) / 16;
+    }
+    c.setTransform(size / W, 0, 0, size / W, 0, 0);
+    c.direction = lang === 'ar' ? 'rtl' : 'ltr';
     c.clearRect(0, 0, W, H);
     if (!duo) {
         // Lower third, inside the safe margins and as wide as its text.
@@ -418,7 +442,7 @@ function preview() {
             v.fill();
         }
     } else demo(0, 0, W, H, 'Caméra');
-    v.drawImage(layer, 0, 0);
+    v.drawImage(layer, 0, 0, W, H);
 }
 function choose(mode) {
     duo = mode;
@@ -426,6 +450,14 @@ function choose(mode) {
 }
 $('solo').onclick = () => choose(false);
 $('duo').onclick = () => choose(true);
+for (const [id, name] of [['month','Mois'],['language','Langue'],['font','Police'],['resolution','Résolution']]) {
+    $(id).classList.add('goal-select');
+    pickers.push(() => stylePicker($(id), tr(name)));
+}
+$('font').parentElement.classList.add('font-choice');
+$('resolution').addEventListener('change', () => {
+    try { localStorage.setItem('hbtrk:studio-size', $('resolution').value); } catch {}
+});
 const controls = Array.from(document.querySelectorAll('input,select'));
 function formState() {
     return JSON.stringify(controls.map((el) => (el.type === 'checkbox' ? el.checked : el.value)));
@@ -445,7 +477,7 @@ async function save() {
     render();
     let a = document.createElement('a');
     a.href = layer.toDataURL();
-    a.download = (duo ? '02-HBTRK' : '01-Camera') + '-' + $('year').value + '-' + pad($('month').value) + '.png';
+    a.download = (duo ? '02-HBTRK' : '01-Camera') + '-' + $('year').value + '-' + pad($('month').value) + (layer.width === W ? '' : '-' + layer.height + 'p') + '.png';
     a.click();
 }
 $('save').onclick = save;

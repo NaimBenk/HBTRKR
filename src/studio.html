@@ -32,14 +32,16 @@
                 <h3>Couleur principale</h3>
                 <div class="swatch-row">
                     <div id="success" class="swatches" role="group" aria-label="Réussi"></div>
-                    <label class="custom" title="Couleur libre"
-                        ><input type="checkbox" id="free" aria-label="Accent personnalisé" /><input
-                            type="color" id="accent" value="#81e9bb" aria-label="Couleur libre"
-                    /></label>
                 </div>
                 <h3>Raté · aperçu du graphique</h3>
                 <div id="missed" class="swatches" role="group" aria-label="Raté"></div>
                 <label class="font">Police<select id="font"></select></label>
+                <label class="font">Résolution<select id="resolution">
+                    <option value="1280">1280 × 720</option>
+                    <option value="1920" selected>1920 × 1080</option>
+                    <option value="2560">2560 × 1440</option>
+                    <option value="3840">3840 × 2160 (4K)</option>
+                </select></label>
             </aside>
             <main>
                 <nav>

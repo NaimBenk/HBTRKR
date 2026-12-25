@@ -380,13 +380,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const sheet = el('article','time-report');
         const title = el('h2','',dateLabel(period+'-01',{month:'long',year:'numeric'}));
         title.id = 'workTitle';
-        const shifts = [], weeks = new Map();
-        for(const [date,entries] of days) for(const [,shift] of entries){
-            const monday = offsetDate(date,-weekday(date));
-            if(!weeks.has(monday)) weeks.set(monday,[]);
-            weeks.get(monday).push(shift);
-            shifts.push(shift);
-        }
+        const shifts = [...days].flatMap(([,entries])=>entries.map(([,shift])=>shift));
         const total = paySummary(shifts), worked = new Set(shifts.map(shift=>shift.date)).size;
         const count = worked+' '+t(worked > 1 ? 'jours travaillés' : 'jour travaillé');
         const lines = [title.textContent];
@@ -413,8 +407,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             };
             if(plain.regular) step('Heures normales',duration(plain.regular)+single('rate'),plain.basePay);
             if(plain.night) step('Heures majorées',duration(plain.night)+single('premium'),plain.nightPay);
-            if(total.pay !== plain.pay) step('Jours fériés','',total.pay-plain.pay);
-            if(list.children.length > 1) sheet.append(list);
+            if(total.pay !== plain.pay) step('Jours fériés',duration(paySummary(paid.filter(shift=>payPercent(shift) !== 100)).total),total.pay-plain.pay);
+            if(list.children.length) sheet.append(list);
             if(paid.length !== shifts.length){
                 const note = t('Les heures sans tarif sont exclues de la paye.');
                 sheet.append(el('p','frost-muted',note));
@@ -428,30 +422,19 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             cell.scope = 'col';
             head.append(cell);
         }
-        for(const [monday,list] of weeks){
-            const group = table.createTBody(), sum = paySummary(list);
-            if(weeks.size > 1){
-                const row = group.insertRow();
-                row.className = 'report-week';
-                const name = el('th','',t('Semaine du {date}').replace('{date}',dateLabel(monday,{day:'numeric',month:'short'})));
-                name.scope = 'rowgroup';
-                name.colSpan = 2;
-                row.append(name,el('td','',duration(sum.total)));
-                if(salary) row.append(el('td','',money(sum.pay)));
-                lines.push('',name.textContent+' · '+duration(sum.total));
-            }
-            for(const shift of list){
-                const row = group.insertRow(), one = paySummary([shift]);
-                const day = el('td','',dateLabel(shift.date,{weekday:'short',day:'numeric'}));
-                if(payPercent(shift) !== 100) day.append(el('small','',t('Jour férié')+' '+times(payPercent(shift))));
-                const hours = el('td');
-                const range = isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end < shift.start ? ' +1' : ''));
-                hours.append(el('bdi','',range));
-                if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))));
-                row.append(day,hours,el('td','',duration(one.total)));
-                if(salary) row.append(el('td','',shift.terms.hoursOnly ? '—' : money(one.pay)));
-                lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
-            }
+        const rows = table.createTBody();
+        lines.push('');
+        for(const shift of shifts){
+            const row = rows.insertRow(), one = paySummary([shift]);
+            const day = el('td','',dateLabel(shift.date,{weekday:'short',day:'numeric'}));
+            if(payPercent(shift) !== 100) day.append(el('small','',t('Jour férié')+' '+times(payPercent(shift))));
+            const hours = el('td');
+            const range = isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end < shift.start ? ' +1' : ''));
+            hours.append(el('bdi','',range));
+            if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))));
+            row.append(day,hours,el('td','',duration(one.total)));
+            if(salary) row.append(el('td','',shift.terms.hoursOnly ? '—' : money(one.pay)));
+            lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
         }
         sheet.append(table);
 
@@ -755,9 +738,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         };
         for(let h=0;h<24;h++) scale.append(el('span','',timeText(h*60)));
         const now = today();
+        // Said once: the name in the margin, one thread across the days, behind the activities.
+        const threads = el('div','schedule-prayers');
         for(const {name,minutes} of prayers(dates.includes(now) ? now : dates[0])){
-            const label = el('span','scale-prayer');
-            label.style.top = minutes/1440*100+'%';
+            const label = el('time','scale-prayer'), thread = el('i');
+            label.dateTime = timeText(minutes);
+            label.style.top = thread.style.top = minutes/1440*100+'%';
+            threads.append(thread);
             label.append(el('b','',name),el('bdi','',timeText(minutes)));
             // The hour next to it steps aside.
             for(const hour of [Math.floor(minutes/60),Math.ceil(minutes/60)]){
@@ -765,6 +752,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             }
             scale.append(label);
         }
+        if(threads.children.length) grid.append(threads);
         // Only crowded days need extra width. Other days retain their usual size.
         grid.style.gridTemplateColumns=columns.map(items=>{
             const lanes=Math.max(1,...items.map(item=>item.lanes));
@@ -786,16 +774,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const line=el('time','schedule-now');
                 updateTime(line);
                 column.append(line);
-            }
-            // The line passes behind the slots and its name sits in the margin: nothing is written over an activity.
-            for(const {name,minutes} of prayers(key)){
-                const line = el('time','schedule-prayer');
-                line.style.top = minutes/1440*100+'%';
-                line.dateTime = timeText(minutes);
-                line.title = name+' · '+timeText(minutes);
-                const notch = el('i','schedule-notch');
-                notch.style.top = line.style.top;
-                column.append(line,notch);
             }
             const add = action(t('Ajouter un créneau'),()=>editSlot(key),null,'schedule-key');
             add.setAttribute('aria-label',t('Ajouter un créneau')+' · '+dateLabel(key,{weekday:'long'}));
@@ -855,7 +833,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         if(columns.every(items=>!items.length)) section.append(el('p','schedule-hint tutorial-hint',t('Pour créer un créneau, touche une heure ou maintiens et fais glisser.')));
         section.append(frame);
         const column=grid.querySelectorAll('.schedule-column')[week?weekday(date):0];
-        const visibleHeight=()=>wrap.clientHeight-grid.firstChild.offsetHeight;
+        const visibleHeight=()=>wrap.clientHeight-grid.querySelector('.schedule-date').offsetHeight;
         function positionGrid(day,top){
             wrap.scrollTop=top;
             wrap.scrollLeft=day ? day.offsetLeft+day.offsetWidth/2-wrap.clientWidth/2 : position.left;

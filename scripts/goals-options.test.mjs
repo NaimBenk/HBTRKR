@@ -94,7 +94,7 @@ test('display preferences always leave a visible mode and unsupported gestures a
     assert.deepEqual(prefs({jobOrder:['second',null,'first','second',42]}).jobOrder,['second','first']);
     assert.equal(defaults.palette,'graphite');
     assert.equal(defaults.font,'system');
-    for(const font of ['sans','serif']) assert.equal(prefs({font}).font,font);
+    for(const font of ['geist','serif']) assert.equal(prefs({font}).font,font);
     assert.equal(prefs({font:'unknown'}).font,'system');
     assert.equal(gestureAction(defaults,'left','task'),'flag');
     assert.equal(gestureAction(defaults,'left','habit'),'none');
@@ -173,6 +173,9 @@ test('theme palettes stay separate and local appearance settings reject invalid 
     assert.equal(prefs({reverseScroll:true}).reverseScroll,true);
     assert.equal(prefs({reverseScroll:'false'}).reverseScroll,false);
     for(const font of ['cairo','atkinson','nunito']) assert.equal(prefs({font}).font,font);
+    // A font that left the list hands over to its neighbour.
+    assert.equal(prefs({font:'garamond'}).font,'serif');
+    assert.equal(prefs({font:'toString'}).font,'system');
     assert.equal(prefs({transparency:120}).transparency,100);
     assert.equal(prefs({transparency:-1}).transparency,0);
     assert.deepEqual(prefs({palette:'mist',lightPalette:'black',font:'constructor',compactDay:'true',transparency:'80'}),prefs({}));

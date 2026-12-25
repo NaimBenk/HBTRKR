@@ -3,17 +3,19 @@ import { icon } from './icons.mjs';
 // Every window grows out of the control that opened it and returns there, like the
 // menu does. The gesture itself is CSS (controls.css); this only says where it starts.
 let pressed = null;
-globalThis.document?.addEventListener?.('click',event=>{
+function remember(event){
     const control = event.target.closest?.('button,summary,a,label,[role=button]');
     const box = control?.getBoundingClientRect();
-    pressed = box?.width ? {box,at:performance.now()} : null;
-},true);
+    // A drag on the schedule opens its window under the finger, without any button.
+    if(box?.width) pressed = {x:box.left+box.width/2,y:box.top+box.height/2,at:performance.now()};
+    else if(event.clientX || event.clientY) pressed = {x:event.clientX,y:event.clientY,at:performance.now()};
+}
+for(const name of ['pointerup','click']) globalThis.document?.addEventListener?.(name,remember,true);
 
 export function popupOrigin(element){
-    const box = pressed && performance.now()-pressed.at < 900 ? pressed.box : null;
-    const values = box ? {x:box.left+box.width/2,y:box.top+box.height/2,w:box.width,h:box.height} : {};
-    for(const key of ['x','y','w','h']){
-        if(box) element.style.setProperty('--pop-'+key,Math.round(values[key])+'px');
+    const from = pressed && performance.now()-pressed.at < 1200 ? pressed : null;
+    for(const key of ['x','y']){
+        if(from) element.style.setProperty('--pop-'+key,Math.round(from[key])+'px');
         else element.style.removeProperty('--pop-'+key);
     }
 }
@@ -23,7 +25,7 @@ export function openPopup(dialog){
     dialog.showModal();
 }
 // A window that empties or removes itself waits until it is out of sight.
-export const afterClose = run => setTimeout(run,320);
+export const afterClose = run => setTimeout(run,260);
 
 // The site's own question, instead of the browser's. Resolves to true or false.
 export function askConfirm({title,text = '',action,cancel,symbol = 'trash',danger = true}){

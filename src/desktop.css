@@ -61,16 +61,16 @@
 #deskTools #noteScope:not([hidden]) { display:grid; grid-template-columns:repeat(3,2.75rem); }
 #deskTools #noteScope span { display:none; }
 #deskTools #noteScope .line-icon { width:1.12rem; height:1.12rem; }
-#deskTools #workScope { max-width:24rem; overflow-x:auto; scrollbar-width:none; }
-#deskTools #workScope .work-tabs { width:auto; min-width:calc(var(--mode-count)*5.4rem); }
+#deskTools #workScope { max-width:24rem; overflow-x:auto; scrollbar-width:none; border-radius:2rem; box-shadow:0 6px 20px var(--shadow); }
+#deskTools #workScope .work-tabs { width:auto; box-shadow:none; min-width:calc(var(--mode-count)*5.4rem); }
 
 /* Content column */
 .desktop-layout :is(#homePage,#dayPage) { box-sizing:border-box; width:var(--workspace); max-width:none; margin-inline:calc(var(--rail) + (var(--main) - var(--workspace))/2) 0; padding-inline:0; }
 .desktop-layout #homePage { padding-top:calc(var(--topbar) + 1.4rem); }
-.desktop-layout .month-task-card.is-expanded:not(:has(.month-notes)) { width:100%; max-width:100%; }
+.desktop-layout .month-task-card.is-expanded { width:100%; max-width:100%; }
 .desktop-layout .month-task-card.is-expanded .compact-calendar { min-width:62rem; }
-.desktop-layout #dayPage { padding-top:calc(var(--topbar) + 2.6rem); }
-.desktop-layout .day-heading { width:100%; max-width:none; margin:0 0 2.6rem; padding:0; text-align:center; }
+.desktop-layout #dayPage { padding-top:calc(var(--topbar) + clamp(2.6rem,7.5vh,5.2rem)); }
+.desktop-layout .day-heading { width:100%; max-width:none; margin:0 0 clamp(2.6rem,6.2vh,4.2rem); padding:0; text-align:center; }
 .desktop-layout #dayPage #dayTitle { padding:0; margin:0; font-size:2.6rem; line-height:1.15; letter-spacing:-.04em; text-wrap:balance; }
 .desktop-layout #dayTitle::first-letter { text-transform:uppercase; }
 .desktop-layout #dayTitle br { display:none; }
@@ -78,9 +78,6 @@
 .desktop-layout #dayHabitsList { width:100%; max-width:none; margin-inline:0; padding-bottom:6rem; }
 .desktop-layout #dayHabitsList > * { margin-block:0 .6rem; }
 .desktop-layout[data-view=day][data-mode=schedule] { --workspace:min(84rem,var(--main) - 8rem); }
-.desktop-layout[data-mode=schedule] #dayPage { padding-top:calc(var(--topbar) + .9rem); }
-.desktop-layout[data-mode=schedule] .day-heading { margin-bottom:1.3rem; }
-.desktop-layout[data-mode=schedule] #dayPage #dayTitle { font-size:2rem; }
 .desktop-layout .goal-notes .notes-list { gap:.6rem; }
 
 /* Rows: the phone's own, a little lower because a pointer needs less room */
@@ -138,7 +135,7 @@
 /* Seven columns side by side: the width goes to the words, not to the frames. */
 @media(max-width:1500px) {
   .desktop-layout .month-task-card.is-expanded .compact-calendar-wrap { padding-inline:.35rem; }
-  .desktop-layout .month-task-card.is-expanded:not(:has(.month-notes)) { padding-inline:0; }
+  .desktop-layout .month-task-card.is-expanded { padding-inline:0; }
   .desktop-layout .compact-day { padding-inline:.38rem; }
   .desktop-layout .compact-day .compact-habit { padding-inline:.42rem .3rem; font-size:.72rem; letter-spacing:-.012em; column-gap:.2rem; }
   .desktop-layout .compact-day .compact-habit-name::before { margin-inline-end:.18em; }

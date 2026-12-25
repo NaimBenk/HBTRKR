@@ -600,9 +600,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
 .task-name { min-width: 0; }
 .compact-task .task-status-mark { margin-inline-end:.28rem; }
 @media(hover:hover) { .day-cell:hover { transform: translateY(-1px); } }
-.modal-card { animation: modal-enter .26s cubic-bezier(.2,.8,.2,1) both; }
 
-@keyframes modal-enter { from { opacity: 0; transform: translateY(.7rem) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .compact-task-row { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; isolation:isolate; }
 .task-swipe-shell,
@@ -956,7 +954,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
     <div id="actionDock">
       <div id="dockCapsule" role="group" aria-label="Actions du jour">
         <button id="dayAdd" type="button" aria-haspopup="dialog" aria-label="Ajouter"></button>
-        <button id="monthNoteAdd" type="button" aria-haspopup="dialog" aria-label="Nouvelle note" hidden></button>
         <button id="addHabitBtn" type="button" aria-label="Ajouter une habitude" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span class="add-habit-label">Habitude</span>
@@ -1155,18 +1152,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
         </div>
       <h3 id="paletteTitle">Palettes</h3>
       <div class="palette-grid" role="group" aria-labelledby="paletteTitle">
-        <button type="button" data-palette="graphite">Graphite</button>
-        <button type="button" data-palette="navy">Navy</button>
-        <button type="button" data-palette="dracula">Dracula</button>
-        <button type="button" data-palette="black">Jet Black</button>
-        <button type="button" data-palette="pine">Pin</button>
-        <button type="button" data-palette="merlot">Merlot</button>
-        <button type="button" data-palette="snow" hidden>Neige</button>
-        <button type="button" data-palette="mist" hidden>Brume</button>
-        <button type="button" data-palette="sand" hidden>Sable</button>
-        <button type="button" data-palette="lilac" hidden>Lilas</button>
-        <button type="button" data-palette="sage" hidden>Sauge</button>
-        <button type="button" data-palette="rose" hidden>Rose</button>
       </div>
       <div class="setting-row">
         <span id="fontTitle">Police</span>
@@ -1314,7 +1299,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
   <dialog id="studioDialog" class="frost-surface" aria-labelledby="studioTitle">
     <header class="menu-head">
       <h2 id="studioTitle">Studio OBS</h2>
-      <bdi>1920 × 1080</bdi>
       <button type="button" class="close-button" aria-label="Fermer"></button>
     </header>
   </dialog>

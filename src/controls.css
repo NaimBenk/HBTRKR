@@ -69,36 +69,36 @@ button:disabled,.app-button:disabled,.glass-toolbar > button:disabled,#actionDoc
 @media(max-width:480px) { .day-cell { min-height:2.1rem; } .year-placeholder { min-block-size:216rem; } }
 @media(max-width:350px) { :root { --dialog-pad:.9rem; } }
 
-/* Windows. One gesture for all of them, the menu's: the panel opens from the control that
-   was pressed and closes back into it. Without a recent press it simply rises a little. */
-:is(dialog,.dialog-shade[role=dialog]) { --pop-x:50vw; --pop-y:calc(50dvh + 1.1rem); --pop-w:100%; --pop-h:100%; }
+/* Windows. One gesture for all of them, the menu's: the window grows out of the control that
+   was pressed and shrinks back into it. Only scale and opacity move, so the graphics card does
+   all the work and the page behind is never blurred again at each frame. */
+:is(dialog,.dialog-shade[role=dialog]) { --pop-x:50vw; --pop-y:60dvh; }
 @supports (transition-behavior:allow-discrete) {
   :root:where([data-motion=full]) :where(dialog,.dialog-shade[role=dialog] > .glass) {
-    --shut:inset(max(0px,50% - var(--pop-h)/2) max(0px,50% - var(--pop-w)/2) round 2rem);
-    --away:calc(var(--pop-x) - 50vw) calc(var(--pop-y) - 50dvh);
-    clip-path:inset(-6rem round 7rem); translate:0 0;
+    transform-origin:calc(50% + var(--pop-x) - 50vw) calc(50% + var(--pop-y) - 50dvh);
   }
-  :root[data-motion=full] dialog { transition:clip-path .22s cubic-bezier(.4,0,.5,1),translate .22s cubic-bezier(.4,0,.5,1),opacity .1s .12s,display .22s allow-discrete,overlay .22s allow-discrete; }
-  :root[data-motion=full] dialog[open] { transition:clip-path .32s cubic-bezier(.2,.85,.2,1),translate .32s cubic-bezier(.2,.85,.2,1),opacity .1s; }
-  :root[data-motion=full] dialog:not([open]) { clip-path:var(--shut); translate:var(--away); opacity:0; pointer-events:none; }
-  :root[data-motion=full] dialog::backdrop { opacity:0; transition:opacity .22s,display .22s allow-discrete,overlay .22s allow-discrete; }
+  :root[data-motion=full] dialog { transition:scale .19s cubic-bezier(.5,0,.8,.4),opacity .13s .06s,display .19s allow-discrete,overlay .19s allow-discrete; }
+  :root[data-motion=full] dialog[open] { transition:scale .3s cubic-bezier(.32,.4,.12,1),opacity .11s; }
+  :root[data-motion=full] dialog:not([open]) { scale:.08; opacity:0; pointer-events:none; }
+  :root[data-motion=full] dialog::backdrop { opacity:0; transition:opacity .19s,display .19s allow-discrete,overlay .19s allow-discrete; }
   :root[data-motion=full] dialog[open]::backdrop { opacity:1; }
-  :root[data-motion=full] :where(dialog[open],.dialog-shade[role=dialog]:not(.hidden) > .glass) > * { transition:opacity .2s .06s; }
 
-  :root[data-motion=full] .dialog-shade[role=dialog] { transition:background-color .22s,backdrop-filter .22s,display .22s allow-discrete; }
-  :root[data-motion=full] .dialog-shade[role=dialog] > .glass { transition:clip-path .32s cubic-bezier(.2,.85,.2,1),translate .32s cubic-bezier(.2,.85,.2,1),opacity .1s; }
-  :root[data-motion=full] .dialog-shade[role=dialog].hidden { background-color:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; pointer-events:none; align-items:center; justify-content:center; }
-  :root[data-motion=full] .dialog-shade[role=dialog].hidden > .glass { clip-path:var(--shut); translate:var(--away); opacity:0; transition:clip-path .22s cubic-bezier(.4,0,.5,1),translate .22s cubic-bezier(.4,0,.5,1),opacity .1s .12s; }
+  /* The veil is a layer of its own: fading it repaints nothing. */
+  :root[data-motion=full] .dialog-shade[role=dialog]:not(.is-presenting) { background:none; transition:display .19s allow-discrete; }
+  :root[data-motion=full] .dialog-shade[role=dialog]:not(.is-presenting)::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--shade); transition:opacity .19s; }
+  :root[data-motion=full] .dialog-shade[role=dialog] > .glass { transition:scale .3s cubic-bezier(.32,.4,.12,1),opacity .11s; }
+  :root[data-motion=full] .dialog-shade[role=dialog].hidden { pointer-events:none; align-items:center; justify-content:center; }
+  :root[data-motion=full] .dialog-shade[role=dialog].hidden::before { opacity:0; }
+  :root[data-motion=full] .dialog-shade[role=dialog].hidden > .glass { scale:.08; opacity:0; transition:scale .19s cubic-bezier(.5,0,.8,.4),opacity .13s .06s; }
 
-  :root[data-motion=full] .choice-panel { transition:opacity .16s,translate .2s cubic-bezier(.2,.85,.2,1),display .16s allow-discrete,overlay .16s allow-discrete; }
-  :root[data-motion=full] .choice-panel:not(:popover-open) { opacity:0; translate:0 -.4rem; }
+  :root[data-motion=full] .choice-panel { transition:opacity .13s,scale .19s cubic-bezier(.2,.9,.25,1.04),display .13s allow-discrete,overlay .13s allow-discrete; transform-origin:50% 0; }
+  :root[data-motion=full] .choice-panel:not(:popover-open) { opacity:0; scale:.94 .82; }
   @starting-style {
-    :root[data-motion=full] dialog[open] { clip-path:var(--shut); translate:var(--away); opacity:.4; }
+    :root[data-motion=full] dialog[open] { scale:.08; opacity:0; }
     :root[data-motion=full] dialog[open]::backdrop { opacity:0; }
-    :root[data-motion=full] :where(dialog[open],.dialog-shade[role=dialog]:not(.hidden) > .glass) > * { opacity:0; }
-    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden) { background-color:transparent; -webkit-backdrop-filter:none; backdrop-filter:none; }
-    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden) > .glass { clip-path:var(--shut); translate:var(--away); opacity:.4; }
-    :root[data-motion=full] .choice-panel:popover-open { opacity:0; translate:0 -.4rem; }
+    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden,.is-presenting)::before { opacity:0; }
+    :root[data-motion=full] .dialog-shade[role=dialog]:not(.hidden) > .glass { scale:.08; opacity:0; }
+    :root[data-motion=full] .choice-panel:popover-open { opacity:0; scale:.94 .82; }
   }
 }
 @supports not (transition-behavior:allow-discrete) {

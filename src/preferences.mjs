@@ -147,10 +147,6 @@ const translations = new Map([
     ['Retour au menu','Back to menu','العودة إلى القائمة','Volver al menú'],
     ['Modes visibles','Visible modes','الأوضاع الظاهرة','Modos visibles'],
     ['Palettes','Palettes','لوحات الألوان','Paletas'],
-    ['Pin','Pine','صنوبر','Pino'],['Merlot','Merlot','عنابي','Merlot'],
-    ['Sauge','Sage','مريمية','Salvia'],['Rose','Rose','وردي','Rosa'],
-    ['Neige','Snow','ثلج','Nieve'],['Brume','Mist','ضباب','Bruma'],
-    ['Sable','Sand','رمل','Arena'],['Lilas','Lilac','ليلك','Lila'],
     ['Transparence','Transparency','الشفافية','Transparencia'],
     ['Inverser le défilement des dates','Reverse date scrolling','عكس اتجاه تمرير التواريخ','Invertir el desplazamiento de fechas'],
     ['Animations','Animations','الحركات','Animaciones'],
@@ -377,8 +373,10 @@ const translations = new Map([
     ['jour travaillé','day worked','يوم عمل','día trabajado'], ['jours travaillés','days worked','أيام عمل','días trabajados'],
     ['Heures normales','Regular hours','ساعات عادية','Horas normales'], ['Heures majorées','Premium hours','ساعات بأجر إضافي','Horas con recargo'], ['Jours fériés','Public holidays','العطل الرسمية','Festivos'],
     ['Horaires','Hours','المواعيد','Horario'], ['Heures','Total','الساعات','Horas'], ['Montant','Amount','المبلغ','Importe'],
-    ['Semaine du {date}','Week of {date}','أسبوع {date}','Semana del {date}'], ['Relevé de salaire','Pay statement','كشف الأجر','Resumen de paga'],
+    ['Relevé de salaire','Pay statement','كشف الأجر','Resumen de paga'],
     ['Retour','Back','رجوع','Atrás'], ['Lecture','Reading','قراءة','Lectura'],
+    ['Graphite','Graphite','غرافيت','Grafito'], ['Noir','Black','أسود','Negro'], ['Nuit','Night','ليل','Noche'], ['Moka','Mocha','موكا','Moca'], ['Forêt','Forest','غابة','Bosque'], ['Merlot','Merlot','عنابي','Merlot'],
+    ['Neige','Snow','ثلج','Nieve'], ['Papier','Paper','ورق','Papel'], ['Sable','Sand','رمل','Arena'], ['Rose','Rose','وردي','Rosa'], ['Lilas','Lilac','ليلك','Lila'], ['Brume','Mist','ضباب','Bruma'], ['Sauge','Sage','ميرمية','Salvia'],
     ['Remplacer','Replace','استبدال','Reemplazar'], ['Supprimer définitivement','Delete permanently','حذف نهائي','Eliminar definitivamente'],
     ['Supprimer « {name} » et son historique ?','Delete “{name}” and its history?','حذف « {name} » وسجلها؟','¿Eliminar «{name}» y su historial?'],
     ['Elle disparaîtra de tes bilans, de tes objectifs et de tes réussites, sur tous tes appareils.','It will disappear from your recaps, goals and achievements, on all your devices.','ستختفي من ملخصاتك وأهدافك وإنجازاتك على جميع أجهزتك.','Desaparecerá de tus resúmenes, objetivos y logros, en todos tus dispositivos.'],
@@ -519,11 +517,9 @@ const translations = new Map([
     ['Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.','Goals changed on another device. Reopen this form.','تغيّرت الأهداف على جهاز آخر. أعد فتح النموذج.','Los objetivos cambiaron en otro dispositivo. Vuelve a abrir el formulario.'],
     ['Impossible d’enregistrer. Rouvre le formulaire pour réessayer.','Could not save. Reopen this form to try again.','تعذّر الحفظ. أعد فتح النموذج للمحاولة مجددًا.','No se pudo guardar. Vuelve a abrir el formulario para intentarlo de nuevo.'],
 ].map(([key,...values]) => [key,values]));
-
 export function translate(key, language){
     return translations.get(key)?.[['en','ar','es'].indexOf(language)] || key;
 }
-
 export const colorPalettes = {
     green:{dark:['#174731','#e4ffec','#63c99a'],light:['#dbf5e5','#143c2b','#408363']},
     red:{dark:['#522627','#fff0f0','#e3898e'],light:['#fce4e5','#611e2d','#b45061']},
@@ -532,18 +528,23 @@ export const colorPalettes = {
     orange:{dark:['#523822','#fff0dc','#dba367'],light:['#fae9d8','#623411','#ad7445']},
     gray:{dark:['#384150','#f1f5fb','#a5b0c1'],light:['#e6ebf2','#283344','#68778c']}
 };
-
 export const contentModes = ['badging','schedule','habits','tasks','notes'];
-export const darkPalettes = ['graphite','navy','dracula','black','pine','merlot'];
-export const lightPalettes = ['snow','mist','sand','lilac','sage','rose'];
-export const fontNames = {system:'Système',inter:'Inter',jakarta:'Plus Jakarta Sans',archivo:'Archivo',montserrat:'Montserrat',sans:'Manrope',serif:'Lora',playfair:'Playfair Display',garamond:'EB Garamond',sourceSerif:'Source Serif 4',nunito:'Nunito',atkinson:'Atkinson',cairo:'Cairo',dm:'DM Sans',mono:'JetBrains Mono'};
+// The first of each list is the one a new device starts with.
+export const palettes = {
+    dark:{graphite:'Graphite',black:'Noir',navy:'Nuit',nord:'Nord',mocha:'Moka',dracula:'Dracula',pine:'Forêt',merlot:'Merlot'},
+    light:{snow:'Neige',paper:'Papier',sand:'Sable',rose:'Rose',lilac:'Lilas',latte:'Latte',mist:'Brume',sage:'Sauge'}
+};
+export const darkPalettes = Object.keys(palettes.dark);
+export const lightPalettes = Object.keys(palettes.light);
+export const fontNames = {system:'Système',inter:'Inter',geist:'Geist',poppins:'Poppins',montserrat:'Montserrat',dm:'DM Sans',outfit:'Outfit',nunito:'Nunito',grotesk:'Space Grotesk',serif:'Lora',playfair:'Playfair Display',atkinson:'Atkinson Hyperlegible',cairo:'Cairo',mono:'JetBrains Mono'};
+// Fonts that left the list hand over to their closest neighbour.
+const formerFonts = {jakarta:'dm',archivo:'inter',sans:'geist',garamond:'serif',sourceSerif:'serif'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
     if(action === 'flag' && (kind === 'habit' || kind === 'separator')) return 'none';
     return action;
 }
-
 export function readPreferences(storage){
     let value;
     try { value = JSON.parse(storage.getItem(preferenceKey)); } catch {}
@@ -554,7 +555,7 @@ export function readPreferences(storage){
     const legacy = !value?.modeOrder && ['habits','tasks','notes'].every(mode=>modes.includes(mode));
     const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
-        font:typeof value?.font === 'string' && Object.hasOwn(fontNames,value.font) ? value.font : 'system',
+        font:typeof value?.font === 'string' ? Object.hasOwn(fontNames,value.font) ? value.font : Object.hasOwn(formerFonts,value.font) ? formerFonts[value.font] : 'system' : 'system',
         lightPalette:lightPalettes.includes(value?.lightPalette) ? value.lightPalette : 'snow',
         transparency:Number.isFinite(value?.transparency) ? Math.min(100,Math.max(0,Math.round(value.transparency))) : 52,
         noteScope:['temporary','permanent'].includes(value?.noteScope) ? value.noteScope : 'monthly',
