@@ -39,7 +39,7 @@
 .work-jobs select { flex:1; }
 .work-rate { font-size:.78rem; text-align:center; }
 .work-danger { background:var(--missed-bg); color:var(--missed-ink); }
-.work-empty { padding:1.6rem .5rem; text-align:center; }
+.work-empty { display:grid; justify-items:center; gap:1.1rem; padding:2.4rem .5rem; text-align:center; }
 .work-heading { font-weight:750; font-size:1rem; margin-top:.5rem; }
 .pay-card,.work-entry,.work-details { border-radius:1.2rem; background:var(--glass-control); border:1px solid var(--frost-edge); padding:1rem; }
 .pay-card,.work-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.32rem .5rem; align-items:baseline; }

@@ -1,5 +1,7 @@
 import {
     colorPalettes as colors,
+    statusColors,
+    isHex,
     fontNames as fonts,
     palettes as paletteNames,
     languages as locales,
@@ -9,6 +11,7 @@ import {
 import { icon } from './icons.mjs';
 import { setMotionPreference } from './motion.mjs';
 import { stylePicker } from './picker.mjs';
+import { customSwatch, pickColor } from './color-picker.mjs';
 
 const $ = (id) => document.getElementById(id),
     W = 1920,
@@ -94,7 +97,7 @@ function language() {
         );
     for (const [node, key] of labels) node.setAttribute('aria-label', tr(key));
     custom.title = tr('Couleur libre');
-    picker.setAttribute('aria-label', custom.title);
+    custom.setAttribute('aria-label', custom.title);
     $('font').options[0].text = tr('Système');
     let n = $('month').value || String(date.getMonth() + 1);
     $('month').replaceChildren();
@@ -151,26 +154,42 @@ $('font').value = prefs.font;
 try { $('resolution').value = localStorage.getItem('hbtrk:studio-size') || '1920'; } catch {}
 if (!$('resolution').value) $('resolution').value = '1920';
 const period = new URLSearchParams(location.search).get('month');
+// The last title typed comes back at every episode, on this device.
+try {
+    const title = localStorage.getItem('hbtrk:studio-title');
+    if (title) $('titleInput').value = title;
+} catch {}
+$('titleInput').addEventListener('input', () => {
+    const title = $('titleInput').value.trim();
+    try {
+        if (title && title !== tr('Le récap')) localStorage.setItem('hbtrk:studio-title', title);
+        else localStorage.removeItem('hbtrk:studio-title');
+    } catch {}
+});
 const date = /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? new Date(period + '-01T12:00:00') : new Date();
 $('year').value = date.getFullYear();
 $('save').prepend(icon('download'));
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && window.frameElement) window.frameElement.closest('dialog')?.close();
 });
-// The free colour is the last swatch of the row: a rainbow until it is used, then the colour itself.
-let free = false;
-const custom = document.createElement('label'),
-    picker = document.createElement('input');
-custom.className = 'custom';
-picker.type = 'color';
-picker.id = 'accent';
-picker.value = '#81e9bb';
-custom.append(picker);
-for (const event of ['click', 'input'])
-    picker.addEventListener(event, () => {
-        free = true;
-        render();
+// The free colour is the last swatch of the row and opens the site's own picker.
+let free = isHex(prefs.success),
+    freeColor = free ? prefs.success : '#81e9bb';
+if (free) settings.success = 'green';
+const custom = customSwatch(null, '');
+custom.classList.add('custom');
+custom.onclick = () => {
+    const before = [free, freeColor];
+    pickColor(custom, {
+        value: free ? freeColor : null,
+        t: tr,
+        input: (color) => {
+            [free, freeColor] = color ? [true, color] : before;
+            render();
+        },
+        change: () => render(),
     });
+};
 function options(id, values, key) {
     const box = $(id);
     box.replaceChildren();
@@ -201,7 +220,7 @@ function styleScene() {
         success: 'success',
         missed: 'missed',
     })) {
-        for (const b of $(id).querySelectorAll('button')) {
+        for (const b of $(id).querySelectorAll('button:not(.custom)')) {
             const val = b.dataset.value;
             b.setAttribute('aria-pressed', String(settings[key] === val && !(key === 'success' && free)));
             if (id === 'success' || id === 'missed') b.style.background = colors[val][theme][2];
@@ -209,7 +228,7 @@ function styleScene() {
     }
     for (const key of ['success', 'missed'])
         ['bg', 'ink', 'edge'].forEach((part, i) =>
-            root.style.setProperty('--' + key + '-' + part, colors[settings[key]][theme][i]),
+            root.style.setProperty('--' + key + '-' + part, statusColors(settings[key])[theme][i]),
         );
     const read = (prop) =>
         getComputedStyle(root)
@@ -224,9 +243,10 @@ function styleScene() {
     probe.style.color = 'var(--frost-edge)';
     edge = getComputedStyle(probe).color;
     negative = read('negative');
-    accent = free ? picker.value : read('accent');
+    accent = free ? freeColor : read('accent');
     custom.classList.toggle('is-used', free);
-    custom.style.setProperty('--custom', picker.value);
+    custom.setAttribute('aria-pressed', String(free));
+    custom.style.setProperty('--custom', freeColor);
 }
 let duo = true,
     accent;

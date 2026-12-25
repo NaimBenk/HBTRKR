@@ -2,7 +2,7 @@
    top holds the title and every action, so the pointer never crosses the screen. */
 #sideRail,#deskTools { display:none; }
 .desktop-layout {
-  --rail:13.25rem;
+  --rail:14rem;
   --main:calc(100vw - var(--rail));
   --workspace:min(44rem,var(--main) - 5rem);
   --bar:min(88rem,var(--main) - 3.5rem);
@@ -19,9 +19,8 @@
   border-inline-end:1px solid var(--toolbar-edge); background:color-mix(in srgb,var(--panel) 42%,var(--bg));
 }
 #sideRail .app-header-brand { display:flex; align-items:center; gap:.5rem; min-height:2.6rem; padding-inline:.55rem; margin-bottom:.9rem; }
-#sideRail .sync-status { margin-inline-start:auto; }
 #sideRail .sync-status-label { display:none; }
-.mode-rail { display:grid; gap:.2rem; }
+.mode-rail { display:grid; grid-template-columns:minmax(0,1fr); gap:.2rem; }
 #sideRail button.rail-button {
   position:relative; display:flex; align-items:center; gap:.8rem; width:100%; min-height:2.7rem; padding:.3rem .85rem;
   border:1px solid transparent; border-radius:1.35rem; background:transparent; box-shadow:none;
@@ -31,7 +30,7 @@
 #sideRail button.rail-button[aria-pressed=true] { color:var(--success-ink); background:var(--success-bg); border-color:var(--success-edge); }
 @media(hover:hover) { #sideRail .rail-button:not([aria-pressed=true]):hover { color:var(--frost-ink); background:var(--hover); } }
 #sideRail > .rail-switch { margin-top:auto; }
-.rail-group { display:grid; gap:.2rem; margin-top:.9rem; padding-top:.9rem; border-top:1px solid var(--toolbar-edge); }
+.rail-group { display:grid; grid-template-columns:minmax(0,1fr); gap:.2rem; margin-top:.9rem; padding-top:.9rem; border-top:1px solid var(--toolbar-edge); }
 #sideRail #burgerBtn[aria-expanded=true] { opacity:1; color:var(--frost-ink); background:var(--hover); }
 
 /* The bar holds the actions. The title opens the page below it, centred and with air around it;
@@ -115,14 +114,15 @@
 .desktop-layout #toastStack { top:auto; bottom:1rem; }
 
 /* Folded, or in a narrow window: icons only */
-.desktop-layout.rail-slim { --rail:4.4rem; }
-.rail-slim #sideRail .app-header-brand { flex-direction:column; padding:0; gap:.7rem; }
-.rail-slim #sideRail #appTitle { width:1.95rem; overflow:hidden; }
-.rail-slim #sideRail .brand-wordmark { flex:none; width:8.4rem; height:1.9rem; }
-.rail-slim #sideRail .brand-wordmark > path { display:none; }
-.rail-slim #sideRail .sync-status { margin:0; order:1; }
-.rail-slim #sideRail button.rail-button { justify-content:center; padding:0; font-size:0; gap:0; }
+.desktop-layout.rail-slim { --rail:5.6rem; }
+.rail-slim #sideRail .app-header-brand { flex-direction:column; padding:.35rem 0 0; gap:.65rem; }
+.rail-slim #sideRail .brand-wordmark { width:4.35rem; height:auto; }
+.rail-slim #sideRail .sync-status { margin:0; }
+.rail-slim #sideRail button.rail-button { justify-content:center; width:2.75rem; margin-inline:auto; padding:0; font-size:0; gap:0; }
+.rail-slim #sideRail > .rail-switch { margin-top:auto; }
 .rail-slim #sideRail #burgerBtn span { display:none; }
+/* Name, then what its light says, then the fold: the same order open or folded. */
+#sideRail .sync-status { margin-inline:.1rem auto; }
 #railToggle { display:grid; place-items:center; flex:none; width:2.1rem; height:2.1rem; margin-inline-end:-.35rem; border-radius:50%; color:var(--frost-muted); }
 .rail-slim #railToggle { margin:0; }
 [dir=rtl] #railToggle svg { transform:scaleX(-1); }
@@ -144,4 +144,4 @@
 }
 
 /* On a computer these controls sit on the bar's own colour: there is nothing to blur behind them. */
-.desktop-layout :is(.glass-toolbar,.mobile-mode-toggle,#dockCapsule,#mobileDayColor,.sync-status,.wheel-menu) { backdrop-filter:none; -webkit-backdrop-filter:none; background-color:var(--surface); }
+.desktop-layout :is(.glass-toolbar,.mobile-mode-toggle,#dockCapsule,#mobileDayColor,.sync-status,.wheel-menu,.day-color-picker) { backdrop-filter:none; -webkit-backdrop-filter:none; background-color:var(--surface); }

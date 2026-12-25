@@ -6,7 +6,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, cascade, dropStrip } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
@@ -19,8 +19,9 @@ import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocume
 import { syncErrorMessage, retryDelay } from './src/sync-errors.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, shortId, taskParent, treeActions } from './src/task-tree.mjs';
 import { forgetHabit, normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
+import { customSwatch, pickColor } from './src/color-picker.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
-import { gestureAction, gestureLabels, colorPalettes, darkPalettes, palettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
+import { gestureAction, gestureLabels, colorPalettes, statusColors, isHex, darkPalettes, palettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { prayerLabels, prayerNames, prayerTimes } from './src/prayer.mjs';
 
@@ -83,6 +84,7 @@ const TASK_STATUS = Object.freeze({
 });
 const TASK_STATUS_CYCLE = [TASK_STATUS.DONE, TASK_STATUS.SKIPPED, TASK_STATUS.PENDING];
 const DAY_COLOR_CYCLE = ['default', 'green', 'blue', 'purple', 'orange', 'red', 'gray'];
+const isDayColor = color => DAY_COLOR_CYCLE.includes(color) || isHex(color);
 const DAY_COLOR_LABELS = Object.freeze({
     default: 'Gris de base',
     green: 'Vert',
@@ -346,7 +348,7 @@ function normalizeData(raw){
     const dayColors = {};
     if(safe.dayColors && typeof safe.dayColors === 'object' && !Array.isArray(safe.dayColors)){
         Object.entries(safe.dayColors).forEach(([dateKey, color]) => {
-            if(isStrictDateKey(dateKey) && DAY_COLOR_CYCLE.includes(color) && color !== 'default') dayColors[dateKey] = color;
+            if(isStrictDateKey(dateKey) && isDayColor(color) && color !== 'default') dayColors[dateKey] = color;
         });
     }
     const completions = normalizeHabitCompletions(safe.completions, recurringHabits);
@@ -498,7 +500,7 @@ function validateBackupData(payload){
     if(!completionsValid) return false;
     const skipsValid = Object.entries(payload.taskRolloverSkips || {}).every(([dateKey, ids]) => isStrictDateKey(dateKey) && Array.isArray(ids) && ids.every(id => typeof id === 'string' || typeof id === 'number'));
     if(!skipsValid) return false;
-    const colorsValid = Object.entries(payload.dayColors || {}).every(([dateKey, color]) => isStrictDateKey(dateKey) && DAY_COLOR_CYCLE.includes(color));
+    const colorsValid = Object.entries(payload.dayColors || {}).every(([dateKey, color]) => isStrictDateKey(dateKey) && isDayColor(color));
     if(!colorsValid) return false;
     return true;
 }
@@ -1412,18 +1414,23 @@ function dayColorFor(dateKey){
     return data.dayColors?.[dateKey] || 'default';
 }
 
+function paintDayColor(element,color){
+    element.dataset.dayColor = isHex(color) ? 'custom' : color;
+    if(isHex(color)) element.style.setProperty('--day-custom',color);
+}
+
 function isPastDateKey(dateKey){
     return dateKey < formatDateKey(new Date());
 }
 
 function applyExpandedDayAppearance(element, dateKey, mode = null){
     const resolvedMode = mode || element.closest('.compact-calendar-wrap')?.dataset.monthMode || 'tasks';
-    element.dataset.dayColor = dayColorFor(dateKey);
+    paintDayColor(element,dayColorFor(dateKey));
     element.classList.toggle('is-past', resolvedMode === 'tasks' && isPastDateKey(dateKey));
 }
 
 function setDayColor(dateKey, color){
-    const nextColor = DAY_COLOR_CYCLE.includes(color) ? color : 'default';
+    const nextColor = isDayColor(color) ? color : 'default';
     if(nextColor === 'default') delete data.dayColors[dateKey];
     else data.dayColors[dateKey] = nextColor;
     document.querySelectorAll(`.compact-day[data-date-key="${dateKey}"]`).forEach(day => applyExpandedDayAppearance(day, dateKey));
@@ -1466,37 +1473,58 @@ function openDayColorPicker(anchor, dateKey, onApplied){
         option.onclick = event => {
             event.stopPropagation();
             setDayColor(dateKey, color);
-            anchor.dataset.dayColor = dayColorFor(dateKey);
+            paintDayColor(anchor,dayColorFor(dateKey));
             feedback(anchor);
             onApplied?.();
             closeDayColorPicker();
         };
         picker.appendChild(option);
     });
+    const free = customSwatch(currentColor,t('Couleur libre'));
+    free.classList.add('day-color-option');
+    free.classList.toggle('is-selected',isHex(currentColor));
+    free.setAttribute('role','menuitem');
+    free.onclick = event=>{
+        event.stopPropagation();
+        closeDayColorPicker();
+        const days = [anchor,...document.querySelectorAll(`.compact-day[data-date-key="${dateKey}"]`),...(focusedDateKey === dateKey && !dayPage.classList.contains('hidden') ? [dayPage] : [])];
+        pickColor(anchor,{value:currentColor,t,
+            input:color=>{ for(const element of days) paintDayColor(element,color || currentColor); },
+            change:color=>{
+                setDayColor(dateKey,color);
+                paintDayColor(anchor,color);
+                onApplied?.();
+            }});
+    };
+    picker.appendChild(free);
     document.body.appendChild(picker);
     activeDayColorPicker = picker;
     activeDayColorAnchor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
     const anchorRect = anchor.getBoundingClientRect();
-    const vertical = isSmall() || anchor === mobileDayColor;
+    const vertical = isSmall();
     picker.classList.toggle('is-column',vertical);
     if(vertical && Math.max(anchorRect.top,innerHeight-anchorRect.bottom) < picker.offsetHeight+16){
         picker.classList.add('is-grid');
     }
     const width = picker.offsetWidth;
     const height = picker.offsetHeight;
-    const left = vertical ? anchorRect.x+(anchorRect.width-width)/2 : anchorRect.right-width;
+    // A column above the thumb on a phone, a line under the pointer on a computer.
+    const left = anchorRect.x+(anchorRect.width-width)/2;
     const above = anchorRect.top >= height+12 && (vertical || anchorRect.bottom+height+6 > innerHeight);
-    picker.style.left = Math.max(4,Math.min(left,innerWidth-width-4))+'px';
+    const edge = vertical ? 4 : 12, x = Math.max(edge,Math.min(left,innerWidth-width-edge));
+    picker.style.left = x+'px';
     picker.style.top = Math.max(4,Math.min(above ? anchorRect.top-height-6 : anchorRect.bottom+6,innerHeight-height-4))+'px';
     if(vertical){
         if(anchor === mobileDayColor && above && phoneViewport.matches){
             if(anchorRect.top > height+68) burgerBtn.style.setProperty('--palette-lift',-(height+6)+'px');
             else burgerBtn.dataset.covered = 'true';
         }
-        const closed = above ? '100% 0 0' : '0 0 100%';
-        move(picker,[{clipPath:'inset('+closed+' round 2rem)'},{clipPath:'inset(0 round 2rem)'}],245);
     }
+    picker.style.transformOrigin = (anchorRect.x+anchorRect.width/2-x)+'px '+(above ? '100%' : '0');
+    move(picker,[{opacity:0,transform:vertical ? 'scale(.7,.12)' : 'scale(.12,.7)'},{opacity:1,transform:'none'}],200);
+    [...picker.children].forEach((option,index,all)=>move(option,[{opacity:0},{opacity:1}],130)
+        ?.effect.updateTiming({delay:40+(vertical && above ? all.length-1-index : index)*12,fill:'backwards'}));
     picker.onkeydown = event => {
         if(event.key === 'Tab'){ closeDayColorPicker(); return; }
         const items = [...picker.children];
@@ -2573,10 +2601,10 @@ function makeCompactDayHead(date, dateKey, completionRate){
     color.type = 'button';
     color.className = 'compact-day-color';
     color.textContent = '●';
-    color.dataset.dayColor = dayColorFor(dateKey);
+    paintDayColor(color,dayColorFor(dateKey));
     color.title = `${t('Changer la couleur')} · ${date.toLocaleDateString(locale())}`;
     color.setAttribute('aria-label', color.title);
-    bindDayColorPicker(color, dateKey, () => { color.dataset.dayColor = dayColorFor(dateKey); });
+    bindDayColorPicker(color, dateKey, () => paintDayColor(color,dayColorFor(dateKey)));
     headTools.append(rate, color);
     head.append(number, headTools);
     return head;
@@ -2912,6 +2940,7 @@ let persistTimer = null;
 const redoButton = document.getElementById('redoButton');
 const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
+const dock = createDock(actionDock);
 const deskTools = document.getElementById('deskTools');
 const sideRail = document.getElementById('sideRail');
 const headerBrand = document.querySelector('.app-header-brand');
@@ -3095,6 +3124,7 @@ function placeControls(){
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
+    if(phone) dock.sync();
     if(!phone){
         syncRail();
         recapGroup.setAttribute('aria-label',t('Bilans'));
@@ -3128,6 +3158,7 @@ function updateUndoButton(){
     const before = neighbours.map(item=>item.getBoundingClientRect());
     dockCapsule.dataset.steps = steps;
     dockCapsule.style.setProperty('--steps', steps);
+    if(phoneViewport.matches) return dock.sync();
     neighbours.map(item=>item.getBoundingClientRect()).forEach((box,index)=>{
         const x = before[index].left-box.left, y = before[index].top-box.top;
         if(x || y) move(neighbours[index],[{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],220);
@@ -4167,6 +4198,17 @@ function renderStatusSettings(){
         };
         palette.append(option);
     }
+    const free = customSwatch(preferences[key],t('Couleur libre'));
+    free.classList.add('day-color-option');
+    free.setAttribute('aria-pressed',String(isHex(preferences[key])));
+    free.onclick = ()=>{
+        const before = preferences[key];
+        pickColor(free,{value:before,t,
+            // The page tries the colour on; it is only saved once the panel closes.
+            input:color=>{ preferences[key] = color || before; applyStatusColors(document.documentElement); },
+            change:color=>{ savePreference(key,color); renderStatusSettings(); }});
+    };
+    palette.append(free);
     statusSettings.parentElement.after(palette);
 }
 
@@ -4255,10 +4297,10 @@ function rememberBootColors(root){
 
 function applyStatusColors(root){
     for(const key of ['success','missed']){
-        const colors = colorPalettes[preferences[key]][preferences.theme];
+        const colors = statusColors(preferences[key])[preferences.theme];
         ['bg','ink','edge'].forEach((part,index) => root.style.setProperty(`--${key}-${part}`,colors[index]));
     }
-    const edge = colorPalettes[preferences.success][preferences.theme][2];
+    const edge = statusColors(preferences.success)[preferences.theme][2];
     const rgb = edge.slice(1).match(/../g).map(hex => parseInt(hex,16));
     root.style.setProperty('--accent-rgb', rgb.join(','));
 }
@@ -4457,11 +4499,11 @@ bindModeToggleSwipe(noteScope,scope=>{
 function applyMobileDayAppearance(dateKey){
     if(!dayPage || dayPage.dataset.permanent !== undefined) return;
     const color = dayColorFor(dateKey);
-    dayPage.dataset.dayColor = color;
+    paintDayColor(dayPage,color);
     dayPage.classList.toggle('is-past-day', isPastDateKey(dateKey));
     if(dayPage.dataset.contentMode==='badging') delete dayPage.dataset.dayColor;
     if(mobileDayColor){
-        mobileDayColor.dataset.dayColor = color;
+        paintDayColor(mobileDayColor,color);
         mobileDayColor.title = `${t('Changer la couleur')} · ${parseDateKey(dateKey).toLocaleDateString(locale())}`;
         mobileDayColor.setAttribute('aria-label', mobileDayColor.title);
     }
@@ -6158,8 +6200,8 @@ function initLocalPreview(){
         target:() => headerEl.classList.contains('hidden') ? null : appTitle.querySelector('.brand-wordmark'),
         reveal:() => {
             if(dayPage.classList.contains('hidden')) return;
-            enter(dayTitle);
-            enter(dayHabitsList);
+            slidePage(dayHabitsList,dayTitle,0);
+            if(phoneViewport.matches) dock.replay();
         }
     });
     // Warm up the same transform/opacity path as a real page entry, off the input path.

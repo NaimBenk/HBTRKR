@@ -418,9 +418,10 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 .compact-day[data-day-color="purple"] { --day-tint:rgba(168,85,247,.22); border-color: rgba(192,132,252,.4); }
 .compact-day[data-day-color="orange"] { --day-tint:rgba(229,127,58,.26); border-color:rgba(240,162,97,.44); }
 .compact-day[data-day-color="red"] { --day-tint:rgba(240,82,82,.22); border-color: rgba(248,113,113,.4); }
-.compact-day[data-day-color="gray"] { --day-tint:rgba(148,163,184,.18); border-color: rgba(148,163,184,.3); }
+.compact-day[data-day-color="gray"] { --day-tint:rgba(178,178,184,.17); border-color: rgba(178,178,184,.34); }
 .compact-day.is-past .compact-day-number { color:var(--frost-muted); }
 .compact-day-head-tools { display: inline-flex; align-items: center; gap: .3rem; }
+.compact-day[data-day-color="custom"] { --day-tint:color-mix(in srgb,var(--day-custom) 22%,transparent); border-color:color-mix(in srgb,var(--day-custom) 42%,transparent); }
 .compact-day-color,
 .mobile-day-color {
   color: var(--frost-muted);
@@ -430,49 +431,51 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 }
 .compact-day-color { width: 1rem; height: 1rem; font-size: .72rem; }
 @media(hover:hover) { .compact-day-color:hover, .mobile-day-color:hover { transform: scale(1.16); } }
-.compact-day-color[data-day-color="default"], .mobile-day-color[data-day-color="default"] { color:#8fa9c2; }
+.compact-day-color[data-day-color="default"], .mobile-day-color[data-day-color="default"] { color:color-mix(in srgb,var(--frost-muted) 62%,transparent); }
+.compact-day-color[data-day-color="default"] { position:relative; color:transparent; text-shadow:none; }
+.compact-day-color[data-day-color="default"]::after { content:""; position:absolute; inset:0; margin:auto; width:.62rem; height:.62rem; border:1.5px solid color-mix(in srgb,var(--frost-muted) 58%,transparent); border-radius:50%; }
+.mobile-day-color[data-day-color="default"] .mobile-day-color-dot { background:none; border:2px solid currentColor; box-shadow:none; }
 .compact-day-color[data-day-color="green"], .mobile-day-color[data-day-color="green"] { color: #31d874; }
 .compact-day-color[data-day-color="blue"], .mobile-day-color[data-day-color="blue"] { color: #60a5fa; }
 .compact-day-color[data-day-color="purple"], .mobile-day-color[data-day-color="purple"] { color: #c084fc; }
 .compact-day-color[data-day-color="orange"], .mobile-day-color[data-day-color="orange"] { color:var(--orange); }
 .compact-day-color[data-day-color="red"], .mobile-day-color[data-day-color="red"] { color: #f87171; }
-.compact-day-color[data-day-color="gray"], .mobile-day-color[data-day-color="gray"] { color: #94a3b8; }
+.compact-day-color[data-day-color="gray"], .mobile-day-color[data-day-color="gray"] { color: #a8a8ae; }
+.compact-day-color[data-day-color="custom"], .mobile-day-color[data-day-color="custom"] { color:var(--day-custom); }
 .day-color-picker {
   position: fixed;
   z-index: 140;
   display: flex;
   align-items: center;
-  gap: .24rem;
+  gap: .3rem;
   width: max-content;
-  padding: .34rem;
+  padding: .42rem .5rem;
   border: 1px solid var(--frost-edge);
   border-radius: 999px;
   background: var(--frost-base);
-  box-shadow: 0 10px 30px rgba(0,0,0,.48), inset 0 1px rgba(255,255,255,.04);
+  box-shadow: 0 4px 14px var(--shadow);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  animation: color-picker-in .14s cubic-bezier(.2,.8,.2,1) both;
 }
 .day-color-option {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.6rem;
+  height: 1.6rem;
   padding: 0;
-  border: 2px solid var(--frost-edge);
+  border: 2px solid transparent;
   border-radius: 999px;
   background: #3d434e;
-  box-shadow: inset 0 0 0 2px rgba(0,0,0,.22);
 }
-.day-color-option[data-color="default"] { background: linear-gradient(135deg, #526579, #252c35); }
+/* No colour: an empty ring, not one more grey. */
+.day-color-option[data-color="default"] { background: radial-gradient(circle closest-side,transparent 74%,var(--frost-muted) 78%); }
 .day-color-option[data-color="green"] { background: #31d874; }
 .day-color-option[data-color="blue"] { background: #60a5fa; }
 .day-color-option[data-color="purple"] { background: #c084fc; }
 .day-color-option[data-color="orange"] { background:var(--orange); }
 .day-color-option[data-color="red"] { background: #f87171; }
-.day-color-option[data-color="gray"] { background: #94a3b8; }
+.day-color-option[data-color="gray"] { background: #a8a8ae; }
 .day-color-option:focus-visible { transform: scale(1.14); border-color: var(--frost-ink); }
 @media(hover:hover) { .day-color-option:hover { transform: scale(1.14); border-color: var(--frost-ink); } }
 .day-color-option.is-selected { border-color: var(--frost-ink); box-shadow: 0 0 0 2px rgba(var(--accent-rgb),.72), inset 0 0 0 2px rgba(0,0,0,.24); }
-@keyframes color-picker-in { from { opacity: 0; transform: translateY(-.2rem) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .compact-task-row { display: grid; gap: .18rem; }
 
@@ -539,7 +542,8 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 #dayPage[data-day-color="purple"]::before { --day-tint:rgba(168,85,247,.19); }
 #dayPage[data-day-color="orange"]::before { --day-tint:rgba(229,127,58,.22); }
 #dayPage[data-day-color="red"]::before { --day-tint:rgba(240,82,82,.19); }
-#dayPage[data-day-color="gray"]::before { --day-tint:rgba(148,163,184,.14); }
+#dayPage[data-day-color="custom"]::before { --day-tint:color-mix(in srgb,var(--day-custom) 19%,transparent); }
+#dayPage[data-day-color="gray"]::before { --day-tint:rgba(178,178,184,.13); }
 
 html { scroll-behavior: smooth; }
 #homePage { overflow: visible; }
@@ -718,7 +722,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
 .selection-tools[hidden] { display:none; }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
-#dayHabitsList:has(.is-task-selected) .mobile-task-gesture-hint { display:none; }
+body.is-selecting .mobile-task-gesture-hint { display:none; }
 .mobile-task-gesture-hint { width: 80%; padding: .1rem .3rem .3rem; color: var(--frost-muted); font-size: .62rem; line-height: 1.4; text-align: center; }
 
 .toast-stack { position: fixed; z-index: 120; right: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .5rem; pointer-events: none; }
@@ -792,6 +796,7 @@ button { transition-property: color, background-color, border-color, opacity, bo
   <link rel="modulepreload" href="./src/sync-model.mjs">
   <link rel="modulepreload" href="./src/schedule-gestures.mjs">
   <link rel="modulepreload" href="./src/calendar-pan.mjs">
+  <link rel="modulepreload" href="./src/color-picker.mjs">
   <link rel="modulepreload" href="./src/motion.mjs">
   <link rel="modulepreload" href="./src/selection.mjs">
   <link rel="modulepreload" href="./src/welcome.mjs">

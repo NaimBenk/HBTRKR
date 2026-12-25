@@ -145,6 +145,39 @@ export function dropStrip(strip,wheel,open){
         {opacity:1,transform:'scale(.3,1.15)',offset:.7},{opacity:0,transform:'scale(.04,1)',offset:.78},{opacity:0,transform:'scale(0,1)'}
     ],{duration:440,pseudoElement:'::before'});
 }
+// The column under the thumb: what stays slides to its new place, what arrives comes in
+// from the edge, one after the other from the thumb upwards, and its labels follow.
+export function createDock(dock){
+    const seen = new Map();
+    let frame = 0;
+    function play(){
+        frame = 0;
+        const items = [...dock.children].filter(item=>item.offsetWidth && getComputedStyle(item).visibility !== 'hidden');
+        const now = new Map(items.map(item=>[item,{box:item.getBoundingClientRect(),key:item.matches('button,#dockCapsule') ? '' : item.innerText}]));
+        const side = document.documentElement.dir === 'rtl' ? -1 : 1, off = 'translateX('+side*130+'%)';
+        let arrived = 0;
+        for(const [item,{box,key}] of [...now].sort(([,a],[,b])=>b.box.bottom-a.box.bottom)){
+            const before = seen.get(item);
+            if(before && before.key === key){
+                const y = before.box.bottom-box.bottom;
+                if(y) move(item,[{transform:'translateY('+y+'px)'},{transform:'none'}],300,'cubic-bezier(.3,1.25,.4,1)');
+                continue;
+            }
+            const delay = arrived++*45;
+            const enter = (node,frames,duration,wait)=>move(node,frames,duration,'cubic-bezier(.25,1.2,.4,1)')?.effect.updateTiming({delay:wait,fill:'backwards'});
+            enter(item,[{transform:off+' scale(.86)',opacity:0},{opacity:1,offset:.35},{transform:'none',opacity:1}],320,delay);
+            [...item.querySelectorAll('.mobile-mode-option,.work-tabs button')].reverse().forEach((label,index)=>
+                enter(label,[{transform:'translateY(.7rem)',opacity:0},{transform:'none',opacity:1}],240,delay+90+index*40));
+        }
+        seen.clear();
+        for(const [item,state] of now) seen.set(item,state);
+    }
+    return {
+        // Several changes in the same frame make one movement.
+        sync(){ frame ||= requestAnimationFrame(play); },
+        replay(){ seen.clear(); this.sync(); }
+    };
+}
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
 }

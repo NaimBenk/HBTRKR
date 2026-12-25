@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildRecap } from '../src/recap.mjs';
-import { colorPalettes } from '../src/preferences.mjs';
+import { colorPalettes, statusColors } from '../src/preferences.mjs';
+import { fromHsv, toHsv } from '../src/color-picker.mjs';
 
 const recap = options => buildRecap({
     period:'2026-03',today:'2026-03-16',habits:[{name:'Lecture'}],tasks:[],
@@ -127,6 +128,19 @@ test('all accent palettes have legible text on filled controls in both themes',(
             assert.ok(contrast(edge,theme==='dark'?'#222225':'#ffffff')>=3,name+' '+theme);
         }
     }
+});
+
+test('any free accent stays legible, and the picker gives back the colour it was given',()=>{
+    for(let hue=0;hue<360;hue+=15) for(const [s,v] of [[1,1],[.6,.8],[1,.2],[.1,1],[0,0],[0,1],[.4,.5]]){
+        const hex = fromHsv(hue,s,v), {dark,light} = statusColors(hex);
+        assert.match(hex,/^#[0-9a-f]{6}$/);
+        assert.equal(fromHsv(...toHsv(hex)),hex);
+        for(const color of [...dark,...light]) assert.match(color,/^#[0-9a-f]{6}$/,hex);
+        assert.ok(contrast(dark[0],dark[1])>=4.5 && contrast(light[0],light[1])>=4.5,hex);
+        assert.ok(contrast(dark[2],'#101113')>=4.5 && contrast(light[1],'#ffffff')>=4.5,hex);
+        assert.ok(contrast(dark[2],'#222225')>=3 && contrast(light[2],'#ffffff')>=3,hex);
+    }
+    assert.equal(statusColors('green'),colorPalettes.green);
 });
 
 test('legacy green is not tied to weekly selection or used outside the independent day palette',()=>{

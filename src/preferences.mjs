@@ -375,6 +375,7 @@ const translations = new Map([
     ['Graphite','Graphite','غرافيت','Grafito'], ['Noir','Black','أسود','Negro'], ['Nuit','Night','ليل','Noche'], ['Moka','Mocha','موكا','Moca'], ['Forêt','Forest','غابة','Bosque'], ['Merlot','Merlot','عنابي','Merlot'],
     ['Neige','Snow','ثلج','Nieve'], ['Papier','Paper','ورق','Papel'], ['Sable','Sand','رمل','Arena'], ['Rose','Rose','وردي','Rosa'], ['Lilas','Lilac','ليلك','Lila'], ['Brume','Mist','ضباب','Bruma'], ['Sauge','Sage','ميرمية','Salvia'],
     ['Réduire le volet','Collapse the sidebar','طيّ الشريط الجانبي','Contraer la barra lateral'], ['Développer le volet','Expand the sidebar','توسيع الشريط الجانبي','Expandir la barra lateral'],
+    ['Couleur libre','Custom color','لون مخصص','Color personalizado'], ['Nuance','Shade','الدرجة','Tono'], ['Teinte','Hue','اللون','Matiz'], ['Code couleur','Color code','رمز اللون','Código de color'], ['Valider','Confirm','تأكيد','Confirmar'],
     ['Remplacer','Replace','استبدال','Reemplazar'], ['Supprimer définitivement','Delete permanently','حذف نهائي','Eliminar definitivamente'],
     ['Supprimer « {name} » et son historique ?','Delete “{name}” and its history?','حذف « {name} » وسجلها؟','¿Eliminar «{name}» y su historial?'],
     ['Elle disparaîtra de tes bilans, de tes objectifs et de tes réussites, sur tous tes appareils.','It will disappear from your recaps, goals and achievements, on all your devices.','ستختفي من ملخصاتك وأهدافك وإنجازاتك على جميع أجهزتك.','Desaparecerá de tus resúmenes, objetivos y logros, en todos tus dispositivos.'],
@@ -524,8 +525,35 @@ export const colorPalettes = {
     blue:{dark:['#213c62','#e8f4ff','#7eade5'],light:['#e0eeff','#1c3761','#5078ad']},
     purple:{dark:['#44315f','#f4eaff','#b499dc'],light:['#efe5fb','#432661','#8761ae']},
     orange:{dark:['#523822','#fff0dc','#dba367'],light:['#fae9d8','#623411','#ad7445']},
-    gray:{dark:['#384150','#f1f5fb','#a5b0c1'],light:['#e6ebf2','#283344','#68778c']}
+    gray:{dark:['#3b3b41','#f5f5f7','#b6b6be'],light:['#ebebee','#2a2a30','#6b6b74']}
 };
+export const isHex = value => /^#[0-9a-f]{6}$/i.test(value);
+const hsl = (h,s,l)=>'#'+[0,8,4].map(n=>{
+    const k = (n+h/30)%12;
+    return Math.round((l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))*255).toString(16).padStart(2,'0');
+}).join('');
+const light = hex=>hex.slice(1).match(/../g).map(part=>parseInt(part,16)/255)
+    .map(n=>n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+export function contrast(a,b){
+    const [low,high] = [light(a),light(b)].sort((x,y)=>x-y);
+    return (high+.05)/(low+.05);
+}
+// A free colour gives the same three shades as the ready-made ones. It is kept as it
+// is, and only lightened or darkened when it could not be read on the page.
+function freeColors(hex){
+    const [r,g,b] = hex.slice(1).match(/../g).map(part=>parseInt(part,16)/255);
+    const max = Math.max(r,g,b), min = Math.min(r,g,b), range = max-min, l = (max+min)/2;
+    const h = !range ? 0 : 60*(max === r ? ((g-b)/range+6)%6 : max === g ? (b-r)/range+2 : (r-g)/range+4);
+    const s = range ? range/(1-Math.abs(2*l-1)) : 0;
+    let onDark = Math.min(l,.9), onLight = Math.max(l,.12);
+    while(contrast(hsl(h,s,onDark),'#343b49') < 3.4) onDark += .02;
+    while(contrast(hsl(h,s,onLight),'#ffffff') < 3.4) onLight -= .02;
+    return {
+        dark:[hsl(h,Math.min(s,.5),.19),hsl(h,Math.min(s,.9),.95),hsl(h,s,onDark)],
+        light:[hsl(h,Math.min(s,.72),.92),hsl(h,Math.min(s,.6),.17),hsl(h,s,onLight)]
+    };
+}
+export const statusColors = value => colorPalettes[value] || freeColors(value);
 export const contentModes = ['badging','schedule','habits','tasks','notes'];
 // The first of each list is the one a new device starts with.
 export const palettes = {
@@ -534,9 +562,9 @@ export const palettes = {
 };
 export const darkPalettes = Object.keys(palettes.dark);
 export const lightPalettes = Object.keys(palettes.light);
-export const fontNames = {system:'Système',inter:'Inter',geist:'Geist',poppins:'Poppins',montserrat:'Montserrat',dm:'DM Sans',outfit:'Outfit',nunito:'Nunito',grotesk:'Space Grotesk',serif:'Lora',playfair:'Playfair Display',atkinson:'Atkinson Hyperlegible',cairo:'Cairo',mono:'JetBrains Mono'};
+export const fontNames = {system:'Système',serif:'Lora',newsreader:'Newsreader',sourceSerif:'Source Serif',literata:'Literata',inter:'Inter',geist:'Geist',montserrat:'Montserrat',dm:'DM Sans',atkinson:'Atkinson Hyperlegible',cairo:'Cairo',mono:'JetBrains Mono'};
 // Fonts that left the list hand over to their closest neighbour.
-const formerFonts = {jakarta:'dm',archivo:'inter',sans:'geist',garamond:'serif',sourceSerif:'serif'};
+const formerFonts = {jakarta:'dm',archivo:'inter',sans:'geist',garamond:'newsreader',playfair:'serif',poppins:'montserrat',outfit:'dm',nunito:'dm',grotesk:'geist'};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
@@ -572,7 +600,7 @@ export function readPreferences(storage){
         swipeRight:action(value?.swipeRight,'delete'),
         theme:value?.theme === 'light' ? 'light' : 'dark',
         language:Object.hasOwn(languages,value?.language) ? value.language : 'fr',
-        success:Object.hasOwn(colorPalettes,value?.success) ? value.success : 'green',
-        missed:Object.hasOwn(colorPalettes,value?.missed) ? value.missed : 'red'
+        success:Object.hasOwn(colorPalettes,value?.success) || isHex(value?.success) ? value.success : 'green',
+        missed:Object.hasOwn(colorPalettes,value?.missed) || isHex(value?.missed) ? value.missed : 'red'
     };
 }

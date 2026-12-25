@@ -172,9 +172,13 @@ test('theme palettes stay separate and local appearance settings reject invalid 
     assert.equal(prefs({motion:'reduced'}).motion,'reduced');
     assert.equal(prefs({reverseScroll:true}).reverseScroll,true);
     assert.equal(prefs({reverseScroll:'false'}).reverseScroll,false);
-    for(const font of ['cairo','atkinson','nunito']) assert.equal(prefs({font}).font,font);
+    for(const font of ['cairo','atkinson','newsreader']) assert.equal(prefs({font}).font,font);
     // A font that left the list hands over to its neighbour.
-    assert.equal(prefs({font:'garamond'}).font,'serif');
+    assert.equal(prefs({font:'playfair'}).font,'serif');
+    // A free accent is a full code, anything else falls back.
+    assert.equal(prefs({success:'#ff5fa2'}).success,'#ff5fa2');
+    assert.equal(prefs({success:'#ff5f'}).success,'green');
+    assert.equal(prefs({missed:'red;}'}).missed,'red');
     assert.equal(prefs({font:'toString'}).font,'system');
     assert.equal(prefs({transparency:120}).transparency,100);
     assert.equal(prefs({transparency:-1}).transparency,0);
