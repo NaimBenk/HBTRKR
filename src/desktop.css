@@ -56,11 +56,10 @@
 #deskTools #actionDock { position:static; flex-direction:row-reverse; width:auto; pointer-events:auto; }
 #deskTools #dockCapsule { flex-direction:row-reverse; height:var(--dock-size); width:calc((var(--steps,0) + var(--base-steps,1)) * var(--dock-size)); }
 #deskTools #mobileDayColor { position:static; }
-:where(:root[data-motion=full]) #deskTools #dockCapsule { transition:width .3s cubic-bezier(.2,.85,.18,1); }
 #deskTools :is(#noteScope,#workScope .work-tabs) { height:2.75rem; }
-#deskTools #noteScope:not([hidden]) { display:grid; grid-template-columns:repeat(3,2.75rem); }
-#deskTools #noteScope span { display:none; }
-#deskTools #noteScope .line-icon { width:1.12rem; height:1.12rem; }
+#deskTools #noteScope:not([hidden]) { display:grid; grid-template-columns:repeat(3,6.1rem); }
+#deskTools #noteScope button { font-size:.8rem; }
+#deskTools #noteScope .line-icon { display:none; }
 #deskTools #workScope { max-width:24rem; overflow-x:auto; scrollbar-width:none; border-radius:2rem; box-shadow:0 6px 20px var(--shadow); }
 #deskTools #workScope .work-tabs { width:auto; box-shadow:none; min-width:calc(var(--mode-count)*5.4rem); }
 
@@ -115,17 +114,20 @@
 .desktop-layout .work-panel.badging { max-width:none; }
 .desktop-layout #toastStack { top:auto; bottom:1rem; }
 
-/* Narrow windows and tablets: icons only */
-@media(max-width:1120px) {
-  .desktop-layout { --rail:4.4rem; }
-  #sideRail .app-header-brand { flex-direction:column; padding:0; }
-  #sideRail #appTitle { width:1.95rem; overflow:hidden; }
-  #sideRail .brand-wordmark { flex:none; width:8.4rem; height:1.9rem; }
-  #sideRail .brand-wordmark > path { display:none; }
-  #sideRail .sync-status { margin:0; }
-  #sideRail button.rail-button { justify-content:center; padding:0; font-size:0; gap:0; }
-  #sideRail #burgerBtn span { display:none; }
-}
+/* Folded, or in a narrow window: icons only */
+.desktop-layout.rail-slim { --rail:4.4rem; }
+.rail-slim #sideRail .app-header-brand { flex-direction:column; padding:0; gap:.7rem; }
+.rail-slim #sideRail #appTitle { width:1.95rem; overflow:hidden; }
+.rail-slim #sideRail .brand-wordmark { flex:none; width:8.4rem; height:1.9rem; }
+.rail-slim #sideRail .brand-wordmark > path { display:none; }
+.rail-slim #sideRail .sync-status { margin:0; order:1; }
+.rail-slim #sideRail button.rail-button { justify-content:center; padding:0; font-size:0; gap:0; }
+.rail-slim #sideRail #burgerBtn span { display:none; }
+#railToggle { display:grid; place-items:center; flex:none; width:2.1rem; height:2.1rem; margin-inline-end:-.35rem; border-radius:50%; color:var(--frost-muted); }
+.rail-slim #railToggle { margin:0; }
+[dir=rtl] #railToggle svg { transform:scaleX(-1); }
+@media(hover:hover) { #railToggle:hover { color:var(--frost-ink); background:var(--hover); } }
+@media(max-width:1120px) { #railToggle { display:none; } }
 
 /* The fold arrows live in the margin: the page is clipped at the window, not at the column. */
 .desktop-layout body { overflow-x:clip; }
@@ -140,3 +142,6 @@
   .desktop-layout .compact-day .compact-habit { padding-inline:.42rem .3rem; font-size:.72rem; letter-spacing:-.012em; column-gap:.2rem; }
   .desktop-layout .compact-day .compact-habit-name::before { margin-inline-end:.18em; }
 }
+
+/* On a computer these controls sit on the bar's own colour: there is nothing to blur behind them. */
+.desktop-layout :is(.glass-toolbar,.mobile-mode-toggle,#dockCapsule,#mobileDayColor,.sync-status,.wheel-menu) { backdrop-filter:none; -webkit-backdrop-filter:none; background-color:var(--surface); }

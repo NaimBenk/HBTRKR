@@ -44,8 +44,8 @@ export function move(element, frames, duration = 190, easing = 'cubic-bezier(.2,
     playing.set(element, animation);
     return animation;
 }
-// One gesture for every menu that belongs to a button: the button's own background
-// grows until it holds the whole panel, and shrinks back to it on close.
+// One gesture for every menu that belongs to a button: the button itself grows until
+// it holds the whole panel, and shrinks back to its place on close.
 const morphs = new WeakMap();
 export function morphPanel(panel,button,open,content=[]){
     morphs.get(panel)?.cancel();
@@ -53,17 +53,14 @@ export function morphPanel(panel,button,open,content=[]){
     const from = button.getBoundingClientRect();
     const to = panel.getBoundingClientRect();
     if(!from.width || !to.width) return;
-    // Reveal the surface at its final scale so its blur and tint stay constant.
-    const left = Math.min(to.width-from.width,Math.max(0,from.left-to.left));
-    const top = Math.min(to.height-from.height,Math.max(0,from.top-to.top));
-    const closed = {
-        clipPath:`inset(${top}px ${to.width-left-from.width}px ${to.height-top-from.height}px ${left}px round 2rem)`,
-        transform:`translate(${from.left-to.left-left}px,${from.top-to.top-top}px)`
-    };
-    const opened = {clipPath:'inset(0px 0px 0px 0px round var(--panel-radius))',transform:'none'};
+    // Shape and place of the button, then of the panel: a transform alone, so the
+    // graphics card replays one picture instead of drawing the panel at every frame.
+    const closed = {transformOrigin:'0 0',opacity:.6,
+        transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`};
+    const opened = {transformOrigin:'0 0',opacity:1,transform:'none'};
     const duration = open ? 230 : 160;
-    for(const node of content) move(node,open ? [{opacity:0},{opacity:0,offset:.55},{opacity:1}] :
-        [{opacity:1},{opacity:0,offset:.28},{opacity:0}],duration);
+    for(const node of content) move(node,open ? [{opacity:0},{opacity:0,offset:.3},{opacity:1}] :
+        [{opacity:1},{opacity:0,offset:.4},{opacity:0}],duration);
     const morph = move(panel,open ? [closed,opened] : [opened,closed],duration);
     morphs.set(panel,morph);
     return morph;
@@ -151,36 +148,28 @@ export function dropStrip(strip,wheel,open){
 export function feedback(element){
     move(element,[{transform:'scale(.96)'},{transform:'scale(1.015)',offset:.6},{transform:'none'}],230);
 }
-// The tick is drawn and its label moves over with it; clearing plays it backwards.
+// The tick is drawn while its label moves over; clearing sends the label back. The row
+// takes its final layout at once and only transforms play, so nothing is measured twice.
 function markDraw(button,checked){
-    for(const ghost of button.querySelectorAll('.is-leaving')) ghost.remove();
     if(reduced.matches || document.hidden || !button.animate) return;
     const mark = button.querySelector('.task-status-mark');
     // A cross takes the place of the tick: nothing has to move.
-    if(mark && !checked){ move(mark,[{opacity:0,transform:'scale(.6) rotate(-45deg)'},{opacity:1,transform:'none'}],210); return; }
-    const habit = button.classList.contains('habit-toggle-button');
-    const host = (habit && button.querySelector('.compact-habit-name')) || button;
-    const style = getComputedStyle(host);
-    const closed = {width:0,marginInlineEnd:style.display.includes('flex') ? '-'+(parseFloat(style.columnGap) || 0)+'px' : 0,clipPath:'inset(0 100% 0 0)'};
-    const easing = 'cubic-bezier(.3,.7,.2,1)';
-    if(checked){
-        const drawn = [closed,{clipPath:'inset(0 60% 0 0)',offset:.4},{clipPath:'inset(0)'}];
-        if(mark) move(mark,drawn,260);
-        else if(habit) host.animate(drawn,{duration:260,easing,pseudoElement:'::before'});
-        return;
-    }
+    if(mark && !checked){ move(mark,[{opacity:0,transform:'scale(.6) rotate(-45deg)'},{opacity:1,transform:'none'}],200); return; }
     // The tick of a monthly goal sits apart and never moves its label.
-    if(button.classList.contains('is-goal') && host === button) return;
-    const ghost = document.createElement('span');
-    ghost.className = 'task-status-mark is-leaving';
-    ghost.setAttribute('aria-hidden','true');
-    host.prepend(ghost);
-    ghost.animate([{clipPath:'inset(0)',opacity:1},{...closed,opacity:.4}],{duration:190,easing,fill:'forwards'});
-    setTimeout(()=>ghost.remove(),190);
+    const habit = button.querySelector('.compact-habit-name');
+    if(!mark && !habit && button.classList.contains('is-goal')) return;
+    const label = habit || button.querySelector('.task-name,.goal-text') || (mark ? mark.nextElementSibling : null);
+    const style = getComputedStyle(habit || button), size = parseFloat(style.fontSize)*1.45;
+    const centred = ['center','-webkit-center'].includes(style.textAlign) || style.justifyContent === 'center';
+    const shift = size*(centred ? .5 : 1)*(document.documentElement.dir === 'rtl' ? -1 : 1);
+    const easing = 'cubic-bezier(.3,.7,.2,1)';
+    move(label,[{transform:'translateX('+(checked ? -shift : shift)+'px)'},{transform:'none'}],200,easing);
+    if(!checked) return;
+    const drawn = [{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 -10% 0 0)'}];
+    if(mark) mark.animate(drawn,{duration:210,delay:40,easing,fill:'backwards'});
 }
 export function markChange(button,checked,record=false){
     markDraw(button,checked);
-    if(checked) move(button.parentElement,[{boxShadow:'0 0 0 0 rgba(var(--accent-rgb),.45)'},{boxShadow:'0 0 0 .5rem rgba(var(--accent-rgb),0)'}],420);
     button.classList.remove('record-pulse');
     if(record && !reduced.matches){
         button.classList.add('record-pulse');

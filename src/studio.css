@@ -92,6 +92,19 @@ select {
 select[hidden] {
     display: none;
 }
+.choice-trigger {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-height: 2.65rem;
+    margin-top: 0.4rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--frost-edge);
+    border-radius: 0.9rem;
+    background: var(--glass-control);
+    text-align: start;
+}
 option {
     background: var(--panel);
 }

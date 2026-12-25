@@ -385,35 +385,17 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const count = worked+' '+t(worked > 1 ? 'jours travaillés' : 'jour travaillé');
         const lines = [title.textContent];
 
-        // The figure that matters, large, then how it was reached.
+        // The figure that matters, large, then the days it comes from.
         const lead = el('div','report-lead');
         lead.append(el('span','',t(salary ? 'Salaire estimé' : 'Heures travaillées')),
             el('strong','',salary ? money(total.pay) : duration(total.total)),
             el('small','',salary ? duration(total.total)+' · '+count : count));
         lines.push(lead.children[0].textContent+' · '+lead.children[1].textContent,lead.children[2].textContent);
         sheet.append(lead);
-        if(salary){
-            const paid = shifts.filter(shift=>!shift.terms.hoursOnly);
-            const plain = paySummary(paid.map(shift=>({...shift,holiday:false})));
-            const single = key => new Set(paid.map(shift=>shift.terms[key])).size === 1 ? ' × '+money(paid[0].terms[key]) : '';
-            const list = el('dl','report-steps');
-            const step = (label,detail,value)=>{
-                const row = el('div');
-                const name = el('dt','',t(label));
-                if(detail) name.append(el('small','',detail));
-                row.append(name,el('dd','',money(value)));
-                list.append(row);
-                lines.push(t(label)+(detail ? ' · '+detail : '')+' · '+money(value));
-            };
-            if(plain.regular) step('Heures normales',duration(plain.regular)+single('rate'),plain.basePay);
-            if(plain.night) step('Heures majorées',duration(plain.night)+single('premium'),plain.nightPay);
-            if(total.pay !== plain.pay) step('Jours fériés',duration(paySummary(paid.filter(shift=>payPercent(shift) !== 100)).total),total.pay-plain.pay);
-            if(list.children.length) sheet.append(list);
-            if(paid.length !== shifts.length){
-                const note = t('Les heures sans tarif sont exclues de la paye.');
-                sheet.append(el('p','frost-muted',note));
-                lines.push(note);
-            }
+        if(salary && shifts.some(shift=>shift.terms.hoursOnly)){
+            const note = t('Les heures sans tarif sont exclues de la paye.');
+            sheet.append(el('p','frost-muted',note));
+            lines.push(note);
         }
         const table = el('table');
         const head = table.createTHead().insertRow();

@@ -4,13 +4,13 @@ import { createWorkUI } from './src/work-ui.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
-import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelectionKeys } from './src/selection.mjs';
+import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
 import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, cascade, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
-import { afterClose, askConfirm, dismissOutside, openPopup, popupOrigin } from './src/dialog.mjs';
+import { afterClose, askConfirm, dismissOutside, openPopup, popupOrigin, syncWindows } from './src/dialog.mjs';
 import { treeRows, revealParent } from './src/disclosure.mjs';
 import { bindHabitForm } from './src/habit-form.mjs';
 import { stylePicker } from './src/picker.mjs';
@@ -930,6 +930,7 @@ function openNavPanel() {
     displayMenuOptions(false,false);
     navIsOpen = true;
     navPanel.classList.remove('hidden');
+    document.documentElement.classList.add('has-menu');
     navOverlay.classList.remove('hidden');
     navPanel.style.visibility = 'visible';
     navPanel.scrollTop = 0;
@@ -957,6 +958,7 @@ function closeNavPanel() {
         if(navIsOpen) return;
         navPanel.classList.add('hidden');
         navPanel.style.visibility = 'hidden';
+        document.documentElement.classList.remove('has-menu');
     };
     const animation = morphMenu(false);
     if(animation) animation.finished.then(hide,hide);
@@ -1355,14 +1357,33 @@ function ensureYearRendered(y, parent = yearsContainer){
     else calendarYearObserver.observe(el);
 }
 
-function mountYearCalendar(yearSection){
+function yearGrid(){
+    const grid = document.createElement('div');
+    grid.className = 'grid month-grid gap-4';
+    return grid;
+}
+// A year coming up while scrolling is built one month at a time, between two frames.
+function mountYearGently(yearSection){
+    const placeholder = yearSection.querySelector('.year-placeholder');
+    if(!placeholder) return;
+    calendarYearObserver?.unobserve(yearSection);
+    const year = Number(yearSection.dataset.calendarYear), grid = yearGrid();
+    const step = ()=>{
+        // The year may have been asked for at once in the meantime.
+        if(!placeholder.isConnected) return;
+        grid.appendChild(makeHomeMonthCard(year,grid.childElementCount));
+        if(grid.childElementCount < 12) requestAnimationFrame(()=>setTimeout(step));
+        else mountYearCalendar(yearSection,grid);
+    };
+    step();
+}
+function mountYearCalendar(yearSection,ready = null){
     const placeholder = yearSection?.querySelector('.year-placeholder');
     if(!placeholder) return;
     calendarYearObserver?.unobserve(yearSection);
     const year = Number(yearSection.dataset.calendarYear);
-    const grid = document.createElement('div');
-    grid.className = 'grid month-grid gap-4';
-    for(let month = 0; month < 12; month++) grid.appendChild(makeHomeMonthCard(year, month));
+    const grid = ready || yearGrid();
+    if(!ready) for(let month = 0; month < 12; month++) grid.appendChild(makeHomeMonthCard(year, month));
     const hadFocus = placeholder.contains(document.activeElement);
     placeholder.replaceWith(grid);
     if(hadFocus) grid.querySelector('.month-name-button')?.focus({ preventScroll:true });
@@ -2069,6 +2090,7 @@ function orderVisibleHabits(){
 }
 
 bindSelectionKeys();
+bindSelection(()=>{ clearTaskSelection(); clearHabitSelection(); });
 for(const view of [homePage, dayPage]){
     view.addEventListener('click', event => {
         if(habitSelection && !event.target.closest('.habit-toggle-button')) clearHabitSelection();
@@ -2728,7 +2750,7 @@ function renderYears(){
             if(!entry.isIntersecting) continue;
             // A neighbouring year waits for the arrival to finish. While scrolling it is built ahead.
             const arriving = performance.now()-calendarShownAt < 450;
-            setTimeout(()=>{ if(entry.target.isConnected && !homePage.classList.contains('hidden')) mountYearCalendar(entry.target); },arriving ? 480 : 0);
+            setTimeout(()=>{ if(entry.target.isConnected && !homePage.classList.contains('hidden')) mountYearGently(entry.target); },arriving ? 480 : 0);
         }
     }, { rootMargin:'500px 0px' }) : null;
     yearsContainer.replaceChildren();
@@ -2985,12 +3007,40 @@ function applyLayout(){
         bottomModes.prepend(dayMode);
         bottomModes.after(bottomNav,actionDock);
         actionDock.append(noteScope,workScope,burgerBtn);
+        railToggle.remove();
         deskTools.before(headerBrand);
     } else {
+        headerBrand.append(railToggle);
         sideRail.append(headerBrand,dayMode.rail,recapGroup,calendarSwitch,burgerBtn);
         deskTools.append(noteScope,workScope,bottomNav,actionDock);
     }
 }
+// The side rail folds down to its icons. The page slides to its new place in one move:
+// its layout is only worked out once.
+const narrowRail = window.matchMedia('(max-width:1120px)');
+const railToggle = document.createElement('button');
+railToggle.type = 'button';
+railToggle.id = 'railToggle';
+railToggle.append(icon('sidebar'));
+function syncRail(){
+    const slim = narrowRail.matches || preferences.railSlim;
+    document.documentElement.classList.toggle('rail-slim',slim);
+    railToggle.title = t(slim ? 'Développer le volet' : 'Réduire le volet');
+    railToggle.setAttribute('aria-label',railToggle.title);
+    railToggle.setAttribute('aria-expanded',String(!slim));
+}
+railToggle.onclick = ()=>{
+    const page = homePage.classList.contains('hidden') ? dayPage : homePage;
+    const before = page.getBoundingClientRect().left;
+    savePreference('railSlim',!preferences.railSlim);
+    syncRail();
+    const shift = before-page.getBoundingClientRect().left;
+    move(page,[{transform:'translateX('+shift+'px)'},{transform:'none'}],230);
+    for(const [index,item] of [...sideRail.querySelectorAll('.rail-button')].entries()){
+        move(item,[{opacity:0,transform:'translateX('+(preferences.railSlim ? 10 : -10)+'px)'},{opacity:1,transform:'none'}],170)?.effect.updateTiming({delay:index*12,fill:'backwards'});
+    }
+};
+narrowRail.addEventListener('change',syncRail);
 const calendarSwitch = document.createElement('button');
 calendarSwitch.type = 'button';
 calendarSwitch.className = 'rail-button rail-switch';
@@ -3046,6 +3096,7 @@ function placeControls(){
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
     if(!phone){
+        syncRail();
         recapGroup.setAttribute('aria-label',t('Bilans'));
         ['Bilan du mois','Bilan de l’année'].forEach((name,index)=>{
             const button = recapButtons[index];
@@ -3071,8 +3122,16 @@ function updateUndoButton(){
         redoButton.disabled = !syncClient?.view || !syncClient.history('redo').length;
     } catch { undoButton.disabled = redoButton.disabled = true; }
     const steps = Number(!undoButton.disabled)+Number(!redoButton.disabled);
+    if(dockCapsule.dataset.steps === String(steps)) return;
+    // The neighbours make room by sliding, their layout is only worked out once.
+    const neighbours = [...actionDock.children,document.querySelector('.day-nav-pill')].filter(item=>item !== dockCapsule && item.offsetWidth);
+    const before = neighbours.map(item=>item.getBoundingClientRect());
     dockCapsule.dataset.steps = steps;
     dockCapsule.style.setProperty('--steps', steps);
+    neighbours.map(item=>item.getBoundingClientRect()).forEach((box,index)=>{
+        const x = before[index].left-box.left, y = before[index].top-box.top;
+        if(x || y) move(neighbours[index],[{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],220);
+    });
 }
 
 function showInitialSyncState(showNotice=false){
@@ -5244,6 +5303,7 @@ function dialogControls(dialog){
             && getComputedStyle(control).visibility === 'visible');
 }
 const dialogObserver = new MutationObserver(() => {
+    syncWindows();
     const next = dialogs.findLast(dialog => !dialog.classList.contains('hidden') && dialog.getAttribute('aria-hidden') !== 'true');
     if(next === activeDialog) return;
     const previous = activeDialog;

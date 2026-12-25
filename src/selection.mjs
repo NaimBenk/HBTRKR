@@ -130,8 +130,7 @@ export function renderActions(bar, translate, actions){
         return button;
     });
     if(!reuse) bar.replaceChildren(...buttons);
-    bar.style.setProperty('--actions',buttons.length);
-    bar.classList.toggle('is-tall',buttons.length > 8);
+    bar.style.setProperty('--shown',actions.filter(([name])=>!['up','down','indent','outdent'].includes(name)).length);
     bar.hidden = false;
 }
 
@@ -149,6 +148,23 @@ export function shiftSelection(rows,ids,direction){
         [result[target],result[source]] = [result[source],result[target]];
     });
     return result;
+}
+
+// While something is selected, a phone lends the place of the date strip to its actions.
+// On a computer, a click anywhere outside the rows puts the selection away.
+export function bindSelection(clear){
+    const bars = document.querySelector('.mobile-day-mode');
+    const rows = '[data-task-id],[data-habit-row],.selection-tools,dialog,[aria-modal=true],.dayToggle,.choice-panel';
+    new MutationObserver(()=>{
+        document.body.classList.toggle('is-selecting',!!bars.querySelector('.selection-tools:not([hidden])'));
+    }).observe(bars,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+    let outside = false;
+    document.addEventListener('pointerdown',event=>{ outside = !event.target.closest?.(rows); },true);
+    document.addEventListener('click',event=>{
+        // Both ends of the click count: letting go of a dragged row keeps it selected.
+        if(outside && event.detail && !event.target.closest?.(rows) && document.body.classList.contains('is-selecting')) clear();
+        outside = false;
+    },true);
 }
 
 // The keyboard drives whichever selection is open.

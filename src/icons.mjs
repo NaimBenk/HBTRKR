@@ -9,6 +9,7 @@ const paths = {
     trophy:'M7 3h10v7a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5m10-7h4v2a5 5 0 0 1-4 5m-5 3v5m-4 1h8',
     summit:'M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6',
     menu:'M4 6h16M4 12h16M4 18h16',
+    sidebar:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
     swipe:'M3 12h18m-5-5 5 5-5 5M8 7l-5 5 5 5',
     expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
     collapseSchedule:'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',

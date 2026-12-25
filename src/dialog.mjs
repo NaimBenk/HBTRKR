@@ -19,10 +19,17 @@ export function popupOrigin(element){
         else element.style.removeProperty('--pop-'+key);
     }
 }
+// The page holds still behind a window. One class instead of a rule that would make the
+// browser search the whole page again after every change.
+export function syncWindows(){
+    document.documentElement.classList.toggle('has-window',!!document.querySelector('dialog[open],[aria-modal="true"].flex,#navPanel[aria-hidden="false"]'));
+}
+globalThis.document?.addEventListener?.('close',syncWindows,true);
 export function openPopup(dialog){
     if(dialog.open) return;
     popupOrigin(dialog);
     dialog.showModal();
+    syncWindows();
 }
 // A window that empties or removes itself waits until it is out of sight.
 export const afterClose = run => setTimeout(run,260);
