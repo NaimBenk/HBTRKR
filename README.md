@@ -79,7 +79,13 @@ Saisir une note par ligne, commencer un titre par `.` et une sous-note par `-`. 
 
 ## Mises à jour automatiques
 
-La construction Netlify inscrit le même identifiant de commit dans la page et dans `release.json`. Chaque onglet visible vérifie ce fichier toutes les minutes et lors du retour au premier plan ou en ligne. Une mise à jour attend la fin de la saisie, de la sélection, d'un export et de toute synchronisation en cours. Les modifications locales sont inscrites dans le journal avant envoi. Un onglet antérieur au déploiement du mécanisme doit être rouvert une fois.
+La construction Netlify inscrit le même identifiant de commit dans la page et dans `release.json`. Chaque onglet visible vérifie ce fichier toutes les dix minutes et lors du retour au premier plan ou en ligne. Une mise à jour attend la fin de la saisie, de la sélection, d'un export et de toute synchronisation en cours. Les modifications locales sont inscrites dans le journal avant envoi. Un onglet antérieur au déploiement du mécanisme doit être rouvert une fois.
+
+## Ouverture hors ligne
+
+`sw.js` garde une copie complète de l’application par version publiée. La page s’ouvre depuis cette copie, sans attendre le réseau. Quand `release.json` annonce une nouvelle version, sa copie est installée en entier puis la page se recharge toute seule, dès que rien n’est en cours : juste après une publication, l’ancienne version peut donc apparaître quelques secondes. Tout fichier ajouté dans `src/` doit figurer dans la liste `SHELL` (un test le vérifie). La copie n’existe que sur le site publié, là où la construction inscrit l’identifiant du commit.
+
+Sur un appareil déjà connecté, le calendrier s’affiche depuis ses données locales avant la réponse de Firebase. Les modifications sont écrites dans le journal local et ne partent qu’une fois la session confirmée. Si le serveur ne répond pas, la connexion est retentée toute seule. La déconnexion oublie le compte.
 
 ## Objectifs et bilans
 

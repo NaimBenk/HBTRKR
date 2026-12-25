@@ -1,8 +1,8 @@
 // Keep infrastructure failures distinct from an empty calendar or local quota.
-export function syncErrorMessage(error, projectId){
+export function syncErrorMessage(error){
     const code = String(error?.code || error?.message || '');
     if(code === 'permission-denied' || code.endsWith('/permission-denied')){
-        return `Firebase refuse l’accès aux données HBTRK (projet ${projectId}). Les règles Firestore doivent autoriser les documents de synchronisation dans users/{uid}/data. Tes changements locaux sont conservés. Réessaie après correction des règles.`;
+        return 'Le serveur refuse l’accès à tes données. Tes changements restent sur cet appareil. Vérifie les règles Firestore puis réessaie.';
     }
     if(code === 'unauthenticated' || code.endsWith('/unauthenticated')){
         return 'La session Firebase a expiré. Reconnecte-toi au même compte ; les changements locaux en attente sont conservés.';
@@ -21,7 +21,7 @@ export function syncErrorMessage(error, projectId){
 // Retrying every 30 seconds against an exhausted quota or refused rules only
 // burns more operations. Those states need minutes, a network blip seconds.
 export function retryDelay(error, attempt){
-    const code = String(error?.code || '').split('/').at(-1);
-    if(code === 'resource-exhausted' || code === 'permission-denied') return Math.min(900000, 60000 * 2 ** Math.min(attempt,4));
+    const code = String(error?.code || error?.message || '').split('/').at(-1);
+    if(['resource-exhausted','permission-denied','unauthenticated','invalid-argument','failed-precondition','not-found','out-of-range','sync-document-missing','unsupported-sync-version'].includes(code)) return Math.min(900000, 60000 * 2 ** Math.min(attempt,4));
     return Math.min(30000, 1000 * 2 ** Math.min(attempt,5));
 }

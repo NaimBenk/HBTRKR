@@ -6,7 +6,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
+import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
@@ -634,11 +634,6 @@ const clearHabitCaches = (habitName)=>{ caches.streaks.delete(habitName); caches
 const homePage = document.getElementById('homePage');
 const yearsContainer = homePage;
 const addHabitBtn = document.getElementById('addHabitBtn');
-const dayPanel = document.getElementById('dayPanel');
-const dayOverlay = document.getElementById('dayOverlay');
-const panelDate = document.getElementById('panelDate');
-const panelDateLong = document.getElementById('panelDateLong');
-const habitsList = document.getElementById('habitsList');
 
 const dayPage = document.getElementById('dayPage');
 const dayTitle = document.getElementById('dayTitle');
@@ -696,7 +691,7 @@ fileInput.addEventListener('change', async (e) => {
     clearAllCaches();
     closeDayColorPicker();
     renderVisibleDataAfterFullChange();
-    if(!await persistDebounced(0)) return;
+    if(!await persistDebounced()) return;
     showToast([t('Importation réussie'),backupSummary(data)].filter(Boolean).join(' · '));
 
     } catch (err) {
@@ -706,7 +701,7 @@ fileInput.addEventListener('change', async (e) => {
         : err?.message === 'unsupported-backup-version'
             ? 'Cette sauvegarde provient d’une version plus récente de HBTRK.'
             : 'Impossible de lire ce fichier. Vérifie qu’il s’agit bien d’un export HBTRK.';
-    showToast(message, 'error');
+    showToast(t(message), 'error');
     } finally {
     fileInput.value = '';
     }
@@ -760,6 +755,7 @@ let expandedMonthKey = null, lastMonthKey = null;
 let expandedMonthMode = calendarMode('tasks');
 let expandedMonthFocusDateKey = null;
 let homeRenderDirty = false;
+let homeCellsDirty = false; // only checks changed: the months stay, their days are repainted
 let calendarYearObserver = null;
 let dayCellRefreshToken = 0;
 let minYear = 2025; let maxYear = currentYear + 5;
@@ -833,11 +829,6 @@ const hideAppForAuth = (hide) => {
     headerEl.classList[method]('hidden');
     homePage.classList[method]('hidden');
     dayPage.classList[method]('hidden');
-
-    dayOverlay.classList.add('hidden');
-    dayPanel.classList.add('hidden');
-    dayPanel.style.transform = 'translateX(110%)';
-    dayPanel.setAttribute('aria-hidden', 'true');
 
     navIsOpen = false;
     navOverlay.classList.add('hidden');
@@ -928,19 +919,21 @@ document.getElementById('closeOptions').onclick = closeNavPanel;
 const morphMenu = open => morphPanel(navPanel,burgerBtn,open,[optionsPane.hidden ? menuPane : optionsPane]);
 
 function openNavPanel() {
+    const shade = navOverlay.classList.contains('hidden') ? 0 : getComputedStyle(navOverlay).opacity;
     closeDayColorPicker();
     displayMenuOptions(false,false);
     navIsOpen = true;
     navPanel.classList.remove('hidden');
     document.documentElement.classList.add('has-menu');
     navOverlay.classList.remove('hidden');
+    navOverlay.style.pointerEvents = '';
     navPanel.style.visibility = 'visible';
     navPanel.scrollTop = 0;
     navPanel.inert = false;
     navPanel.setAttribute('aria-hidden','false');
     burgerBtn.setAttribute('aria-expanded','true');
     morphMenu(true);
-    move(navOverlay,[{opacity:0},{opacity:1}],170);
+    move(navOverlay,[{opacity:shade},{opacity:1}],170);
     document.getElementById('closeMenu').focus({preventScroll:true});
 }
 
@@ -955,31 +948,28 @@ function closeNavPanel() {
     if(navPanel.contains(document.activeElement)) burgerBtn.focus({preventScroll:true});
     navPanel.inert = true;
     navPanel.setAttribute('aria-hidden','true');
-    navOverlay.classList.add('hidden');
+    // What the menu had covered comes back while it shrinks, not after.
+    document.documentElement.classList.remove('has-menu');
+    navOverlay.style.pointerEvents = 'none';
+    move(navOverlay,[{opacity:getComputedStyle(navOverlay).opacity},{opacity:0}],150)?.effect.updateTiming({fill:'forwards'});
     const hide = () => {
         if(navIsOpen) return;
+        navOverlay.classList.add('hidden');
+        for(const fade of navOverlay.getAnimations()) fade.cancel();
         navPanel.classList.add('hidden');
         navPanel.style.visibility = 'hidden';
-        document.documentElement.classList.remove('has-menu');
     };
     const animation = morphMenu(false);
     if(animation) animation.finished.then(hide,hide);
     else hide();
 }
 
-if (burgerBtn) {
-    burgerBtn.addEventListener('click', (e) => {
-    e.stopPropagation(); // IMPORTANT: on ne laisse pas remonter le clic
-
-    if (navIsOpen) {
-        closeNavPanel();
-    } else {
-        menuCalendar.querySelector('span').textContent = t(dayPage.classList.contains('hidden') ? 'Vue Jour' : 'Calendrier');
-        openNavPanel();
-    }
-    });
-}
-
+burgerBtn.addEventListener('click',event=>{
+    event.stopPropagation(); // The outside-click handler would close it at once.
+    if(navIsOpen) return closeNavPanel();
+    menuCalendar.querySelector('span').textContent = t(dayPage.classList.contains('hidden') ? 'Vue Jour' : 'Calendrier');
+    openNavPanel();
+});
 
 document.getElementById('closeMenu').onclick = closeNavPanel;
 navOverlay.onclick = closeNavPanel;
@@ -999,8 +989,15 @@ document.addEventListener('keydown', event => {
     }
 });
 
+// The button answers in the frame of the press, the page is built in the next one.
+let viewFrame = 0;
 menuCalendar.onclick = () => {
     closeNavPanel();
+    if(!calendarSwitch.hidden) feedback(calendarSwitch.querySelector('svg'));
+    cancelAnimationFrame(viewFrame);
+    viewFrame = requestAnimationFrame(()=>setTimeout(switchView));
+};
+function switchView(){
     if(dayPage.classList.contains('hidden')){
         mobileDayMode = expandedMonthMode;
         const now = formatDateKey(new Date());
@@ -1014,7 +1011,7 @@ menuCalendar.onclick = () => {
         expandedMonthMode = calendarMode(calendarModes().includes(mobileDayMode) ? mobileDayMode : expandedMonthMode);
         goHome(focusedDateKey);
     }
-};
+}
 
 menuImport.onclick = () => {
     if(!initialSynced) return;
@@ -1033,6 +1030,7 @@ menuExport.onclick = () => {
 };
 
 menuLogout.onclick = async () => {
+    if(!auth) return forgetSession();
     try { await signOut(auth); } catch(e){ console.error(e); }
     closeNavPanel();
 };
@@ -1175,7 +1173,6 @@ function openExpandedMonth(year, month, mode = 'tasks', dateKey = null, unfold =
     lastMonthKey = expandedMonthKey = `${year}-${month}`;
     expandedMonthMode = calendarMode(mode);
     expandedMonthFocusDateKey = targetDateKey;
-    closeDayPanel();
     if(previousMonthKey && previousMonthKey !== expandedMonthKey){
         const [previousYear, previousMonth] = previousMonthKey.split('-').map(Number);
         refreshHomeMonthCard(previousYear, previousMonth);
@@ -1238,7 +1235,7 @@ function makeHomeMonthCard(y, m){
         controls.className='expanded-month-controls';
         const close=document.createElement('button');
         close.type='button';
-        close.className='expanded-month-close close-button';
+        close.className='close-button';
         close.setAttribute('aria-label', `${t('Fermer')} · ${monthNameLong(m)} ${y}`);
         close.title=close.getAttribute('aria-label');
         close.onclick=()=>closeExpandedMonth(y,m);
@@ -1443,7 +1440,7 @@ function closeDayColorPicker(){
     if(activeDayColorPicker.contains(document.activeElement)) activeDayColorAnchor?.focus({preventScroll:true});
     burgerBtn.style.removeProperty('--palette-lift');
     burgerBtn.removeAttribute('data-covered');
-    activeDayColorPicker.remove();
+    leave(activeDayColorPicker,activeDayColorPicker.classList.contains('is-column') ? 'scale(.8,.3)' : 'scale(.3,.8)');
     activeDayColorAnchor?.setAttribute('aria-expanded', 'false');
     activeDayColorPicker = null;
     activeDayColorAnchor = null;
@@ -1509,12 +1506,14 @@ function openDayColorPicker(anchor, dateKey, onApplied){
     }
     const width = picker.offsetWidth;
     const height = picker.offsetHeight;
-    // A column above the thumb on a phone, a line under the pointer on a computer.
+    // A column above the thumb on a phone, a line under the pointer on a computer,
+    // which ends where the bar ends.
     const left = anchorRect.x+(anchorRect.width-width)/2;
+    const gap = vertical ? 6 : 10, end = !vertical && deskTools.contains(anchor) ? deskTools.getBoundingClientRect() : null;
     const above = anchorRect.top >= height+12 && (vertical || anchorRect.bottom+height+6 > innerHeight);
-    const edge = vertical ? 4 : 12, x = Math.max(edge,Math.min(left,innerWidth-width-edge));
+    const edge = vertical ? 4 : 12, x = Math.max(end ? Math.min(edge,end.left) : edge,Math.min(left,(end ? end.right : innerWidth-edge)-width));
     picker.style.left = x+'px';
-    picker.style.top = Math.max(4,Math.min(above ? anchorRect.top-height-6 : anchorRect.bottom+6,innerHeight-height-4))+'px';
+    picker.style.top = Math.max(4,Math.min(above ? anchorRect.top-height-gap : anchorRect.bottom+gap,innerHeight-height-4))+'px';
     if(vertical){
         if(anchor === mobileDayColor && above && phoneViewport.matches){
             if(anchorRect.top > height+68) burgerBtn.style.setProperty('--palette-lift',-(height+6)+'px');
@@ -1705,7 +1704,7 @@ async function renameTask(task){
     }
     if(isTitle) rerenderTaskViews(task.date);
     else syncRenderedTaskState(task);
-    if(!await persistDebounced(0)) return false;
+    if(!await persistDebounced()) return false;
     showToast(t(isTitle ? 'Titre renommé.' : 'Tâche renommée.'));
     return true;
 }
@@ -1773,8 +1772,11 @@ function refreshTaskSelection(){
         }
         if(!taskSelection.ids.size) taskSelection = null;
     }
-    taskSelectionBar.hidden = !taskSelection;
-    if(!taskSelection) taskSelectionBar.replaceChildren();
+    if(!taskSelection){
+        leaveCopy(taskSelectionBar);
+        taskSelectionBar.hidden = true;
+        taskSelectionBar.replaceChildren();
+    }
     else {
         const { ids, date } = taskSelection;
         const tasks = tasksForDate(date);
@@ -1792,7 +1794,7 @@ function refreshTaskSelection(){
             data.tasks = data.tasks.filter(row=>!ids.has(row.id) || updated.has(row.id))
                 .map(row=>updated.get(row.id) ?? row);
             rerenderTaskViews(date,true);
-            persistDebounced(0);
+            persistDebounced();
         },t,showToast);
         // A title selected with its group can still be renamed.
         if(!single && selectionHead(tasks,ids)) actions[0] = editing;
@@ -1808,7 +1810,7 @@ function refreshTaskSelection(){
                     syncRenderedTaskState(task);
                 }
                 refreshCompactProgress(date);
-                persistDebounced(0);
+                persistDebounced();
             },!checkable.length,done]);
         }
         for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
@@ -2000,7 +2002,7 @@ function commitTaskDrop(dateKey, plan, closeSelection){
         if(crossDay) rerenderTaskViews(plan.date,true);
     }
     if(taskSelection) refreshTaskSelection();
-    persistDebounced(0);
+    persistDebounced();
 }
 
 async function duplicateSelectedTasksTomorrow(){
@@ -2012,7 +2014,7 @@ async function duplicateSelectedTasksTomorrow(){
     data.tasks.push(...copies);
     clearTaskSelection();
     rerenderTaskViews(tomorrow,true);
-    if(!await persistDebounced(0)) return;
+    if(!await persistDebounced()) return;
     const label = parseDateKey(tomorrow).toLocaleDateString(locale(), { day:'numeric', month:'long' });
     showToast(t('Sélection dupliquée')+' · '+label);
 }
@@ -2020,6 +2022,7 @@ async function duplicateSelectedTasksTomorrow(){
 function clearHabitSelection(){
     if(!habitSelection) return;
     habitSelection = null;
+    leaveCopy(habitSelectionBar);
     habitSelectionBar.hidden = true;
     habitSelectionBar.replaceChildren();
     for(const button of document.querySelectorAll('.habit-toggle-button[data-selecting]')){
@@ -2053,9 +2056,8 @@ function toggleHabitSelection(habit,date,range = false,all = false){
         button.setAttribute('aria-pressed',String(active));
     }
     const refresh = () => {
-        refreshHomeAfterHabitDefinitionChange(date);
-        if(!dayPage.classList.contains('hidden')) populateHabits(date,dayHabitsList,true);
-        if(dayIsOpen) populateHabits(date,habitsList);
+        refreshHomeAfterHabitDefinitionChange();
+        if(!dayPage.classList.contains('hidden')) populateHabits(date,dayHabitsList);
     };
     const withSingle = fn => () => {
         if(!single) return;
@@ -2072,7 +2074,7 @@ function toggleHabitSelection(habit,date,range = false,all = false){
         for(const item of selected){
             if(featured.has(item.id) === starred) data.monthlyGoals = {...data.monthlyGoals,[month]:goalUI.toggle(month,item)};
         }
-        persistDebounced(0);
+        persistDebounced();
         repaintGoals(true);
     },false,starred]);
     const peers = rows.filter(item => featured.has(item.id) === featured.has(habit.id));
@@ -2081,7 +2083,7 @@ function toggleHabitSelection(habit,date,range = false,all = false){
         actions.push([direction,direction === 'up' ? 'Monter' : 'Descendre',()=>{
             clearHabitSelection();
             if(applyHabitOrder(next.map(item=>item.name))){
-                persistDebounced(0);
+                persistDebounced();
                 orderVisibleHabits();
             }
         },!next]);
@@ -2107,7 +2109,6 @@ function orderVisibleHabits(){
         const tail = rows.at(-1).nextSibling;
         next.forEach(row=>list.insertBefore(row,tail));
     };
-    if(dayIsOpen) animateOrder(habitsList,()=>sort(habitsList));
     if(homePage.classList.contains('hidden')){
         animateOrder(dayHabitsList,()=>sort(dayHabitsList));
         markHomeRenderDirty();
@@ -2678,7 +2679,7 @@ function makeCompactHabitRow(habit, dateKey, featured){
         rowSelector:'.compact-habit-row',
         enableDrag:true,
         enableSwipe:true,
-        onDeleted:()=>refreshHomeAfterHabitDefinitionChange(dateKey),
+        onDeleted:()=>refreshHomeAfterHabitDefinitionChange(),
         onReordered:orderVisibleHabits
     });
     swipeShell.appendChild(button);
@@ -2689,7 +2690,7 @@ function makeCompactHabitRow(habit, dateKey, featured){
 function makeCompactHabitDay(date,featured){
     const dateKey = formatDateKey(date);
     const day = document.createElement('div');
-    day.className = 'compact-day compact-habit-day';
+    day.className = 'compact-day';
     day.dataset.dateKey = dateKey;
     decorateExpandedMonthDay(day, dateKey, 'habits');
     day.setAttribute('role','group');
@@ -2770,7 +2771,7 @@ function applyDayCellStyle(btn, dk, date){
 function updateDayCell(dk){ const el = document.querySelector(`button.day-cell[data-date-key="${dk}"]`); if(el) applyDayCellStyle(el, dk); }
 
 function renderYears(){
-    homeRenderDirty = false;
+    homeRenderDirty = homeCellsDirty = false;
     dayCellRefreshToken++;
     calendarYearObserver?.disconnect();
     calendarYearObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -2818,7 +2819,7 @@ function refreshExpandedHomeMonth(){
     refreshHomeMonthCard(year, month, { animate:false });
 }
 
-function refreshHomeAfterHabitDefinitionChange(fromDateKey = null){
+function refreshHomeAfterHabitDefinitionChange(){
     if(homePage.classList.contains('hidden')){
         markHomeRenderDirty();
         return;
@@ -2841,99 +2842,9 @@ function renderVisibleDataAfterFullChange(){
     }
     refreshExpandedHomeMonth();
     refreshRenderedDayCells();
-    if(focusedDateKey && dayIsOpen) populateHabits(focusedDateKey, habitsList, false);
 }
-
-// ÉTAT D'OUVERTURE POUR LE PANEL JOUR (équivalent navIsOpen)
-let dayIsOpen = false;
-let dayJustOpenedAt = 0; // protection contre les "taps fantômes"
-
-function openDayPanel(dateKey) {
-dayIsOpen = true;
-dayJustOpenedAt = Date.now();
-
-focusedDateKey = dateKey;
-
-// Mettre à jour l'en-tête (date courte + ISO)
-panelDate.textContent = parseDateKey(dateKey).toLocaleDateString(
-'fr-FR',
-{ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
-);
-panelDateLong.textContent = dateKey;
-
-// Remplir la liste des habitudes du jour
-populateHabits(dateKey, habitsList, false);
-
-// Rendre visibles immédiatement le panel et l'overlay
-dayPanel.classList.remove('hidden');
-dayOverlay.classList.remove('hidden');
-dayPanel.setAttribute('aria-hidden', 'false');
-
-dayPanel.style.visibility = 'visible';
-
-// Lancer l'animation slide-in au frame suivant
-requestAnimationFrame(() => {
-dayPanel.style.transform = 'translateX(0)';
-});
-}
-
-function closeDayPanel() {
-// Si déjà fermé logiquement, rien à faire
-if (!dayIsOpen) return;
-
-dayIsOpen = false;
-dayPanel.setAttribute('aria-hidden', 'true');
-
-// Lancer le slide-out
-dayPanel.style.transform = 'translateX(calc(100% + 1rem))';
-dayOverlay.classList.add('hidden');
-
-// Quand la transition est finie, on HIDE vraiment
-let finished = false;
-const onEnd = () => {
-if(finished) return;
-finished = true;
-dayPanel.removeEventListener('transitionend', onEnd);
-
-// si entre-temps l'utilisateur l'a rouvert (tap rapide),
-// on NE recache PAS
-if (!dayIsOpen) {
-    dayPanel.classList.add('hidden');
-    dayPanel.style.visibility = 'hidden';
-}
-};
-
-dayPanel.addEventListener('transitionend', onEnd, { once: true });
-window.setTimeout(onEnd, 360);
-}
-
-// Bouton "Fermer" (en haut du panneau jour)
-document.getElementById('closePanel').onclick = () => {
-closeDayPanel();
-};
-
-// Clique sur overlay pour fermer
-dayOverlay.addEventListener('click', (e) => {
-// On ferme UNIQUEMENT si le panneau est ouvert
-// ET que l'utilisateur a vraiment cliqué l'overlay
-// ET qu'on n'est pas dans les 200ms post-ouverture (tap fantôme)
-if (!dayIsOpen) return;
-if (Date.now() - dayJustOpenedAt < 200) return;
-if (e.target === dayOverlay) {
-closeDayPanel();
-}
-});
-
-// Escape pour fermer
-document.addEventListener('keydown', (e) => {
-if (e.key === 'Escape' && dayIsOpen) {
-closeDayPanel();
-}
-});
-
 
 const clamp3 = (n)=>{ const s = String(Math.max(0, n|0)); return s.length>3 ? s.slice(0,3) : s; };
-const makeStreakBadge=(cur,best,isBestNow)=>{ const span=document.createElement('span'); span.className='streak-badge'+(isBestNow && cur>0 ? ' streak-badge--best':'' ); span.textContent=`${clamp3(cur)}/${clamp3(best)}`; span.title=t('Série actuelle / meilleur record'); return span; };
 
 let persistTimer = null;
 
@@ -3039,8 +2950,8 @@ function applyLayout(){
         railToggle.remove();
         deskTools.before(headerBrand);
     } else {
-        headerBrand.append(railToggle);
-        sideRail.append(headerBrand,dayMode.rail,recapGroup,calendarSwitch,burgerBtn);
+        sideRail.append(dayMode.rail,recapGroup,calendarSwitch,burgerBtn);
+        syncRail();
         deskTools.append(noteScope,workScope,bottomNav,actionDock);
     }
 }
@@ -3054,19 +2965,34 @@ railToggle.append(icon('sidebar'));
 function syncRail(){
     const slim = narrowRail.matches || preferences.railSlim;
     document.documentElement.classList.toggle('rail-slim',slim);
+    // Folded, the rail only keeps its buttons: the name and its light move out to the bar.
+    if(slim){
+        if(headerBrand.parentElement === sideRail || !headerBrand.isConnected) deskTools.parentElement.prepend(headerBrand);
+        if(railToggle.parentElement !== sideRail) sideRail.prepend(railToggle);
+    } else if(headerBrand.parentElement !== sideRail || railToggle.parentElement !== headerBrand){
+        sideRail.prepend(headerBrand);
+        headerBrand.append(railToggle);
+    }
     railToggle.title = t(slim ? 'Développer le volet' : 'Réduire le volet');
     railToggle.setAttribute('aria-label',railToggle.title);
     railToggle.setAttribute('aria-expanded',String(!slim));
 }
 railToggle.onclick = ()=>{
     const page = homePage.classList.contains('hidden') ? dayPage : homePage;
-    const before = page.getBoundingClientRect().left;
+    // The page itself stays put: its fixed backdrop would follow a transform.
+    const parts = [...page.children].filter(part=>part.offsetWidth), before = parts.map(part=>part.getBoundingClientRect().left);
+    const width = sideRail.offsetWidth;
     savePreference('railSlim',!preferences.railSlim);
     syncRail();
-    const shift = before-page.getBoundingClientRect().left;
-    move(page,[{transform:'translateX('+shift+'px)'},{transform:'none'}],230);
-    for(const [index,item] of [...sideRail.querySelectorAll('.rail-button')].entries()){
-        move(item,[{opacity:0,transform:'translateX('+(preferences.railSlim ? 10 : -10)+'px)'},{opacity:1,transform:'none'}],170)?.effect.updateTiming({delay:index*12,fill:'backwards'});
+    railToggle.focus({preventScroll:true});
+    parts.map(part=>part.getBoundingClientRect().left).forEach((left,index)=>
+        move(parts[index],[{transform:'translateX('+(before[index]-left)+'px)'},{transform:'none'}],230));
+    if(reduced.matches) return;
+    // The edge of the rail follows the page; what it carries settles in its new place.
+    sideRail.animate([{transform:'scaleX('+width/sideRail.offsetWidth+')'},{transform:'none'}],
+        {duration:230,easing:'cubic-bezier(.2,.8,.25,1)',pseudoElement:'::before'});
+    for(const [index,item] of [appTitle,syncStatus,railToggle,...sideRail.querySelectorAll('.rail-button')].entries()){
+        move(item,[{opacity:0,transform:'translateX('+(preferences.railSlim ? 10 : -10)+'px)'},{opacity:1,transform:'none'}],170)?.effect.updateTiming({delay:Math.max(0,index-2)*12,fill:'backwards'});
     }
 };
 narrowRail.addEventListener('change',syncRail);
@@ -3174,7 +3100,9 @@ function showInitialSyncState(showNotice=false){
         document.documentElement.classList.remove('opening');
     }
     if(homePage.querySelector('[data-sync-placeholder]')) return;
-    homePage.innerHTML = '<div data-sync-placeholder class="sync-placeholder"><h1>Connexion à tes données</h1><p>Ton calendrier s’affichera dès que ses données seront accessibles. Un échec de connexion ne signifie pas que tes habitudes ou tes tâches ont été supprimées.</p></div>';
+    homePage.innerHTML = '<div data-sync-placeholder class="sync-placeholder"><h1></h1><p></p></div>';
+    homePage.querySelector('h1').textContent = t('Connexion à tes données');
+    homePage.querySelector('p').textContent = t('Ton calendrier s’affichera dès que ses données seront accessibles. Un échec de connexion ne signifie pas que tes habitudes ou tes tâches ont été supprimées.');
 }
 
 function setSyncStatus(state, detail = ''){
@@ -3193,9 +3121,9 @@ function setSyncStatus(state, detail = ''){
         offline:'Hors ligne. Les changements seront envoyés automatiquement à la reconnexion.',
         error:'Synchronisation interrompue. Les changements restent sur cet appareil et seront retentés.',
         loading:'Vérification de la version serveur…',
-        conflict:'Des modifications concurrentes ont été conservées pour récupération. Cliquer pour les exporter.'
+        conflict:'Des modifications concurrentes ont été conservées. Appuie pour les exporter.'
     };
-    syncStatus.title = typeof detail === 'string' && detail ? detail : descriptions[state] || labels[state];
+    syncStatus.title = t(typeof detail === 'string' && detail ? detail : descriptions[state] || labels[state]);
     syncStatus.setAttribute('aria-label', syncStatus.title);
     const blocked = !initialSynced && !localPreviewMode;
     addHabitBtn.disabled = dayAdd.disabled = blocked;
@@ -3211,6 +3139,7 @@ function setSyncStatus(state, detail = ''){
 // Every flush costs two reads, two writes and one listener read, however many
 // checks it carries. Wait for a short pause between checks: the local journal is
 // already durable, and hiding or closing the page still sends immediately.
+const SAVE_DELAY = 800;
 const GROUPED_DELAY = 1500;
 const GROUPED_LIMIT = 6000;
 let persistSince = 0;
@@ -3242,7 +3171,7 @@ function flushPersistence(){
 
 // Capture only this action's delta, synchronously, before the browser can freeze.
 // Network debounce never delays the durable local journal.
-function persistDebounced(delay = 120, options = {}){
+function persistDebounced(delay = SAVE_DELAY, options = {}){
     try {
         if(!syncClient) throw new Error('sync-not-ready');
         syncClient.record(data, options);
@@ -3261,7 +3190,7 @@ function persistDebounced(delay = 120, options = {}){
             return Promise.resolve(false);
         }
         setSyncStatus('error', 'Le changement n’a pas pu être conservé localement. Libère de l’espace puis réessaie.');
-        showToast('Modification non enregistrée : stockage local indisponible.', 'error');
+        showToast(t('Modification non enregistrée : stockage local indisponible.'), 'error');
         return Promise.resolve(false);
     }
 }
@@ -3311,6 +3240,7 @@ syncStatus.addEventListener('keydown', event => {
 });
 function retrySynchronization(){
     if(!currentUser || localPreviewMode) return;
+    if(!docRef) return reconnectFirebase();
     clearRealtimeSubscription();
     ensureRealtimeSubscription();
     flushPersistence();
@@ -3423,12 +3353,13 @@ window.addEventListener('focus', () => {
     scheduleCalendarDateRefresh();
 });
 window.addEventListener('online', () => {
-    setSyncStatus('loading', 'Connexion retrouvée. Vérification du serveur…');
+    setSyncStatus('loading');
+    reconnectFirebase();
     ensureRealtimeSubscription();
     flushPersistence();
 });
 window.addEventListener('offline', () => {
-    if(currentUser) setSyncStatus('offline', 'Hors ligne. Les changements sont conservés localement et seront synchronisés automatiquement.');
+    if(currentUser) setSyncStatus('offline');
 });
 document.addEventListener('freeze', () => { flushPersistence(); });
 // A tab left in the background would otherwise download the whole calendar again
@@ -3491,11 +3422,6 @@ function syncHabitToggleButtonState(btn, h, dateKey, opts = {}){
         btn.setAttribute('aria-label',prefix+h.name+' '+streakText);
         btn.setAttribute('aria-description',t('Série actuelle / meilleur record')+', '+status+record+'. '+help);
     } else btn.setAttribute('aria-label',prefix+h.name+', '+status+record+'. '+help);
-    const badge = btn.closest('[data-habit-row]')?.querySelector('.streak-badge');
-    if(badge){
-        if(badge.textContent!==streakText) badge.textContent = streakText;
-        badge.classList.toggle('streak-badge--best', isBestStreak);
-    }
     if(isCompactMonth){
         const streak = btn.querySelector('.compact-habit-streak');
         if(streak && streak.textContent!==streakText) streak.textContent = streakText;
@@ -3532,7 +3458,7 @@ function scheduleHabitRefresh(habit, dateKey){
         dates.forEach(refreshExpandedHabitMetrics);
         // A changed personal best also changes gold on EARLIER days. This
         // refresh is chunked and coalesced, never a full calendar replacement.
-        if(homePage.classList.contains('hidden')) markHomeRenderDirty();
+        if(homePage.classList.contains('hidden')) homeCellsDirty = true;
         else refreshRenderedDayCells(null, { completedOnly:true });
         refreshOpenSummaries();
     });
@@ -3579,18 +3505,18 @@ function makeHabitToggleButton(h, dateKey, onChanged, opts = {}) {
         }
     };
     btn.onclick = event => {
-    const row = btn.closest('[data-habit-row]');
-    if(row?.dataset.suppressClick === 'true') return;
-    if(habitSelection || event.shiftKey || event.ctrlKey || event.metaKey){ toggleHabitSelection(h,dateKey,event.shiftKey); return; }
-    const done = isHabitDone(dateKey, h.name);
-    setHabitStatus(dateKey, h.name, done ? HABIT_STATUS.PENDING : HABIT_STATUS.DONE);
-    clearHabitCaches(h.name);
-    syncHabitToggleButtonState(btn, h, dateKey, opts);
-    markChange(btn,!done,!done && btn.classList.contains('is-best-streak'));
-    scheduleHabitRefresh(h, dateKey);
-    if (typeof onChanged === 'function') onChanged();
-    updateDayCell(dateKey);
-    persistDebounced(GROUPED_DELAY,{check:{name:h.name,date:dateKey}});
+        const row = btn.closest('[data-habit-row]');
+        if(row?.dataset.suppressClick === 'true') return;
+        if(habitSelection || event.shiftKey || event.ctrlKey || event.metaKey){ toggleHabitSelection(h,dateKey,event.shiftKey); return; }
+        const done = isHabitDone(dateKey, h.name);
+        setHabitStatus(dateKey, h.name, done ? HABIT_STATUS.PENDING : HABIT_STATUS.DONE);
+        clearHabitCaches(h.name);
+        syncHabitToggleButtonState(btn, h, dateKey, opts);
+        markChange(btn,!done,!done && btn.classList.contains('is-best-streak'));
+        scheduleHabitRefresh(h, dateKey);
+        if (typeof onChanged === 'function') onChanged();
+        updateDayCell(dateKey);
+        persistDebounced(GROUPED_DELAY,{check:{name:h.name,date:dateKey}});
     };
     return btn;
 }
@@ -3632,7 +3558,7 @@ async function renameHabit(habit, onChanged, dateKey){
     clearHabitCaches(newName);
     if(typeof onChanged === 'function') onChanged();
     else renderYears();
-    if(!await persistDebounced(0)) return false;
+    if(!await persistDebounced()) return false;
     showToast(t('Habitude renommée.'));
     return true;
 }
@@ -3658,7 +3584,7 @@ async function deleteHabitsFromDate(habits, dateKey, onChanged){
     syncHomeModeControl();
     syncMobileDayMode();
     refreshOpenSummaries();
-    if(!await persistDebounced(0)) return;
+    if(!await persistDebounced()) return;
     showToast(t(habits.length === 1 ? 'Habitude supprimée à partir de cette date.' : 'Habitudes supprimées à partir de cette date.'));
 }
 
@@ -3678,7 +3604,7 @@ function persistRenderedHabitOrder(rows, onReordered){
     const orderedNames = rows.map(row => row.dataset.habitName).filter(Boolean);
     if(!applyHabitOrder(orderedNames)) return;
     clearAllCaches();
-    persistDebounced(0);
+    persistDebounced();
     if(typeof onReordered === 'function') requestAnimationFrame(onReordered);
 }
 
@@ -3857,40 +3783,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
     });
 }
 
-function enableDragSort(container){
-    let dragEl=null; let startIndex=-1;
-
-    const rows = Array.from(container.querySelectorAll('[data-habit-row]'));
-    rows.forEach((row)=>{
-    const handle = row.querySelector('[data-drag-handle]');
-    if(!handle) return;
-    handle.addEventListener('pointerdown', (e)=>{
-        row.draggable = true; row.classList.add('opacity-70'); dragEl=row; startIndex=[...container.children].indexOf(row);
-    });
-    row.addEventListener('pointerup', ()=>{ row.draggable=false; row.classList.remove('opacity-70'); });
-    });
-
-    container.addEventListener('dragstart', (e)=>{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',''); });
-    container.addEventListener('dragover', (e)=>{
-    e.preventDefault();
-    const after = Array.from(container.querySelectorAll('[data-habit-row]')).find(el=>{
-        const rect=el.getBoundingClientRect();
-        return e.clientY < rect.top + rect.height/2;
-    });
-    if(!after) container.appendChild(dragEl); else container.insertBefore(dragEl, after);
-    });
-    container.addEventListener('drop', async ()=>{
-    if(!dragEl) return;
-    dragEl.classList.remove('opacity-70'); dragEl.draggable=false;
-    const newOrderNames = Array.from(container.querySelectorAll('[data-habit-row]')).map(r=>r.getAttribute('data-habit-name'));
-    data.habits.sort((a,b)=> newOrderNames.indexOf(a.name) - newOrderNames.indexOf(b.name));
-    clearAllCaches();
-    await persistDebounced(0);
-    dragEl=null; startIndex=-1;
-    });
-}
-
-function populateHabits(dateKey, container, minimal=false){
+function populateHabits(dateKey, container){
     container.replaceChildren();
     const featured = goalUI.featured(dateKey.slice(0,7));
     const actives = activeHabitRows(dateKey,featured);
@@ -3901,9 +3794,6 @@ function populateHabits(dateKey, container, minimal=false){
         container.append(empty);
         return;
     }
-    const rerenderSelf = ()=> populateHabits(dateKey, container, minimal);
-    const isDayContainer = container && container.id === 'habitsList' ? false : (container && container.id === 'dayHabitsList');
-    if(minimal || isSmall()){
     actives.forEach(h=>{
         const row=document.createElement('div');
         row.className='mobile-habit-row';
@@ -3911,17 +3801,13 @@ function populateHabits(dateKey, container, minimal=false){
         row.dataset.habitName=h.name;
         const main=document.createElement('div');
         main.className='mobile-habit-main';
-        const button=makeHabitToggleButton(h, dateKey, null, { isDayView:isDayContainer, featured:featured.has(h.id) });
+        const button=makeHabitToggleButton(h, dateKey, null, { isDayView:true, featured:featured.has(h.id) });
         main.appendChild(button);
         row.appendChild(main);
         const removeDeletedRow = () => {
-            if(!isDayContainer){
-                rerenderSelf();
-                return;
-            }
             row.remove();
             markHomeRenderDirty();
-            if(!container.querySelector('.mobile-habit-row')) rerenderSelf();
+            if(!container.querySelector('.mobile-habit-row')) populateHabits(dateKey, container);
         };
         bindHabitPointerGestures({
             row,
@@ -3934,63 +3820,15 @@ function populateHabits(dateKey, container, minimal=false){
             enableDrag:true,
             enableSwipe:true,
             onDeleted:removeDeletedRow,
-            onReordered:isDayContainer ? markHomeRenderDirty : rerenderSelf
+            onReordered:markHomeRenderDirty
         });
         container.appendChild(row);
     });
-    if(isDayContainer){
-        const hint=document.createElement('div');
-        hint.className='mobile-task-gesture-hint mobile-habit-gesture-hint';
-        hint.textContent=gestureHint('habit');
-        container.appendChild(hint);
-    }
-    return;
-    }
-
-    actives.forEach(h=>{
-    const row=document.createElement('div'); row.className='flex items-center justify-between gap-2'; row.setAttribute('data-habit-row',''); row.setAttribute('data-habit-name', h.name);
-
-    const left=document.createElement('div'); left.className='flex items-center gap-2';
-    if(container === habitsList){
-        const handle=document.createElement('button');
-        handle.type='button';
-        handle.setAttribute('data-drag-handle','');
-        handle.className='p-2 rounded-md subtle-hover cursor-grab active:cursor-grabbing select-none';
-        handle.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
-        left.appendChild(handle);
-    }
-
-    const toggleBtn=makeHabitToggleButton(h, dateKey, null, { isDayView: isDayContainer, featured:featured.has(h.id) });
-    left.append(toggleBtn);
-    row.append(left);
-
-    const right=document.createElement('div'); right.className='flex items-center gap-2';
-    const curLabel=computeStreakForHabit(h.name, dateKey); const bestLabel=Math.max(h.bestStreak||0, computeBestStreakCached(h.name));
-    const badge=makeStreakBadge(curLabel, bestLabel, curLabel>=bestLabel);
-
-    if(container !== dayHabitsList){
-        const edit=document.createElement('button');
-        edit.className='text-xs px-2 py-1 rounded subtle-hover';
-        edit.textContent='✏️';
-        edit.setAttribute('aria-label', `Renommer ${h.name}`);
-        edit.onclick=()=>renameHabit(h, ()=>{ rerenderSelf(); refreshHomeAfterHabitDefinitionChange(h.startDate); },dateKey);
-        const del = document.createElement('button');
-        del.className = 'text-xs px-2 py-1 rounded subtle-hover';
-        del.textContent = '🗑️';
-        del.onclick=()=>deleteHabitFromDate(h, dateKey, ()=>{ rerenderSelf(); refreshHomeAfterHabitDefinitionChange(dateKey); });
-
-        right.append(badge,edit,del);
-    } else {
-        right.append(badge);
-    }
-
-    row.append(right);
-    container.append(row);
-    });
-
-    if(container === habitsList){ enableDragSort(container); }
+    const hint=document.createElement('div');
+    hint.className='mobile-task-gesture-hint mobile-habit-gesture-hint';
+    hint.textContent=gestureHint('habit');
+    container.appendChild(hint);
 }
-
 
 function makeMobileTaskRow(task){
     const row = document.createElement('div');
@@ -4147,7 +3985,7 @@ const motionSlider = document.getElementById('motionSlider');
 const languageSlider = document.getElementById('languageSlider');
 const statusSettings = document.getElementById('statusSettings');
 const staticTranslations = [];
-for(const element of document.querySelectorAll('button, label, h2, h3, p, a, span, [aria-label], [placeholder], [data-i18n-label]')){
+for(const element of document.querySelectorAll('button, label, summary, h1, h2, h3, p, a, li, strong, span, h4, [aria-label], [placeholder], [data-i18n-label]')){
     const text = element.dataset.i18n || (!element.children.length ? element.textContent.trim() : '');
     if(text && ['en','ar','es'].some(language => translate(text,language) !== text)) staticTranslations.push(() => { element.textContent = t(text); });
     for(const attr of ['aria-label','placeholder','title']){
@@ -4286,11 +4124,15 @@ function paintTabIcon(root){
 
 // Read by the inline script of index.html, before any module is loaded.
 function rememberBootColors(root){
+    // The style sheets are here now and follow every change of palette.
+    root.style.removeProperty('--boot-bg');
+    root.style.removeProperty('--boot-ink');
     const vars = {};
     for(const name of ['--success-bg','--success-ink','--success-edge','--missed-bg','--missed-ink','--missed-edge','--accent-rgb']){
         vars[name] = root.style.getPropertyValue(name);
     }
     const boot = JSON.stringify({theme:root.dataset.theme,palette:root.dataset.palette,vars,
+        ink:getComputedStyle(root).getPropertyValue('--frost-ink').trim(),
         bg:document.querySelector('meta[name="theme-color"]').content,icon:document.querySelector('link[rel=icon]').href});
     try { if(localStorage.getItem('hbtrk:boot')!==boot) localStorage.setItem('hbtrk:boot',boot); } catch {}
 }
@@ -4396,7 +4238,18 @@ function startPrompts(){
     const user=currentUser?.uid;
     launched.then(()=>{
         if(initialSynced && currentUser?.uid===user && !document.querySelector('dialog[open]')) showOpeningPrompt();
+        warnStorage();
     });
+}
+// Said once a month from 70 %, long before an edit has to be refused.
+function warnStorage(){
+    const {size,limit}=storageBreakdown(data), month=formatDateKey(new Date()).slice(0,7);
+    if(size < .7*limit) return;
+    try {
+        if(localStorage.getItem('hbtrk:storage-warning') === month) return;
+        localStorage.setItem('hbtrk:storage-warning',month);
+    } catch { /* A repeated reminder is harmless. */ }
+    showToast(t('Stockage rempli à {n} %. Exporte une sauvegarde, puis supprime d’anciennes tâches.').replace('{n}',Math.round(100*size/limit)));
 }
 function showOpeningPrompt(){
     if(!welcomePending) return goalUI.maybePrompt();
@@ -4769,7 +4622,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         dayHabitsList.replaceChildren(workUI.panel(mobileDayMode,dateKey,entering));
     }
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
-    else populateHabits(dateKey, dayHabitsList, true);
+    else populateHabits(dateKey, dayHabitsList);
     syncDayNavigationState();
     for(const step of [-1,1]){
         const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');
@@ -4785,7 +4638,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
         window.scrollTo({top:0,behavior:calendarScrollBehavior()});
     }
     if(fromCalendar){
-        slidePage(dayHabitsList,dayTitle,0);
+        slidePage(dayHabitsList,dayTitle,0,false,true);
         feedback(dayAdd);
     }
     if(isWorkMode(mobileDayMode)){
@@ -4939,6 +4792,8 @@ async function displayRecap(period, config, focus){
     }
     renderRecap(host, stats, {t,locale:locale(),goalsPanel:goalUI.panel,yearPanel:yearGoalsUI.panel,record,monthlyNotes:data.monthlyNotes,
         answer:(question,text)=>answerPrompt(stats,config,question,text)});
+    // The bars grow once the window has opened, not while it does.
+    host.style.setProperty('--opening',root.classList.contains('hidden') ? '200ms' : '0ms');
     if(root.classList.contains('hidden')) popupOrigin(root);
     root.classList.remove('hidden');
     root.classList.add('flex');
@@ -4958,7 +4813,7 @@ async function answerPrompt(stats,config,question,text){
     const month = stats.end.slice(0,7);
     const list = [...(data.monthlyNotes?.[month] || []),{id:makeTaskId(),text:question+'\n'+text,kind:'reflection'}];
     data.monthlyNotes = {...data.monthlyNotes,[month]:list};
-    if(!await persistDebounced(0)) return false;
+    if(!await persistDebounced()) return false;
     refreshNotes(month);
     showToast(t('Réponse ajoutée aux notes du mois.'));
     displayRecap(stats.period,config,false);
@@ -4995,7 +4850,11 @@ function goHome(targetDate,replaceRoute = false){
     syncViewButton();
     updateRouteHash('#/home', replaceRoute || !window.location.hash);
     openExpandedMonth(year, month, expandedMonthMode, dateKey);
-    if(!homePage.classList.contains('hidden')) enter(arriving ? expandedMonthCard(year, month) : null);
+    if(homeCellsDirty){
+        homeCellsDirty = false;
+        refreshRenderedDayCells(null, { completedOnly:true });
+    }
+    if(arriving && !homePage.classList.contains('hidden')) enterWeeks(expandedMonthCard(year, month));
 }
 
 const modalAddHabit = document.getElementById('modalAddHabit');
@@ -5043,12 +4902,12 @@ addHabitForm.addEventListener('submit', async (event)=>{
         clearHabitCaches(res.target.name);
         modalAddHabit.classList.add('hidden');
         modalAddHabit.classList.remove('flex');
-        if (dayPage.classList.contains('hidden')) refreshHomeAfterHabitDefinitionChange(res.target.startDate);
+        if (dayPage.classList.contains('hidden')) refreshHomeAfterHabitDefinitionChange();
         else {
             markHomeRenderDirty();
-            animateOrder(dayHabitsList,()=>populateHabits(focusedDateKey, dayHabitsList,true));
+            animateOrder(dayHabitsList,()=>populateHabits(focusedDateKey, dayHabitsList));
         }
-        if(await persistDebounced(0) && res.action === 'resumed') showToast(t('Habitude reprise, historique conservé.'));
+        if(await persistDebounced() && res.action === 'resumed') showToast(t('Habitude reprise, historique conservé.'));
     } finally {
         habitSubmitBusy = false;
         confirmAddHabit.disabled = false;
@@ -5211,6 +5070,7 @@ function bindRecap(root,host,title,prefix){
         }
         const panel = Array.from(host.children).find(child => child.getClientRects().length);
         if(panel){
+            host.style.setProperty('--opening','0ms');
             panel.classList.add('play-chart');
             enter(panel,Math.sign(Object.keys(symbols).indexOf(mode)-Object.keys(symbols).indexOf(previous)));
         }
@@ -5243,7 +5103,7 @@ function bindRecap(root,host,title,prefix){
                     if(Object.keys(values).length) episodes[month]=values;
                     else delete episodes[month];
                     data.episodes=episodes;
-                    return persistDebounced(350);
+                    return persistDebounced();
                 }
             },()=>present(true));
         }
@@ -5408,7 +5268,7 @@ const notesUI = createNotesUI({
             else delete change.monthlyNotes[month];
         }
         Object.assign(data,change);
-        if(!await persistDebounced(0)) return false;
+        if(!await persistDebounced()) return false;
         refreshNotes(month,focusId,action);
         return true;
     }
@@ -5427,7 +5287,7 @@ const workUI = createWorkUI({
     write:async work=>{
         if(!initialSynced) return false;
         data.work = work;
-        return persistDebounced(0);
+        return persistDebounced();
     }
 });
 
@@ -5497,7 +5357,7 @@ async function writeYearGoals(year,list,focusId,action){
     const goals = applyGoalPatch(data.yearGoals || {},goalPatch(data.yearGoals,year,list));
     if(!validYearGoals(goals)) return false;
     data.yearGoals = goals;
-    if(!await persistDebounced(0)) return false;
+    if(!await persistDebounced()) return false;
     refreshNotes(year,focusId,action);
     refreshYearGoals();
     return true;
@@ -5553,7 +5413,7 @@ const goalUI = createGoalUI({
         data.completions = completions;
         if(data.monthlyGoals) data.monthlyGoals = forgetHabit(data.monthlyGoals,habit);
         clearAllCaches();
-        if(!await persistDebounced(0)) return false;
+        if(!await persistDebounced()) return false;
         renderVisibleDataAfterFullChange();
         showToast(t('Habitude supprimée. La flèche retour permet encore d’annuler.'));
         return true;
@@ -5564,7 +5424,7 @@ const goalUI = createGoalUI({
         if(!goal) return false;
         const {trophy,...rest} = goal;
         data.yearGoals = {...data.yearGoals,[id]:hidden ? {...rest,trophy:false} : rest};
-        return persistDebounced(0);
+        return persistDebounced();
     },
     enabled:() => preferences.modes.includes('habits'),
     createId:makeTaskId,
@@ -5591,7 +5451,7 @@ const goalUI = createGoalUI({
             clearAllCaches();
         }
         data.monthlyGoals = { ...data.monthlyGoals,[month]:plan };
-        const saved = await persistDebounced(0);
+        const saved = await persistDebounced();
         repaintGoals(true);
         if(additions.length && !homePage.classList.contains('hidden')) refreshRenderedDayCells();
         return saved;
@@ -5607,7 +5467,7 @@ document.getElementById('menuAchievements').onclick = () => { closeNavPanel(); i
 function repaintGoals(animate=false){
     clearHabitSelection();
     if(!dayPage.classList.contains('hidden') && mobileDayMode === 'habits' && focusedDateKey){
-        const update = () => populateHabits(focusedDateKey,dayHabitsList,true);
+        const update = () => populateHabits(focusedDateKey,dayHabitsList);
         if(animate) animateOrder(dayHabitsList,update);
         else update();
     }
@@ -5616,133 +5476,116 @@ function repaintGoals(animate=false){
     refreshOpenSummaries();
 }
 
-// Utilitaire pour afficher des messages propres à l'utilisateur
+// Firebase codes in the words of the user.
 function friendlyAuthError(code) {
-  switch (code) {
-    case 'auth/invalid-email':
-      return t('Email invalide.');
-    case 'auth/missing-password':
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-      return t('Email ou mot de passe incorrect.');
-    case 'auth/user-not-found':
-      return t('Aucun compte trouvé avec cet email.');
-    case 'auth/email-already-in-use':
-      return t('Cet email est déjà utilisé.');
-    case 'auth/weak-password':
-      return t('Mot de passe trop faible (6 caractères minimum).');
-    default:
-      return t('Une erreur est survenue. Réessaie.');
-  }
+    switch (code) {
+        case 'auth/invalid-email':
+            return t('Email invalide.');
+        case 'auth/missing-password':
+        case 'auth/invalid-credential':
+        case 'auth/wrong-password':
+            return t('Email ou mot de passe incorrect.');
+        case 'auth/user-not-found':
+            return t('Aucun compte trouvé avec cet email.');
+        case 'auth/email-already-in-use':
+            return t('Cet email est déjà utilisé.');
+        case 'auth/weak-password':
+            return t('Mot de passe trop faible (6 caractères minimum).');
+        default:
+            return t('Une erreur est survenue. Réessaie.');
+    }
 }
 
 let authSubmitBusy = false;
 
-// Bouton "Se connecter" et touche Entrée dans les champs de connexion
+// The sign-in button and Enter in its fields.
 authForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (authSubmitBusy) return;
-  delete authErrorEl.dataset.success;
-  authErrorEl.textContent = "";
+    event.preventDefault();
+    if (authSubmitBusy) return;
+    delete authErrorEl.dataset.success;
+    authErrorEl.textContent = "";
 
-  const email = authEmail.value.trim();
-  const pass  = authPass.value;
+    const email = authEmail.value.trim();
+    const pass  = authPass.value;
 
-  if (!email || !pass) {
-    authErrorEl.textContent = t("Entre ton email et ton mot de passe.");
-    return;
-  }
+    if (!email || !pass) {
+        authErrorEl.textContent = t("Entre ton email et ton mot de passe.");
+        return;
+    }
 
-  authSubmitBusy = true;
-  const authSubmitLabel = authSubmit.textContent;
-  authSubmit.disabled = true;
-  authSubmit.textContent = t('Connexion…');
-  authCreate.disabled = true;
-  try {
-    await signInWithEmailAndPassword(auth, email, pass);
-    // Pas besoin de plus ici : onAuthStateChanged() fera le reste
-  } catch (err) {
-    console.error("login error:", err);
-    authErrorEl.textContent = friendlyAuthError(err.code);
-  } finally {
-    authSubmitBusy = false;
-    authSubmit.disabled = false;
-    authSubmit.textContent = authSubmitLabel;
-    authCreate.disabled = false;
-  }
+    authSubmitBusy = true;
+    const authSubmitLabel = authSubmit.textContent;
+    authSubmit.disabled = true;
+    authSubmit.textContent = t('Connexion…');
+    authCreate.disabled = true;
+    try {
+        await signInWithEmailAndPassword(auth, email, pass);
+    } catch (err) {
+        console.error("login error:", err);
+        authErrorEl.textContent = friendlyAuthError(err.code);
+    } finally {
+        authSubmitBusy = false;
+        authSubmit.disabled = false;
+        authSubmit.textContent = authSubmitLabel;
+        authCreate.disabled = false;
+    }
 });
 
-// Bouton "Créer un compte"
 authCreate.onclick = async () => {
-  delete authErrorEl.dataset.success;
-  authErrorEl.textContent = "";
+    delete authErrorEl.dataset.success;
+    authErrorEl.textContent = "";
 
-  const email = authEmail.value.trim();
-  const pass  = authPass.value;
+    const email = authEmail.value.trim();
+    const pass  = authPass.value;
 
-  if (!email || !pass) {
-    authErrorEl.textContent = t("Choisis un email et un mot de passe (6+ caractères).");
-    return;
-  }
+    if (!email || !pass) {
+        authErrorEl.textContent = t("Choisis un email et un mot de passe (6+ caractères).");
+        return;
+    }
 
-  try {
-    await createUserWithEmailAndPassword(auth, email, pass);
-    // L'utilisateur est maintenant connecté automatiquement,
-    // puis onAuthStateChanged() va cacher la modale etc.
-  } catch (err) {
-    console.error("signup error:", err);
-    authErrorEl.textContent = friendlyAuthError(err.code);
-  }
+    try {
+        await createUserWithEmailAndPassword(auth, email, pass);
+        // The new account is signed in: openAccount() takes over.
+    } catch (err) {
+        console.error("signup error:", err);
+        authErrorEl.textContent = friendlyAuthError(err.code);
+    }
 };
 
-// Lien "Mot de passe oublié ?"
 forgotPassword.onclick = async () => {
-  delete authErrorEl.dataset.success;
-  authErrorEl.textContent = "";
+    delete authErrorEl.dataset.success;
+    authErrorEl.textContent = "";
 
-  const email = authEmail.value.trim();
-  if (!email) {
-    authErrorEl.textContent = t("Entre d'abord ton email, puis reclique.");
-    return;
-  }
+    const email = authEmail.value.trim();
+    if (!email) {
+        authErrorEl.textContent = t("Entre d'abord ton email, puis reclique.");
+        return;
+    }
 
-  try {
-    await sendPasswordResetEmail(auth, email);
-    authErrorEl.dataset.success = "";
-    authErrorEl.textContent = t("Email de réinitialisation envoyé.");
-  } catch (err) {
-    console.error("reset error:", err);
-    authErrorEl.textContent = friendlyAuthError(err.code);
-  }
+    try {
+        await sendPasswordResetEmail(auth, email);
+        authErrorEl.dataset.success = "";
+        authErrorEl.textContent = t("Email de réinitialisation envoyé.");
+    } catch (err) {
+        console.error("reset error:", err);
+        authErrorEl.textContent = friendlyAuthError(err.code);
+    }
 };
-
 
 function setAuthedUI(authed){
-    if(!authed) syncNotice.hidden = true;
-    if (authed){
-    hideAppForAuth(false);
-    hideAuthModal();
-    burgerBtn?.classList.remove('hidden');
-
-    const em = (auth?.currentUser && auth.currentUser.email) || '';
-    const local = extractLocalPart(em);
-    if (local){
-        userNamePart.textContent = local;
-        userBadge.classList.remove('hidden');
-    } else {
-        userNamePart.textContent = '—';
-        userBadge.classList.add('hidden');
+    const local = authed ? extractLocalPart(currentUser?.email || auth?.currentUser?.email || '') : '';
+    userNamePart.textContent = local || '—';
+    userBadge.classList.toggle('hidden',!local);
+    burgerBtn?.classList.toggle('hidden',!authed);
+    hideAppForAuth(!authed);
+    if(authed){
+        hideAuthModal();
+        return;
     }
-    } else {
+    syncNotice.hidden = true;
     clearTaskSelection();
-    hideAppForAuth(true);
     showAuthModal();
-    burgerBtn?.classList.add('hidden');
     closeNavPanel();
-
-    userNamePart.textContent = '—';
-    userBadge.classList.add('hidden');
-    }
 }
 
 function clearRealtimeSubscription(){
@@ -5852,13 +5695,77 @@ function reconcileTaskDays(next){
     return changedDates;
 }
 
+// The last account opened on this device. Its verified copy is shown at once and
+// edits are journalled; nothing is sent before Firebase has confirmed the session.
+const LAST_ACCOUNT = 'hbtrk:account';
+function rememberAccount(user){
+    try {
+        if(user) localStorage.setItem(LAST_ACCOUNT,JSON.stringify({uid:user.uid,email:extractLocalPart(user.email || '')}));
+        else localStorage.removeItem(LAST_ACCOUNT);
+    } catch { /* The next start simply waits for the server. */ }
+}
+// Signing out while Firebase cannot be loaded: its session is dropped from this device.
+function forgetSession(){
+    rememberAccount(null);
+    try { for(const key of Object.keys(localStorage)) if(key.startsWith('firebase:authUser:')) localStorage.removeItem(key); } catch {}
+    location.reload();
+}
+function openLocalCopy(){
+    try {
+        const account = JSON.parse(localStorage.getItem(LAST_ACCOUNT) || 'null');
+        if(!account?.uid || !localStorage.getItem('hbtrk:sync:v3:'+encodeURIComponent(account.uid)+':cache-v4')) return;
+        currentUser = account;
+        setAuthedUI(true);
+        setSyncStatus(navigator.onLine ? 'loading' : 'offline');
+        syncClient = createSyncClient(account.uid,null);
+        updateUndoButton();
+    } catch(error){
+        console.error('local copy',error);
+        resetScheduledPersistence();
+        currentUser = null;
+    }
+}
+// Until the server answers, the copy stays usable and the connection is tried again
+// after 1, 2, 4… up to 30 seconds, and at once when the page or the network comes back.
+let connectTimer = null, connectAttempt = 0, connecting = false;
+async function reconnectFirebase(){
+    clearTimeout(connectTimer);
+    if(localPreviewMode || docRef || connecting || document.hidden || !navigator.onLine) return;
+    connecting = true;
+    try {
+        if(!auth) await initFirebaseAll();
+        else if(auth.currentUser) await openAccount(auth.currentUser);
+    } catch(error){ connectionFailed(error); }
+    finally { connecting = false; }
+}
+function connectionFailed(error){
+    console.error('connection error',error);
+    if(syncClient) syncClient.failRead(error);
+    else setSyncStatus(navigator.onLine ? 'error' : 'offline');
+    clearTimeout(connectTimer);
+    connectTimer = setTimeout(()=>{
+        // Some browsers remember that a module failed until the page is loaded again.
+        if(!auth && connectAttempt > 3 && releaseReady() && reloadOnce()) return;
+        reconnectFirebase();
+    },retryDelay(error,connectAttempt++));
+}
+function reloadOnce(){
+    try {
+        if(Date.now()-Number(sessionStorage.getItem('hbtrk:reconnect')) < 600000) return false;
+        sessionStorage.setItem('hbtrk:reconnect',Date.now());
+    } catch { return false; }
+    location.reload();
+    return true;
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) reconnectFirebase(); });
+
 function createSyncClient(uid, send, storage = window.localStorage){
     return new SyncClient({
         uid, storage, send, normalize:normalizeData, online:() => localPreviewMode || navigator.onLine,
         onView:receiveSyncedView,
         onStatus:(state, error) => {
             if(error instanceof Error) console.error('sync error', error);
-            setSyncStatus(state, error ? syncErrorMessage(error, firebaseConfig.projectId) : '');
+            setSyncStatus(state, error ? syncErrorMessage(error) : '');
         },
         onConflict:conflicts => {
             setSyncStatus('conflict');
@@ -5879,8 +5786,8 @@ function createSyncClient(uid, send, storage = window.localStorage){
             };
             const detail = conflicts.some(change=>change.reason==='calendar-full')
                 ? t('Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.')
-                : reasons[placement?.reason] || 'Une modification concurrente a été détectée.';
-            showToast(`${detail} Clique sur « À vérifier » pour exporter le conflit.`, 'error');
+                : t(reasons[placement?.reason] || 'Une modification concurrente a été détectée.');
+            showToast(detail+' '+t('Clique sur « À vérifier » pour exporter le conflit.'), 'error');
         }
     });
 }
@@ -5976,16 +5883,23 @@ async function initFirebaseAll(){
     // HBTRK only signs in by email. getAuth() would also load the Google popup
     // frame at every start on Safari and phones. IndexedDB keeps older sessions.
     auth = initializeAuth(app,{persistence:[browserLocalPersistence,indexedDBLocalPersistence]});
-    let authEpoch=0;
-    onAuthStateChanged(auth, async user => {
-        const previousUserId = currentUser?.uid || null;
-        const nextUserId = user?.uid || null;
-        if(previousUserId === nextUserId && currentUser){
-            currentUser = user;
-            ensureRealtimeSubscription();
-            return;
-        }
-        const epoch=++authEpoch;
+    onAuthStateChanged(auth, openAccount);
+}
+
+let authEpoch = 0;
+async function openAccount(user){
+    const previousUserId = currentUser?.uid || null;
+    const nextUserId = user?.uid || null;
+    rememberAccount(user);
+    if(previousUserId === nextUserId && currentUser && docRef){
+        currentUser = user;
+        ensureRealtimeSubscription();
+        return;
+    }
+    const epoch=++authEpoch;
+    // The copy of this device is already on screen, only the server is missing.
+    const opened = previousUserId === nextUserId && Boolean(syncClient);
+    if(!opened){
         clearRealtimeSubscription();
         resetScheduledPersistence();
         initialSynced = false;
@@ -5998,39 +5912,43 @@ async function initFirebaseAll(){
         docRef = null;
         data = normalizeData({});
         clearAllCaches();
-        currentUser = user || null;
-        if(!currentUser){ setAuthedUI(false); return; }
+    }
+    currentUser = user || null;
+    if(!currentUser){ setAuthedUI(false); return; }
+    if(!opened){
         setAuthedUI(true);
         setSyncStatus(navigator.onLine ? 'loading' : 'offline');
         showInitialSyncState();
-        const uid = currentUser.uid;
-        try {
-            await loadFirestore();
-            if(epoch!==authEpoch) return;
-            db ??= initializeFirestore(app,{localCache:memoryLocalCache()});
-        } catch(error){
-            if(epoch!==authEpoch) return;
-            console.error('firestore load',error);
-            setSyncStatus('error');
-            homePage.textContent=t('Connexion impossible. Recharge la page.');
-            return;
-        }
-        const target = doc(db, 'users', uid, 'data', SYNC_DOCUMENT);
-        docRef = target;
-        try {
-            syncClient = createSyncClient(uid, (batch,following) => commitBatch({
-                run:callback => runTransaction(db, callback),
-                target, receipt:doc(db, 'users', uid, 'data', 'sync-v3-' + batch.stream),
-                batch, following, normalize:normalizeData, deleteField
-            }));
-            updateUndoButton();
-            ensureRealtimeSubscription();
-        } catch(error){
-            console.error('local journal unavailable', error);
-            setSyncStatus('error', 'Le stockage local est indisponible. Aucune donnée serveur n’a été remplacée.');
-            homePage.textContent = 'Impossible d’ouvrir le stockage local. Vérifie l’espace disponible puis recharge HBTRK.';
-        }
-    });
+    }
+    const uid = currentUser.uid;
+    try {
+        await loadFirestore();
+        if(epoch!==authEpoch) return;
+        db ??= initializeFirestore(app,{localCache:memoryLocalCache()});
+    } catch(error){
+        if(epoch!==authEpoch) return;
+        connectionFailed(error);
+        if(!initialSynced) homePage.textContent=t('Connexion impossible. Recharge la page.');
+        return;
+    }
+    const target = doc(db, 'users', uid, 'data', SYNC_DOCUMENT);
+    docRef = target;
+    connectAttempt = 0;
+    try {
+        const send = (batch,following) => commitBatch({
+            run:callback => runTransaction(db, callback),
+            target, receipt:doc(db, 'users', uid, 'data', 'sync-v3-' + batch.stream),
+            batch, following, normalize:normalizeData, deleteField
+        });
+        if(opened) syncClient.send = send;
+        else syncClient = createSyncClient(uid, send);
+        updateUndoButton();
+        ensureRealtimeSubscription();
+    } catch(error){
+        console.error('local journal unavailable', error);
+        setSyncStatus('error', 'Le stockage local est indisponible. Aucune donnée serveur n’a été remplacée.');
+        homePage.textContent = t('Impossible d’ouvrir le stockage local. Vérifie l’espace disponible puis recharge HBTRK.');
+    }
 }
 
 async function showFirebaseDiagnostic(){
@@ -6152,8 +6070,7 @@ function initLocalPreview(){
     userBadge.classList.remove('hidden');
     menuLogout.disabled = true;
     menuLogout.querySelector('span').textContent = t('Aperçu local');
-    menuLogout.title = 'Les données de cet aperçu ne sont pas synchronisées.';
-    setSyncStatus('local', 'Aperçu local : aucune donnée n’est envoyée à Firebase.');
+        setSyncStatus('local');
     markHomeRenderDirty();
     router();
     initialSynced = true;
@@ -6173,25 +6090,72 @@ function initLocalPreview(){
     queueMicrotask(startPrompts);
 }
 
+// Never reload under an editor, a selection or a gesture.
+function releaseReady(){
+    return !taskSelection && !habitSelection && !taskDrag && !syncClient?.inFlight &&
+        !document.querySelector('.exporting, .is-scrubbing, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
+        !document.activeElement?.matches('input, textarea, [contenteditable=true]');
+}
+
+// sw.js keeps one complete copy per release. Without a stamped release a new version
+// could not be told from the old one, so nothing is kept (local server, manual upload).
+function keepOffline(){
+    const stamped = /^[a-f0-9]{40,64}$/i.test(document.documentElement.dataset.release);
+    if(!navigator.serviceWorker) return;
+    if(!stamped){ offlineCopy().then(registration=>registration?.unregister()).catch(()=>{}); return; }
+    addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(error=>console.warn('offline copy',error)),{once:true});
+}
+const reached = (worker,...states)=>new Promise(resolve=>{
+    const check = ()=>{ if([...states,'redundant'].includes(worker.state)) resolve(); };
+    worker.addEventListener('statechange',check);
+    check();
+});
+const within = (delay,promise)=>Promise.race([promise,new Promise(resolve=>setTimeout(resolve,delay))]).catch(()=>{});
+const offlineCopy = async()=>navigator.serviceWorker?.getRegistration().catch(()=>null);
+// Downloads the copy of the next release while the page goes on with its own.
+// False keeps the page as it is: the next check tries again.
+let failedInstalls = 0;
+async function prepareRelease(){
+    const registration = await offlineCopy();
+    if(!registration) return;
+    await within(20000,registration.update());
+    const next = registration.installing;
+    if(!next) return;
+    await within(20000,reached(next,'installed','activated'));
+    if(next.state !== 'redundant') return;
+    if(++failedInstalls < 3) return false;
+    // A copy that never installs must not hold back the site: back to the network.
+    await registration.unregister();
+}
+// Only a few milliseconds: everything is already on the device.
+async function takeRelease(){
+    const next = (await offlineCopy())?.waiting;
+    if(!next) return;
+    next.postMessage('take-over');
+    await within(1500,reached(next,'activated'));
+}
+
 (async function initApp(){
     if(new URLSearchParams(window.location.search).get('diagnostic') === 'firebase'){
         await showFirebaseDiagnostic();
         return;
     }
-    watchRelease({
+    const release = watchRelease({
         current:document.documentElement.dataset.release,
-        ready:() => !taskSelection && !habitSelection && !taskDrag && !syncClient?.inFlight &&
-            !document.querySelector('.exporting, .is-scrubbing, dialog[open], [role="dialog"]:not(.hidden):not([hidden]):not([aria-hidden="true"]), .is-dragging, .note-tools:not([hidden]), .is-swipe-tracking') &&
-            !document.activeElement?.matches('input, textarea, [contenteditable=true]'),
-        reload:() => {
+        ready:releaseReady,
+        prepare:prepareRelease,
+        reload:async () => {
             try {
                 sessionStorage.setItem('hbtrk:resume',JSON.stringify({hash:location.hash,
                     mode:dayPage.classList.contains('hidden') ? expandedMonthMode : mobileDayMode,
                     month:expandedMonthKey, date:expandedMonthFocusDateKey}));
             } catch {}
+            await takeRelease();
             location.reload();
         }
     });
+    // Another tab has moved on to the next release: this one follows when it is free.
+    if(navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange',()=>release.check());
     bindDevice();
     launched = runLaunch({
         mark:document.getElementById('launchMark'),
@@ -6200,7 +6164,7 @@ function initLocalPreview(){
         target:() => headerEl.classList.contains('hidden') ? null : appTitle.querySelector('.brand-wordmark'),
         reveal:() => {
             if(dayPage.classList.contains('hidden')) return;
-            slidePage(dayHabitsList,dayTitle,0);
+            slidePage(dayHabitsList,dayTitle,0,false,true);
             if(phoneViewport.matches) dock.replay();
         }
     });
@@ -6221,15 +6185,19 @@ function initLocalPreview(){
         initLocalPreview();
         return;
     }
+    keepOffline();
+    openLocalCopy();
+    connecting = true;
     try {
         await initFirebaseAll();
     } catch(error){
-        console.error('initialization error', error);
-        setSyncStatus(navigator.onLine ? 'error' : 'offline');
+        connectionFailed(error);
+        if(initialSynced) return;
         document.documentElement.classList.remove('opening');
         headerEl?.classList.remove('hidden');
         homePage?.classList.remove('hidden');
-        homePage.innerHTML = '<div class="compact-empty"><strong>HBTRK ne peut pas démarrer.</strong><br>Vérifie ta connexion internet puis recharge la page.</div>';
-        showToast("Le service de synchronisation n'a pas pu démarrer.", 'error');
-    }
+        const report = recapNode('div',undefined,'compact-empty');
+        report.append(recapNode('strong',t('HBTRK ne peut pas démarrer.')),document.createElement('br'),t('Vérifie ta connexion internet puis recharge la page.'));
+        homePage.replaceChildren(report);
+    } finally { connecting = false; }
 })();

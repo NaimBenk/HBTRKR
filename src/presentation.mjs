@@ -1,7 +1,6 @@
 import { yearCount } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { move } from './motion.mjs';
 import { prepareEpisode, renderEpisode } from './episode.mjs';
 
 function el(tag,cls,text){

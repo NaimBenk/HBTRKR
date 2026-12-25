@@ -268,17 +268,14 @@ test('a habit invalidation updates every rendered date, not just the pressed but
     assert.deepEqual(calls,['2026-09-02','2026-09-05']);
 });
 
-test('inline streak labels and separate badges both change without replacing their DOM nodes',()=>{
-    const badge=node(['streak-badge','streak-badge--best']);
-    const row=node();row.querySelector=()=>badge;
-    const button=node(['habit-is-done','is-goal']);button.closest=()=>row;
+test('a streak label changes in place and both kinds of checks name their state',()=>{
+    const button=node(['habit-is-done','is-goal']);
     const label=node();const compact=node(['compact-habit']);compact.querySelector=()=>label;
     const {context:c}=fixture(['syncHabitToggleButtonState'],{computeStreakForHabit:()=>2,computeBestStreakCached:()=>5,
         t:key=>key,clamp3:value=>value,HABIT_STATUS:{DONE:'done',PENDING:'pending'}});
     c.data.completions['2026-09-02']={Lecture:'done'};
     c.syncHabitToggleButtonState(button,daily,'2026-09-02');
     c.syncHabitToggleButtonState(compact,daily,'2026-09-02',{isCompactMonth:true});
-    assert.equal(badge.textContent,'2/5');assert.equal(badge.classList.contains('streak-badge--best'),false);
     assert.equal(label.textContent,'2/5');assert.equal(compact.dataset.bestStreak,'false');
     assert.equal(button.attributes['aria-pressed'],'true');
     assert.match(button.attributes['aria-label'],/Objectif du mois · Lecture, Fait/);

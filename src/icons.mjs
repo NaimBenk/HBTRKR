@@ -10,7 +10,6 @@ const paths = {
     summit:'M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6',
     menu:'M4 6h16M4 12h16M4 18h16',
     sidebar:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM9 4v16',
-    swipe:'M3 12h18m-5-5 5 5-5 5M8 7l-5 5 5 5',
     expand:'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
     collapseSchedule:'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
     printer:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1',
@@ -31,7 +30,6 @@ const paths = {
     next:'m9 6 6 6-6 6',
     notes:'M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-4a2 2 0 0 1 2-2h4M8 8h8M8 12h5',
     add:'M12 5v14M5 12h14', edit:'m14.5 5.5 4 4M4 16l12.5-12.5a2.83 2.83 0 0 1 4 4L8 20l-5 1Z',
-    grip:'M9 5h.2M9 12h.2M9 19h.2M15 5h.2M15 12h.2M15 19h.2',
     up:'M12 20V4m-7 7 7-7 7 7', down:'M12 4v16m-7-7 7 7 7-7',
     merge:'M5 4v3c0 4 7 3 7 8v6M19 4v3c0 4-7 3-7 8m-4 2 4 4 4-4',
     copy:'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z',
@@ -48,7 +46,6 @@ export function icon(name){
     svg.classList.add('line-icon');
     const path = document.createElementNS(svg.namespaceURI,'path');
     path.setAttribute('d',paths[name]);
-    if(name === 'grip') path.setAttribute('stroke-width','3.4');
     svg.append(path);
     return svg;
 }

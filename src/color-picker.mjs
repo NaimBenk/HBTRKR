@@ -19,7 +19,7 @@ export function fromHsv(h,s,v){
     };
     return '#'+part(5)+part(3)+part(1);
 }
-export function recentColors(){
+function recentColors(){
     try { return JSON.parse(localStorage.getItem(recentKey)).filter(isHex).slice(0,7); } catch { return []; }
 }
 
@@ -153,7 +153,9 @@ export function pickColor(anchor,{value,t,input,change}){
     paint();
     panel.showPopover();
     const from = anchor.getBoundingClientRect(), width = panel.offsetWidth, height = panel.offsetHeight;
-    const left = Math.max(12,Math.min(innerWidth-width-12,from.left+from.width/2-width/2));
+    // In the top bar of a computer the panel ends where the bar ends.
+    const end = anchor.closest('#deskTools')?.getBoundingClientRect().right || innerWidth-12;
+    const left = Math.max(12,Math.min(end-width,from.left+from.width/2-width/2));
     const below = from.bottom+8+height < innerHeight-8 || from.top < height+16;
     const top = Math.max(12,Math.min(innerHeight-height-12,below ? from.bottom+8 : from.top-height-8));
     panel.style.left = left+'px';

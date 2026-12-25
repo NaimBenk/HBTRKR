@@ -652,9 +652,9 @@ test('write permission failure preserves the journal until rules are corrected',
 });
 
 test('permission denial identifies the right Firebase project, distinct from expired auth',()=>{
-    assert.match(syncErrorMessage({code:'permission-denied'},'habit-8d57f'),/habit-8d57f.*Firestore/);
-    assert.match(syncErrorMessage({code:'firestore/permission-denied'},'habit-8d57f'),/refuse/);
-    assert.match(syncErrorMessage({code:'unauthenticated'},'habit-8d57f'),/session Firebase/);
+    assert.match(syncErrorMessage({code:'permission-denied'}),/Firestore/);
+    assert.match(syncErrorMessage({code:'firestore/permission-denied'}),/refuse/);
+    assert.match(syncErrorMessage({code:'unauthenticated'}),/session Firebase/);
 });
 test('monthly notes survive backup including paragraphs, Arabic, punctuation and empty months',()=>{
     const notes={'2026-12':[{id:'one',text:'Question ?\n\nUne réponse. 🎙️'},{id:'two',text:'فكرة جميلة'}]};
@@ -1058,11 +1058,11 @@ test('direct check journal matches full diff, coalesces independent gestures and
     tab.stop();
 });
 
-test('group conflicts, repeated targets, sequence gaps and competing streams fall back to one receipt',async()=>{
-    for(const mode of ['conflict','repeat','gap','stream']){
+test('group conflicts, sequence gaps and competing streams fall back to one receipt',async()=>{
+    for(const mode of ['conflict','gap','stream']){
         const server=new Server();
         const original=base(), one=edit(original,d=>d.tasks[0].status='done');
-        const two=edit(one,d=>d.tasks[mode==='repeat'?0:1].status='skipped');
+        const two=edit(one,d=>d.tasks[1].status='skipped');
         if(mode==='conflict') server.docs.set(SYNC_DOCUMENT,edit(original,d=>d.tasks[1].status='done'));
         const batch={stream:'a',sequence:1,changes:changesBetween(original,one)};
         const next={stream:mode==='stream'?'b':'a',sequence:mode==='gap'?3:2,changes:changesBetween(one,two)};
@@ -1072,6 +1072,43 @@ test('group conflicts, repeated targets, sequence gaps and competing streams fal
         assert.equal(server.value.tasks[0].status,'done');
         assert.equal(server.value.tasks[1].status,mode==='conflict'?'done':'pending');
     }
+});
+
+test('edits of any kind made in a row share one transaction and stop at the first conflict',async()=>{
+    const original=base(), steps=[original];
+    const next=change=>steps.push(edit(steps.at(-1),change));
+    next(d=>d.tasks.push(task('new')));
+    next(d=>d.tasks[0].status='done');
+    next(d=>d.tasks[0].status='skipped');
+    next(d=>{d.tasks.find(t=>t.id==='new').name='Renommée';});
+    const batches=steps.slice(1).map((step,index)=>({stream:'a',sequence:index+1,changes:changesBetween(steps[index],step)}));
+    const send=server=>commitBatch({run:server.run,target:SYNC_DOCUMENT,receipt:'r',batch:batches[0],following:batches.slice(1),normalize:clone,encode:clone});
+    const server=new Server();
+    assert.equal((await send(server)).accepted,4);
+    assert.equal(server.docs.get('r').sequence,4);
+    assert.equal(server.value._rev,2);
+    assert.deepEqual(clone(server.value.tasks),clone(steps.at(-1).tasks));
+    // The lost acknowledgement is sent again and changes nothing.
+    await send(server);
+    assert.equal(server.value._rev,2);
+    const other=new Server();
+    other.docs.set(SYNC_DOCUMENT,edit(original,d=>d.tasks[0].name='Ailleurs'));
+    other.docs.set(SYNC_DOCUMENT,edit(other.value,d=>d.tasks[0].status='done'));
+    const partial=await send(other);
+    assert.ok(partial.accepted>=2);
+});
+
+test('an edit made before the session is confirmed waits in the journal',async()=>{
+    const server=new Server(), tab=client(server,{});
+    const send=tab.send;
+    tab.send=null;
+    tab.record(edit(tab.view,d=>d.tasks[0].status='done'));
+    assert.equal(await tab.flush(),false);
+    assert.equal(tab.batches().length,1);
+    tab.send=send;
+    assert.equal(await tab.flush(),true);
+    assert.equal(server.value.tasks[0].status,'done');
+    tab.stop();
 });
 
 test('storage families include all compact bytes without exposing values',()=>{

@@ -374,18 +374,26 @@ export function isCheck(change){
 }
 
 // A receipt may advance past multiple edits only when every edit succeeded.
-// Never cross another tab, a sequence gap, an undo of the same field or a structural edit.
-function independentChecks(first,following){
-    const changes=[], seen=new Set();
+// Never cross another tab or a sequence gap. Neighbouring independent checks are
+// applied in one pass; any other edit gets its own, on top of the previous ones.
+function groupedChanges(first,following){
+    const groups=[];
+    let seen=null, count=0;
     for(const entry of [first,...following.slice(0,19)]){
-        if(entry.stream!==first.stream || entry.sequence!==first.sequence+changes.length ||
-            entry.changes.length!==1 || !isCheck(entry.changes[0])) break;
-        const change=entry.changes[0], key=change.table+'/'+change.id;
-        if(seen.has(key)) break;
-        seen.add(key);
-        changes.push(change);
+        if(entry.stream!==first.stream || entry.sequence!==first.sequence+count) break;
+        const change=entry.changes[0], key=change?.table+'/'+change?.id;
+        const check=entry.changes.length===1 && isCheck(change);
+        if(check && seen && !seen.has(key)){
+            seen.add(key);
+            groups.at(-1).changes.push(change);
+            groups.at(-1).count++;
+        } else {
+            seen=check ? new Set([key]) : null;
+            groups.push({changes:[...entry.changes],count:1});
+        }
+        count++;
     }
-    return changes;
+    return groups;
 }
 
 export async function commitBatch({ run, target, receipt, batch, following=[], normalize, encode = encodeDocument, deleteField }){
@@ -394,25 +402,37 @@ export async function commitBatch({ run, target, receipt, batch, following=[], n
         if(!snapshot.exists()) throw new Error('sync-document-missing');
         const remote = snapshot.data();
         if(!supportsDocument(remote)) throw new Error('unsupported-sync-version');
-        if((acknowledgement.data()?.sequence || 0) >= batch.sequence) return { data:remote,
-            conflicts:acknowledgement.data()?.sequence === batch.sequence ? acknowledgement.data().conflicts || [] : [] };
+        const receipted = acknowledgement.data()?.sequence || 0;
+        if(receipted >= batch.sequence){
+            const conflicts = acknowledgement.data().conflicts || [];
+            if(receipted === batch.sequence) return {data:remote,conflicts};
+            // A lost answer: every batch the receipt covers leaves the journal at once. The last
+            // one is asked again when it had conflicts, so that they are still reported.
+            const covered = groupedChanges(batch,following).reduce((sum,group)=>sum+group.count,0);
+            return {data:remote,conflicts:[],accepted:Math.min(covered,receipted-batch.sequence+(conflicts.length ? 0 : 1))};
+        }
         const baseline = normalize(remote);
-        function prepare(changes){
-            const result=applyChanges(baseline,changes);
-            if(equal(baseline,result.data)) return {data:remote,conflicts:result.conflicts};
-            const data=encode({...remote,...result.data,_syncVersion:SYNC_VERSION,
+        function prepare(next,conflicts=[]){
+            if(equal(baseline,next)) return {data:remote,conflicts};
+            const data=encode({...remote,...next,_syncVersion:SYNC_VERSION,
                 _writerVersion:WRITER_VERSION,_rev:(remote._rev || 0)+1});
             // Another device may have filled the calendar since local admission.
             if(exceedsBudget(data,remote)) return {data:remote,conflicts:[{reason:'calendar-full'}]};
-            return {data,conflicts:result.conflicts};
+            return {data,conflicts};
         }
-        const checks=independentChecks(batch,following);
-        let count=Math.max(1,checks.length);
-        let result=prepare(count>1 ? checks : batch.changes);
-        if(count>1 && result.conflicts.length){
-            // Preserve per-gesture conflict attribution, including quota rejection.
+        // Stop at the first conflict: its own transaction records it for its gesture.
+        let count=0, view=baseline;
+        for(const group of groupedChanges(batch,following)){
+            const step=applyChanges(view,group.changes);
+            if(step.conflicts.length) break;
+            view=step.data;
+            count+=group.count;
+        }
+        let result=count>1 && prepare(view);
+        if(!result || result.conflicts.length){
             count=1;
-            result=prepare(batch.changes);
+            const single=applyChanges(baseline,batch.changes);
+            result=prepare(single.data,single.conflicts);
         }
         let {data,conflicts}=result;
         if(data!==remote) transaction.update(target,documentPatch(remote,data,equal,deleteField));

@@ -2,6 +2,46 @@ import { readPrayer } from './prayer.mjs';
 export const preferenceKey = 'hbtrk:appearance';
 export const languages = { fr:'fr-FR', en:'en-GB', ar:'ar', es:'es-ES' };
 const translations = new Map([
+    ['Saisir un nom','Enter a name','أدخل اسمًا','Escribe un nombre'],
+    ['HBTRK — revenir à l’accueil','HBTRK — back to home','HBTRK — العودة إلى الرئيسية','HBTRK — volver al inicio'],
+    ['Changer la couleur du jour','Change the day’s colour','تغيير لون اليوم','Cambiar el color del día'],
+    ["Ce fichier dépasse la taille maximale de 8 Mo.","This file is larger than the 8 MB limit.","هذا الملف يتجاوز الحد الأقصى وهو 8 ميغابايت.","Este archivo supera el tamaño máximo de 8 MB."],
+    ["Cette sauvegarde provient d’une version plus récente de HBTRK.","This backup comes from a newer version of HBTRK.","هذه النسخة الاحتياطية من إصدار أحدث من HBTRK.","Esta copia proviene de una versión más reciente de HBTRK."],
+    ["Impossible de lire ce fichier. Vérifie qu’il s’agit bien d’un export HBTRK.","This file can’t be read. Check that it is an HBTRK export.","تعذّرت قراءة هذا الملف. تأكّد من أنه مُصدَّر من HBTRK.","No se puede leer este archivo. Comprueba que sea una exportación de HBTRK."],
+    ["Ton calendrier s’affichera dès que ses données seront accessibles. Un échec de connexion ne signifie pas que tes habitudes ou tes tâches ont été supprimées.","Your calendar will appear as soon as its data can be reached. A failed connection does not mean your habits or tasks were deleted.","سيظهر تقويمك فور توفّر بياناته. فشل الاتصال لا يعني أن عاداتك أو مهامك حُذفت.","Tu calendario aparecerá en cuanto se pueda acceder a sus datos. Un fallo de conexión no significa que se hayan borrado tus hábitos o tareas."],
+    ["Toutes les modifications ont été confirmées par le serveur.","The server has confirmed every change.","أكّد الخادم جميع التعديلات.","El servidor ha confirmado todos los cambios."],
+    ["Changements enregistrés sur cet appareil, en attente du serveur.","Changes saved on this device, waiting for the server.","التغييرات محفوظة على هذا الجهاز في انتظار الخادم.","Cambios guardados en este dispositivo, a la espera del servidor."],
+    ["Hors ligne. Les changements seront envoyés automatiquement à la reconnexion.","Offline. Changes will be sent automatically once you are back online.","غير متصل. ستُرسَل التغييرات تلقائيًا عند عودة الاتصال.","Sin conexión. Los cambios se enviarán automáticamente al reconectar."],
+    ["Synchronisation interrompue. Les changements restent sur cet appareil et seront retentés.","Sync interrupted. Changes stay on this device and will be retried.","توقّفت المزامنة. تبقى التغييرات على هذا الجهاز وستُعاد المحاولة.","Sincronización interrumpida. Los cambios siguen en este dispositivo y se reintentarán."],
+    ["Synchronisation interrompue","Sync interrupted","توقّفت المزامنة","Sincronización interrumpida"],
+    ["Vérification de la version serveur…","Checking the server version…","جارٍ التحقق من نسخة الخادم…","Comprobando la versión del servidor…"],
+    ["Des modifications concurrentes ont été conservées. Appuie pour les exporter.","Conflicting changes were kept. Tap to export them.","حُفظت تعديلات متعارضة. اضغط لتصديرها.","Se conservaron cambios en conflicto. Toca para exportarlos."],
+    ["Le changement n’a pas pu être conservé localement. Libère de l’espace puis réessaie.","The change could not be kept on this device. Free some space and try again.","تعذّر حفظ التغيير على الجهاز. أفرغ بعض المساحة ثم أعد المحاولة.","No se pudo guardar el cambio en el dispositivo. Libera espacio y vuelve a intentarlo."],
+    ["Modification non enregistrée : stockage local indisponible.","Change not saved: storage on this device is unavailable.","لم يُحفظ التعديل: التخزين المحلي غير متاح.","Cambio no guardado: el almacenamiento local no está disponible."],
+    ["Une tâche sélectionnée a été supprimée sur un autre appareil.","A selected task was deleted on another device.","حُذفت مهمة محدّدة على جهاز آخر.","Una tarea seleccionada se eliminó en otro dispositivo."],
+    ["Une tâche sélectionnée a déjà été déplacée sous une autre tâche.","A selected task was already moved under another task.","نُقلت مهمة محدّدة بالفعل تحت مهمة أخرى.","Una tarea seleccionada ya se movió debajo de otra."],
+    ["La tâche parente a été supprimée sur un autre appareil.","The parent task was deleted on another device.","حُذفت المهمة الرئيسية على جهاز آخر.","La tarea principal se eliminó en otro dispositivo."],
+    ["La tâche parente a changé de jour ou est devenue une sous-tâche.","The parent task changed day or became a subtask.","تغيّر يوم المهمة الرئيسية أو أصبحت مهمة فرعية.","La tarea principal cambió de día o pasó a ser una subtarea."],
+    ["Une modification concurrente a été détectée.","A conflicting change was detected.","اكتُشف تعديل متعارض.","Se detectó un cambio en conflicto."],
+    ["Clique sur « À vérifier » pour exporter le conflit.","Press “Needs review” to export the conflict.","اضغط على «يحتاج إلى مراجعة» لتصدير التعارض.","Pulsa «Por revisar» para exportar el conflicto."],
+    ["Le stockage local est indisponible. Aucune donnée serveur n’a été remplacée.","Storage on this device is unavailable. No server data was replaced.","التخزين المحلي غير متاح. لم تُستبدل أي بيانات على الخادم.","El almacenamiento local no está disponible. No se reemplazó ningún dato del servidor."],
+    ["Impossible d’ouvrir le stockage local. Vérifie l’espace disponible puis recharge HBTRK.","Storage on this device can’t be opened. Check the free space, then reload HBTRK.","تعذّر فتح التخزين المحلي. تحقّق من المساحة المتاحة ثم أعد تحميل HBTRK.","No se puede abrir el almacenamiento local. Comprueba el espacio libre y recarga HBTRK."],
+    ["HBTRK ne peut pas démarrer.","HBTRK can’t start.","تعذّر تشغيل HBTRK.","HBTRK no puede iniciarse."],
+    ["Vérifie ta connexion internet puis recharge la page.","Check your internet connection, then reload the page.","تحقّق من اتصالك بالإنترنت ثم أعد تحميل الصفحة.","Comprueba tu conexión a internet y recarga la página."],
+    ["Le stockage local est plein. Exporte une sauvegarde.","Storage on this device is full. Export a backup.","التخزين المحلي ممتلئ. صدّر نسخة احتياطية.","El almacenamiento local está lleno. Exporta una copia."],
+    ["Le serveur tarde à répondre. Les changements restent enregistrés sur cet appareil.","The server is slow to answer. Changes stay saved on this device.","الخادم يتأخر في الرد. تبقى التغييرات محفوظة على هذا الجهاز.","El servidor tarda en responder. Los cambios siguen guardados en este dispositivo."],
+    ["Le serveur refuse l’accès à tes données. Tes changements restent sur cet appareil. Vérifie les règles Firestore puis réessaie.","The server refuses access to your data. Your changes stay on this device. Check the Firestore rules, then retry.","يرفض الخادم الوصول إلى بياناتك. تبقى تغييراتك على هذا الجهاز. تحقّق من قواعد Firestore ثم أعد المحاولة.","El servidor deniega el acceso a tus datos. Tus cambios siguen en este dispositivo. Revisa las reglas de Firestore y reintenta."],
+    ["La session Firebase a expiré. Reconnecte-toi au même compte ; les changements locaux en attente sont conservés.","Your session has expired. Sign in to the same account again; waiting changes are kept.","انتهت جلستك. سجّل الدخول إلى الحساب نفسه؛ التغييرات المعلّقة محفوظة.","Tu sesión ha caducado. Vuelve a entrar en la misma cuenta; los cambios pendientes se conservan."],
+    ["Le document de synchronisation est introuvable sur le serveur. La copie locale est conservée : ne réimporte pas une sauvegarde pour contourner cette erreur.","The synced document is missing on the server. The copy on this device is kept: do not import a backup to work around this error.","مستند المزامنة غير موجود على الخادم. النسخة المحلية محفوظة: لا تستورد نسخة احتياطية لتجاوز هذا الخطأ.","No se encuentra el documento sincronizado en el servidor. Se conserva la copia local: no importes una copia para evitar este error."],
+    ["Cette version des données nécessite une mise à jour de HBTRK. Recharge la page sans effacer les données du site.","This data needs a newer HBTRK. Reload the page without clearing the site data.","تتطلب هذه البيانات تحديث HBTRK. أعد تحميل الصفحة دون مسح بيانات الموقع.","Estos datos requieren actualizar HBTRK. Recarga la página sin borrar los datos del sitio."],
+    ["Le quota Firebase du jour est atteint. Tes changements restent sur cet appareil et partiront automatiquement après la remise à zéro du quota.","Today’s server quota is used up. Your changes stay on this device and will be sent once it resets.","استُنفدت حصة الخادم لليوم. تبقى تغييراتك على هذا الجهاز وستُرسَل بعد إعادة ضبطها.","Se alcanzó la cuota diaria del servidor. Tus cambios siguen en este dispositivo y se enviarán cuando se restablezca."],
+    ["Le serveur est temporairement inaccessible. Les changements locaux sont conservés et l’envoi sera retenté automatiquement.","The server can’t be reached for now. Your changes are kept and will be sent again automatically.","الخادم غير متاح مؤقتًا. تغييراتك محفوظة وستُعاد محاولة الإرسال تلقائيًا.","El servidor no está accesible por ahora. Tus cambios se conservan y el envío se reintentará automáticamente."],
+    ["Chargement de ton calendrier…","Loading your calendar…","جارٍ تحميل تقويمك…","Cargando tu calendario…"],
+    ["Stockage rempli à {n} %. Exporte une sauvegarde, puis supprime d’anciennes tâches.","Storage is {n}% full. Export a backup, then delete old tasks.","امتلأ التخزين بنسبة {n}٪. صدّر نسخة احتياطية ثم احذف المهام القديمة.","Almacenamiento al {n} %. Exporta una copia y elimina tareas antiguas."],
+    ["iPhone et iPad (Safari)","iPhone and iPad (Safari)","آيفون وآيباد (سفاري)","iPhone y iPad (Safari)"],
+    ["Appuie sur le bouton de partage de Safari, puis choisis « Sur l’écran d’accueil ».","Tap Safari’s share button, then choose “Add to Home Screen”.","اضغط على زر المشاركة في سفاري ثم اختر «إضافة إلى الشاشة الرئيسية».","Toca el botón de compartir de Safari y elige «Añadir a pantalla de inicio»."],
+    ["Utilise le bouton d’installation du navigateur, ou télécharge l’application :","Use your browser’s install button, or download the app:","استخدم زر التثبيت في المتصفح أو نزّل التطبيق:","Usa el botón de instalación del navegador o descarga la aplicación:"],
+    ["Télécharger l’APK","Download the APK","تنزيل ملف APK","Descargar el APK"],
     ['Objectifs','Goals','الأهداف','Objetivos'],
     ['Objectifs atteints','Goals achieved','الأهداف المحققة','Objetivos logrados'],
     ['Aucun objectif pour cette année.','No goals for this year.','لا توجد أهداف لهذه السنة.','No hay objetivos para este año.'],
@@ -71,12 +111,10 @@ const translations = new Map([
     ['Relevé d’heures','Timesheet','كشف الساعات','Registro de horas'],
     ['Imprimer / PDF','Print / PDF','طباعة / PDF','Imprimir / PDF'],
     ['Partager','Share','مشاركة','Compartir'],
-    ['Tous','All','الكل','Todos'],
     ['Tous les jours','All days','كل الأيام','Todos los días'],
     ['Jours travaillés','Days worked','أيام العمل','Días trabajados'],
     ['Pause','Break','استراحة','Pausa'],
     ['Total','Total','المجموع','Total'],
-    ['Maintiens puis glisse pour choisir les horaires.','Hold and drag to select times.','اضغط مطولاً واسحب لاختيار الوقت.','Mantén pulsado y arrastra para elegir las horas.'],
     ["Ordre des emplois","Job order","ترتيب الوظائف","Orden de empleos"],
     ["Planning","Schedule","الجدول","Horario"],
     ["Remplacer les données actuelles par cette sauvegarde ?","Replace the current data with this backup?","هل تريد استبدال البيانات الحالية بهذه النسخة الاحتياطية؟","¿Reemplazar los datos actuales con esta copia de seguridad?"],
@@ -84,7 +122,6 @@ const translations = new Map([
     ["Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.","On mobile, slide the wheel to switch modes or tap it to see the list.","في الهاتف، اسحب العجلة لتغيير الوضع أو اضغط عليها لعرض القائمة.","En el móvil, desliza la rueda para cambiar de modo o tócala para ver la lista."],
     ["Ajouter un pointage","Add shift","إضافة دوام","Añadir fichaje"],
     ["Modifier le pointage","Edit shift","تعديل الدوام","Editar fichaje"],
-    ["Pointer l’arrivée","Clock in","تسجيل الدخول","Fichar entrada"],
     ["Pointer la sortie","Clock out","تسجيل الخروج","Fichar salida"],
     ["Pointages","Shifts","الدوام","Fichajes"],
     ["Aucun pointage.","No shifts.","لا توجد سجلات.","Sin fichajes."],
@@ -103,7 +140,6 @@ const translations = new Map([
     ["Pause (min)","Break (min)","استراحة (د)","Pausa (min)"],
     ["Sortie le lendemain","Ends the next day","الخروج في اليوم التالي","Salida al día siguiente"],
     ["Salaire","Salary","الراتب","Salario"],
-    ["Ajoute un emploi et ses tarifs pour calculer ta paye.","Add a job and its hourly rates to calculate your pay.","أضف عملاً وأجره بالساعة لحساب راتبك.","Añade un empleo y sus tarifas para calcular tu sueldo."],
     ["Vérifie les horaires et les valeurs.","Check the times and values.","تحقق من الأوقات والقيم.","Comprueba las horas y los valores."],
     ["Modification sur un autre appareil. Rouvre le formulaire.","Changed on another device. Reopen the form.","تغير على جهاز آخر. أعد فتح النموذج.","Cambio en otro dispositivo. Vuelve a abrir el formulario."],
     ["Nom requis","Name required","الاسم مطلوب","Nombre obligatorio"],
@@ -113,14 +149,12 @@ const translations = new Map([
     ["Activité","Activity","النشاط","Actividad"],
     ["Début","Start","البداية","Inicio"],
     ["Fin","End","النهاية","Fin"],
-    ["Fin de répétition (facultatif)","Repeat until (optional)","نهاية التكرار (اختياري)","Repetir hasta (opcional)"],
-    ["La série commence à la date choisie. Les modifications concernent toute la série.","Repeats from the selected date. Changes apply to the whole series.","تبدأ السلسلة من التاريخ المختار. تنطبق التغييرات على كل السلسلة.","Se repite desde la fecha seleccionada. Los cambios afectan a toda la serie."],
+    
     ["Choisis au moins un jour.","Pick at least one day.","اختر يوماً واحداً على الأقل.","Elige al menos un día."],
     ['Agrandir le planning','Expand schedule','توسيع الجدول','Ampliar horario'],
     ['Réduire le planning','Restore schedule size','استعادة حجم الجدول','Restaurar tamaño del horario'],
     ["Jour","Day","يوم","Día"],
-    ["Semaine précédente","Previous week","الأسبوع السابق","Semana anterior"],
-    ["Semaine suivante","Next week","الأسبوع التالي","Semana siguiente"],
+    
     ['Temporaire','Temporary','مؤقت','Temporal'],
     ['Notes temporaires','Temporary notes','ملاحظات مؤقتة','Notas temporales'],
     ['Aucune note temporaire.','No temporary notes.','لا توجد ملاحظات مؤقتة.','No hay notas temporales.'],
@@ -169,11 +203,9 @@ const translations = new Map([
     ['Nouvelles habitudes quotidiennes','New daily habits','عادات يومية جديدة','Nuevos hábitos diarios'],
     ['Une habitude par ligne, à partir d’aujourd’hui.','One per line, starting today.','عادة واحدة في كل سطر، بدءًا من اليوم.','Una por línea, a partir de hoy.'],
     ['Limite chaque nom à 200 caractères.','Use up to 200 characters per name.','الحد الأقصى للاسم 200 حرف.','Usa hasta 200 caracteres por nombre.'],
-    ['Cette habitude existe déjà en dehors de ce mois.','This habit already exists outside this month.','هذه العادة موجودة بالفعل خارج هذا الشهر.','Este hábito ya existe fuera de este mes.'],
     ['Retirer des objectifs','Remove from goals','إزالة من الأهداف','Quitar de los objetivos'],
     ['Objectif du mois','Monthly goal','هدف الشهر','Objetivo del mes'],
     ['Objectif du mois de départ','Goal for the starting month','هدف شهر البداية','Objetivo del mes de inicio'],
-    ['Suivi des objectifs','Goal progress','تقدّم الأهداف','Progreso de objetivos'],
     ['Nom modifié sur un autre appareil.','Name changed on another device.','تغيّر الاسم على جهاز آخر.','Nombre modificado en otro dispositivo.'],
     ['Ancienne version détectée. Exporte la copie précédente via « À vérifier ».','Older version detected. Export the previous copy using “Needs review”.','تم اكتشاف إصدار قديم. صدّر النسخة السابقة عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia previa desde «Por revisar».'],
     ['Ancienne version détectée. Exporte la copie locale de tes notes via « À vérifier ».','Older version detected. Export your local notes using “Needs review”.','تم اكتشاف إصدار قديم. صدّر نسخة ملاحظاتك المحلية عبر «يحتاج إلى مراجعة».','Versión anterior detectada. Exporta la copia local de tus notas desde «Por revisar».'],
@@ -211,18 +243,14 @@ const translations = new Map([
     ['Ajoute une note avec +. Tu peux vider ce carnet en une fois.','Add a note with +. You can clear this notebook all at once.','أضف ملاحظة باستخدام +. يمكنك مسح هذا الدفتر دفعة واحدة.','Añade una nota con +. Puedes vaciar este cuaderno de una vez.'],
     ['Pour créer un créneau, touche une heure ou maintiens et fais glisser.','Select a time or press and drag to create a time slot.','اختر وقتًا أو اضغط مطوّلًا واسحب لإنشاء فترة.','Elige una hora o mantén pulsado y arrastra para crear una franja.'],
     ['Afficher tous les jours','Show all days','عرض كل الأيام','Mostrar todos los días'],
-    ['Abandonner les modifications ?','Discard changes?','تجاهل التغييرات؟','¿Descartar los cambios?'],
-    ['Abandonner','Discard','تجاهل','Descartar'],
-    ['Réorganiser','Reorder','إعادة الترتيب','Reordenar'],
+    
     ['Monter','Move up','تحريك لأعلى','Subir'],['Descendre','Move down','تحريك لأسفل','Bajar'],
-    ['Position','Position','الموضع','Posición'],
     ['Cette note a changé ailleurs. Copie ton texte avant de rouvrir la note.','This note changed elsewhere. Copy your text before reopening it.','تغيّرت الملاحظة على جهاز آخر. انسخ نصك قبل إعادة فتحها.','La nota cambió en otro dispositivo. Copia el texto antes de volver a abrirla.'],
     ['Enregistrement impossible. Garde une copie du texte et réessaie.','Could not save. Copy your text and try again.','تعذّر الحفظ. انسخ النص وأعد المحاولة.','No se pudo guardar. Copia el texto y vuelve a intentarlo.'],
     ['Stockage presque plein. Exporte une sauvegarde avant de libérer de la place.','Storage almost full. Export a backup before freeing space.','التخزين شبه ممتلئ. صدّر نسخة قبل تحرير المساحة.','Queda poco espacio. Exporta una copia antes de liberar espacio.'],
     ['Rythme','Rhythm','الإيقاع','Ritmo'], ['Détail','Details','التفاصيل','Detalle'],
     ['Marquer comme important','Mark as important','وضع علامة مهم','Marcar como importante'],
     ['Supprimer à partir de cette date','Remove from this date','حذف من هذا التاريخ','Eliminar desde esta fecha'],
-    ['Glisser à droite pour supprimer','Swipe right to delete','اسحب لليمين للحذف','Desliza a la derecha para eliminar'],
     ['Aucune note pour cette période. Ajoute une réflexion depuis le volet Notes du calendrier.','No notes for this period. Add a reflection in the Notes tab of the calendar.','لا ملاحظات لهذه الفترة. أضف تأملاً من تبويب الملاحظات في التقويم.','No hay notas de este período. Añade una reflexión en la pestaña Notas del calendario.'],
     ['Aucune donnée pour cette période.','No data for this period.','لا توجد بيانات لهذه الفترة.','No hay datos de este período.'],
     ['Piste de réflexion','Food for thought','للتفكير','Para reflexionar'],['Piste suivante','Next prompt','الفكرة التالية','Siguiente idea'],
@@ -260,7 +288,7 @@ const translations = new Map([
     ['Raté','Missed','لم يتم','No hecho'], ['À faire','To do','للقيام به','Pendiente'],
     ['Fait','Done','تمّ','Hecho'], ['Non fait','Missed','لم يتم','No hecho'],
     ['Importer','Import','استيراد','Importar'], ['Exporter','Export','تصدير','Exportar'],
-    ["Installer l’application",'Install app','تثبيت التطبيق','Instalar aplicación'],
+    ['Installer l’application','Install the app','تثبيت التطبيق','Instalar la aplicación'],
     ['Soutenir HBTRK','Support HBTRK','ادعم HBTRK','Apoyar HBTRK'],
     ['Contactez-moi','Contact me','تواصل معي','Contáctame'], ['Se déconnecter','Sign out','تسجيل الخروج','Cerrar sesión'],
     ['Objectifs du mois','Monthly goals','أهداف الشهر','Objetivos del mes'],
@@ -311,13 +339,11 @@ const translations = new Map([
     ['Habitudes par jour de la semaine','Habits by weekday','العادات حسب أيام الأسبوع','Hábitos por día de la semana'],
     ['Après une habitude manquée, à quelle fréquence l’as-tu validée dès la prochaine occasion prévue ?','After missing a habit, how often did you complete it at the next scheduled opportunity?','عندما تفوتك عادة، كم مرة أنجزتها في الموعد التالي مباشرة؟','Tras omitir un hábito, ¿con qué frecuencia lo completaste en la siguiente ocasión programada?'],
     ['Intervalle en jours','Interval in days','الفاصل بالأيام','Intervalo en días'], ['Jour du mois','Day of month','يوم الشهر','Día del mes'],
-    ['Navigation','Navigation','التنقل','Navegación'], ['Données','Data','البيانات','Datos'],
-    ['Préférences','Preferences','التفضيلات','Preferencias'],
+    ['Données','Data','البيانات','Datos'],
     ['pts','pp','نقطة','pp'], ['validations','completed','مرة مكتملة','completadas'],
     ['Habitudes réalisées','Habits completed','العادات المنجزة','Hábitos cumplidos'],
     ['Jours complets','Perfect days','أيام مكتملة','Días completos'],
     ['Toutes les habitudes','All habits done','كل العادات','Todos los hábitos'],
-    ['Objectifs évalués','Reviewed goals','أهداف مقيّمة','Objetivos evaluados'],
     ['À évaluer','Awaiting review','بانتظار التقييم','Sin evaluar'],
     ['à évaluer','awaiting review','بانتظار التقييم','sin evaluar'],
     ['Habitudes par jour','Daily habit completion','نسبة الإنجاز اليومية','Hábitos por día'],
@@ -393,7 +419,6 @@ const translations = new Map([
     ['Studio OBS','OBS Studio','استوديو OBS','Estudio OBS'],
     ['Enregistré','Saved','تم الحفظ','Guardado'],
     ['Épisode','Episode','الحلقة','Episodio'],
-    ['Tout est facultatif. Seuls les champs remplis seront affichés.','All fields are optional. Only completed fields will appear.','كل الحقول اختيارية. ستظهر الحقول المعبأة فقط.','Todo es opcional. Solo se mostrarán los campos completados.'],
     ['Lancer l’émission','Start episode','بدء الحلقة','Iniciar episodio'],
     ['État d’esprit','Mood','الحالة النفسية','Estado de ánimo'],
     ['Études','Studies','الدراسة','Estudios'],
@@ -410,17 +435,13 @@ const translations = new Map([
     ['Revenus','Income','الدخل','Ingresos'],
     ['Dépenses','Expenses','المصاريف','Gastos'],
     ['À améliorer','What to improve','ما أريد تحسينه','Qué mejorar'],
-    ['Objectifs du mois prochain','Next month’s goals','أهداف الشهر القادم','Objetivos del próximo mes'],
     ['Une habitude par ligne, à partir du premier jour du mois.','One habit per line, starting on the first day of the month.','عادة واحدة في كل سطر، بدءًا من أول يوم من الشهر.','Un hábito por línea, desde el primer día del mes.'],
     ['Mental','Mindset','الحالة الذهنية','Mentalidad'],
     ['Comparaisons','Comparisons','المقارنات','Comparaciones'],
-    ['Anecdotes','Stories','مواقف الشهر','Anécdotas'],
-    ['Réflexions','Reflections','تأملات','Reflexiones'],
+    
     ['Projection','Looking ahead','نظرة للمستقبل','Proyección'],
-    ['Comment je me sens ce mois-ci ?','How do I feel this month?','كيف أشعر هذا الشهر؟','¿Cómo me siento este mes?'],
-    ['Qu’est-ce qui a changé ce mois-ci ?','What changed this month?','ما الذي تغير هذا الشهر؟','¿Qué ha cambiado este mes?'],
-    ['Quels moments ai-je envie de retenir ?','Which moments do I want to remember?','ما اللحظات التي أريد تذكرها؟','¿Qué momentos quiero recordar?'],
-    ['Qu’est-ce que ce mois m’a appris ?','What did I learn this month?','ماذا تعلمت هذا الشهر؟','¿Qué he aprendido este mes?'],
+    
+    
     ['Que vais-je faire différemment le mois prochain ?','What will I do differently next month?','ماذا سأفعل بشكل مختلف الشهر القادم؟','¿Qué haré de otra manera el próximo mes?'],
     ['Bilan annuel','Yearly recap','ملخص السنة','Resumen anual'],
     ['Télécharger PNG','Download PNG','تنزيل PNG','Descargar PNG'], ['Présentation','Presentation','عرض تقديمي','Vista de presentación'],
@@ -435,13 +456,11 @@ const translations = new Map([
     ['Objectifs réussis','Goals met','الأهداف المحققة','Objetivos logrados'],
     ['À revoir','To review','للمراجعة','Por revisar'], ['Bilan des objectifs','Goal review','مراجعة الأهداف','Revisión de objetivos'],
     ['Poursuivre le mois suivant','Continue next month','المتابعة الشهر المقبل','Continuar el próximo mes'],
-    ['Un objectif par ligne.','One goal per line.','هدف واحد في كل سطر.','Un objetivo por línea.'],
     ['Plus tard','Later','لاحقًا','Más tarde'], ['Aucun objectif','No goals','لا توجد أهداف','Sin objetivos'],
     ['Aucune réussite pour le moment.','No achievements yet.','لا توجد إنجازات بعد.','Aún no hay logros.'],
     ['Trois mois consécutifs réussis','Three successful months in a row','ثلاثة أشهر ناجحة متتالية','Tres meses consecutivos logrados'],
     ['Aucune habitude planifiée','No habits scheduled','لا توجد عادات مجدولة','No hay hábitos programados'],
-    ['Comparaison avec les deux mois précédents','Compared with the previous two months','مقارنة بالشهرين السابقين','Comparación con los dos meses anteriores'],
-    ['Record','Personal best','أفضل نتيجة','Récord'], ['Terminé','Completed','مكتمل','Completado'],
+    
     ['Aperçu local','Local preview','معاينة محلية','Vista previa local'],
     ['Sauvegardé','Saved','تم الحفظ','Guardado'], ['Sauvegarde…','Saving…','جارٍ الحفظ…','Guardando…'],
     ['Connexion…','Connecting…','جارٍ الاتصال…','Conectando…'],
@@ -453,7 +472,6 @@ const translations = new Map([
     ['Calendrier annuel','Year calendar','التقويم السنوي','Calendario anual'],
     ['Actions sur la sélection','Selection actions','إجراءات التحديد','Acciones de selección'],
     ['Appuyer pour changer le statut','Tap to change status','اضغط لتغيير الحالة','Pulsa para cambiar el estado'],
-    ['Glisser à gauche pour marquer, à droite pour supprimer','Swipe left to flag, right to delete','اسحب لليسار للتمييز ولليمين للحذف','Desliza a la izquierda para marcar y a la derecha para borrar'],
     ['Maintenir pour sélectionner','Hold to select','اضغط مطولًا للتحديد','Mantén pulsado para seleccionar'],
     ['Une tâche par ligne. « . » pour un titre, « - » et « -- » pour deux niveaux de sous-tâches.','One task per line. Use “.” for headings, “-” and “--” for two levels of subtasks.','مهمة واحدة في كل سطر. «.» للعنوان و«-» و«--» لمستويين من المهام الفرعية.','Una tarea por línea. «.» para títulos, «-» y «--» para dos niveles de subtareas.'],
     ['Une ligne vide crée une séparation.','An empty line adds a divider.','السطر الفارغ يضيف فاصلًا.','Una línea vacía añade un separador.'],
@@ -511,7 +529,6 @@ const translations = new Map([
     ['Indique un nombre entier de jours supérieur à zéro.','Enter a positive whole number of days.','أدخل عدداً صحيحاً موجباً من الأيام.','Indica un número entero positivo de días.'],
     ['Choisis un jour entre 1 et 31.','Choose a day from 1 to 31.','اختر يوماً من 1 إلى 31.','Elige un día entre el 1 y el 31.'],
     ['Vérifie le nom et la date de début.','Check the name and start date.','تحقق من الاسم وتاريخ البدء.','Comprueba el nombre y la fecha de inicio.'],
-    ['Chaque semaine','Every week','كل أسبوع','Cada semana'], ['Chaque mois','Every month','كل شهر','Cada mes'],
     ['Réessayer','Retry','إعادة المحاولة','Reintentar'], ['Connexion à tes données','Connecting to your data','الاتصال ببياناتك','Conectando con tus datos'],
     ['Les objectifs ont changé sur un autre appareil. Rouvre le formulaire.','Goals changed on another device. Reopen this form.','تغيّرت الأهداف على جهاز آخر. أعد فتح النموذج.','Los objetivos cambiaron en otro dispositivo. Vuelve a abrir el formulario.'],
     ['Impossible d’enregistrer. Rouvre le formulaire pour réessayer.','Could not save. Reopen this form to try again.','تعذّر الحفظ. أعد فتح النموذج للمحاولة مجددًا.','No se pudo guardar. Vuelve a abrir el formulario para intentarlo de nuevo.'],
@@ -534,7 +551,7 @@ const hsl = (h,s,l)=>'#'+[0,8,4].map(n=>{
 }).join('');
 const light = hex=>hex.slice(1).match(/../g).map(part=>parseInt(part,16)/255)
     .map(n=>n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
-export function contrast(a,b){
+function contrast(a,b){
     const [low,high] = [light(a),light(b)].sort((x,y)=>x-y);
     return (high+.05)/(low+.05);
 }
@@ -554,14 +571,14 @@ function freeColors(hex){
     };
 }
 export const statusColors = value => colorPalettes[value] || freeColors(value);
-export const contentModes = ['badging','schedule','habits','tasks','notes'];
+const contentModes = ['badging','schedule','habits','tasks','notes'];
 // The first of each list is the one a new device starts with.
 export const palettes = {
     dark:{graphite:'Graphite',black:'Noir',navy:'Nuit',nord:'Nord',mocha:'Moka',dracula:'Dracula',pine:'Forêt',merlot:'Merlot'},
     light:{snow:'Neige',paper:'Papier',sand:'Sable',rose:'Rose',lilac:'Lilas',latte:'Latte',mist:'Brume',sage:'Sauge'}
 };
 export const darkPalettes = Object.keys(palettes.dark);
-export const lightPalettes = Object.keys(palettes.light);
+const lightPalettes = Object.keys(palettes.light);
 export const fontNames = {system:'Système',serif:'Lora',newsreader:'Newsreader',sourceSerif:'Source Serif',literata:'Literata',inter:'Inter',geist:'Geist',montserrat:'Montserrat',dm:'DM Sans',atkinson:'Atkinson Hyperlegible',cairo:'Cairo',mono:'JetBrains Mono'};
 // Fonts that left the list hand over to their closest neighbour.
 const formerFonts = {jakarta:'dm',archivo:'inter',sans:'geist',garamond:'newsreader',playfair:'serif',poppins:'montserrat',outfit:'dm',nunito:'dm',grotesk:'geist'};

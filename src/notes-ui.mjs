@@ -417,7 +417,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
 
 const noteMarks = ['note-before','note-after','note-indent','note-deep'];
 const goalMarks = ['task-drop-before','task-drop-after','task-drop-indent','task-drop-deep'];
-function gestures({row,copy,line,reveal,marks,list,ids,select,note,clear,entries,commit,preview,swipe}){
+function gestures({row,copy,line,reveal,marks,list,ids,select,note,entries,commit,preview,swipe}){
     let press, frame, timer, suppress = false;
     copy.addEventListener('click',event => {
         if(suppress && event.detail){ event.preventDefault(); event.stopImmediatePropagation(); }

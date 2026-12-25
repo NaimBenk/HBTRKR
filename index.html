@@ -22,10 +22,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#111113">
   
-  <link rel="stylesheet" href="./dist/style.css?v=20261218-3">
 
   <style>
-    html { background: var(--bg); }
+    /* What the logo needs before src/frost.css, which sets every colour again. */
+    :root { --bg:#111113; --frost-ink:#f7f7f8; --success-ink:#e4ffec; --success-edge:#63c99a; --accent-rgb:99,201,154; --accent:var(--success-edge); }
+    :root[data-theme=light] { --bg:#f4f4f5; --frost-ink:#19191c; --success-ink:#143c2b; --success-edge:#408363; --accent-rgb:64,131,99; --accent:var(--success-ink); }
+    html { background:var(--boot-bg,var(--bg)); }
     body {
       min-height: 100dvh;
       background:
@@ -37,16 +39,16 @@
       overscroll-behavior-y: none;
     }
     .month-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
-    .day-cell { width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
+    .day-cell { justify-self:center; width: 1.6rem; height: 1.6rem; display:flex;align-items:center;justify-content:center;border-radius:.35rem; transition: background-color 0.2s, transform .12s; }
     .gold { box-shadow: 0 0 16px rgba(255,215,0,0.35), inset 0 0 0 1px rgba(255,215,0,0.45); border: 1px solid rgba(255,215,0,0.55); }
     /* Launch: the tick is drawn while the 31 days of the month light up, then it
        slides into the wordmark. src/launch.mjs flies the result to the header. */
     @media all {
       #launchMark {
         position:fixed; inset:0; z-index:9999; display:grid; place-items:center; pointer-events:none;
-        direction:ltr; color:var(--frost-ink); animation:launch-safety .3s 20s both;
+        direction:ltr; color:var(--boot-ink,var(--frost-ink)); animation:launch-safety .3s 20s both;
       }
-      .launch-shade { position:absolute; inset:0; background:var(--bg); }
+      .launch-shade { position:absolute; inset:0; background:var(--boot-bg,var(--bg)); }
       .launch-shade::after {
         content:""; position:absolute; inset:0; margin:auto; width:min(34rem,110vmin); aspect-ratio:1; opacity:0;
         background:radial-gradient(closest-side,rgba(var(--accent-rgb),.2),transparent);
@@ -85,14 +87,11 @@
     * { scrollbar-width:none !important; }
     *::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
 
-    .streak-badge{ display:inline-flex; align-items:center; justify-content:center; height:44px; width:7ch; border-radius:999px; font-weight:700; font-size:.9rem; line-height:1; border:0px solid var(--frost-edge); color: var(--frost-ink); overflow:hidden; white-space:nowrap; }
-    .streak-badge--best{ background: linear-gradient(135deg, var(--gold), var(--gold-deep)); color:#0a0a0a; border-color: rgba(255,215,0,.55); box-shadow: 0 0 18px rgba(255,215,0,.28); }
-  
-  
+
 .modal-card { position:relative; }
 
 /* === Interface 2026 : vues, calendrier compact et exports === */
-button, input, a { -webkit-tap-highlight-color: transparent; }
+input { -webkit-tap-highlight-color: transparent; }
 .app-header {
   padding-top: env(safe-area-inset-top);
   transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .2s ease;
@@ -105,6 +104,7 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   align-items:center;
   min-height:3.25rem;
 }
+.app-header-brand,#calendarContext { grid-row:1; }
 .app-header-brand { grid-column:1; display:flex; align-items:center; gap:.65rem; min-width:0; justify-self:start; }
 .app-logo { min-height:2.75rem; touch-action:manipulation; padding: .3rem .1rem; color: var(--frost-ink); letter-spacing: .055em; transition: color .18s ease, opacity .18s ease; }
 .app-logo:active { color:var(--accent); }
@@ -159,19 +159,17 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.25rem;
   padding: .48rem .8rem;
   border: 1px solid var(--frost-edge);
   border-radius: 999px;
   background:var(--control);
   color: var(--frost-ink);
-  font-size: .75rem;
   font-weight: 750;
 }
 @media(hover:hover) { .app-button:hover { border-color: var(--frost-muted); background:var(--hover); color:var(--frost-ink); } }
 .app-button.hidden { display: none; }
 .app-button--ghost { background: transparent; border-color: transparent; }
-.app-button--compact { min-height: 2rem; padding: .35rem .7rem; }
+.app-button--compact { padding: .35rem .7rem; }
 .dayToggle { min-width: 0; border: 1px solid var(--frost-edge); }
 .has-window body { overflow: hidden; }
 
@@ -180,7 +178,7 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   background:var(--control);
   transition: background .18s ease, transform .12s ease, border-color .18s ease;
 }
-@media(hover:hover) { .compact-add-task:hover { background:var(--hover); border-color: var(--frost-muted); } }
+@media(hover:hover) { .compact-add-task:hover { border-color: var(--frost-muted); } }
 .compact-month-card {
   overflow: hidden;
   border: 1px solid var(--frost-edge);
@@ -252,8 +250,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 }
 @media(hover:hover) { .month-expand-button:hover { color:var(--frost-ink); border-color:rgba(var(--accent-rgb),.38); background:rgba(var(--accent-rgb),.1); } }
 .expanded-month-controls { display:flex; align-items:center; gap:.55rem; margin-inline-start:auto; }
-.expanded-month-mode-toggle { flex:0 0 auto; padding:.15rem; }
-.expanded-month-mode-option { min-width:4.4rem; padding:.34rem .58rem; font-size:.64rem; }
 .compact-month-meta { color: var(--frost-muted); font-size: .7rem; margin: .15rem 0 .45rem; }
 .compact-calendar-wrap { box-sizing:border-box; width:100%; max-width:100%; padding: 0 .8rem .8rem; overflow-x: auto; overscroll-behavior-inline:contain; }
 .compact-calendar { min-width: 790px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; }
@@ -279,21 +275,19 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   padding:.18rem .38rem;
   border-radius:999px;
   background:linear-gradient(135deg,#ffe978,var(--gold-deep));
-  color:#171203;
   box-shadow:0 3px 12px rgba(255,215,0,.2);
 }
 .compact-day.is-today .compact-day-number::after { content:attr(data-today); font-size:.5rem; font-weight:900; letter-spacing:.035em; text-transform:uppercase; }
 .compact-day.is-outside { min-height: 0; border-color: transparent; background: transparent; }
-.compact-day-head { display: flex; align-items: center; justify-content: space-between; gap: .35rem; margin-bottom: .42rem; }
+.compact-day-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .42rem; }
 .compact-day-number { font-size: .72rem; font-weight: 850; }
-.compact-day-rate { color: var(--frost-muted); font-size: .6rem; }
+.compact-day-rate { color: var(--frost-muted); }
 .compact-task-list { display: grid; gap: .28rem; }
-.compact-task-row { display: flex; align-items: stretch; gap: .25rem; min-width: 0; }
+.compact-task-row { min-width: 0; }
 .compact-task {
   flex: 1 1 auto;
   min-width: 0;
   padding: .34rem .42rem;
-  overflow: hidden;
   border: 1px solid var(--frost-edge);
   border-radius: .45rem;
   background:var(--control);
@@ -302,9 +296,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   font-weight: 700;
   line-height: 1.2;
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: background .15s ease, color .15s ease, border-color .15s ease, transform .1s ease;
 }
 @media(hover:hover) { .compact-task:hover { transform: translateY(-1px); border-color: var(--frost-muted); } }
 .compact-add-task { width: 100%; margin-top: .32rem; padding: .38rem .42rem; border-radius: .45rem; color: var(--frost-muted); font-size: .68rem; text-align: start; }
@@ -336,7 +327,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
   gap:.32rem;
-  width:100%;
   min-height:2rem;
   padding:.38rem .46rem;
   border:1px solid var(--frost-edge);
@@ -356,27 +346,23 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   box-shadow:inset 0 1px rgba(255,255,255,.38),0 5px 18px rgba(255,215,0,.2) !important;
 }
 @media(hover:hover) { .habit-toggle-button.is-best-streak:hover { filter:brightness(1.04); } }
-.compact-habit-name { min-width:0; overflow-wrap:anywhere; }
+.compact-habit-name { display:flex; align-items:center; min-width:0; overflow-wrap:anywhere; }
+.compact-habit-name::before { flex:none; }
 .compact-habit-streak { padding:.15rem .28rem; border-radius:999px; background:var(--control); font-size:.52rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .compact-habit-empty { padding:.55rem .35rem; color:var(--frost-muted); font-size:.6rem; text-align:center; }
 .compact-empty { grid-column: 1 / -1; padding: 4rem 1.5rem; color: var(--frost-muted); text-align: center; border: 1px dashed var(--frost-edge); border-radius: 1rem; }
 
-.mobile-day-mode { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.6rem; }
+.mobile-day-mode { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; }
 .mobile-day-mode > * { pointer-events:auto; }
 .mobile-mode-toggle {
   --mode-position:0;
   position:relative;
   isolation:isolate;
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
   overflow:hidden;
   padding: .2rem;
   border: 1px solid var(--frost-edge);
   border-radius: 999px;
-  background: var(--frost-panel);
-  box-shadow: 0 8px 24px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.13);
-  backdrop-filter: blur(16px) saturate(125%);
-  -webkit-backdrop-filter: blur(16px) saturate(125%);
   touch-action:pan-y;
   transition:border-color .18s ease, box-shadow .18s ease;
 }
@@ -387,8 +373,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   z-index:0;
   top:.2rem;
   bottom:.2rem;
-  left:.2rem;
-  width:calc((100% - .4rem) / 2);
   border:1px solid var(--success-edge);
   border-radius:999px;
   background:var(--success-bg);
@@ -452,10 +436,7 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   padding: .42rem .5rem;
   border: 1px solid var(--frost-edge);
   border-radius: 999px;
-  background: var(--frost-base);
   box-shadow: 0 4px 14px var(--shadow);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 .day-color-option {
   width: 1.6rem;
@@ -477,7 +458,7 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 @media(hover:hover) { .day-color-option:hover { transform: scale(1.14); border-color: var(--frost-ink); } }
 .day-color-option.is-selected { border-color: var(--frost-ink); box-shadow: 0 0 0 2px rgba(var(--accent-rgb),.72), inset 0 0 0 2px rgba(0,0,0,.24); }
 
-.compact-task-row { display: grid; gap: .18rem; }
+.compact-task-row { gap: .18rem; }
 
 .mobile-day-subline { display: flex; align-items: center; justify-content: center; gap: .55rem; }
 .day-bottom-stack {
@@ -496,7 +477,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
   pointer-events: none;
 }
 .day-bottom-nav { pointer-events: none; }
-#dayHabitsList { padding-bottom:calc(8.5rem + env(safe-area-inset-bottom)); }
 .day-nav-pill { pointer-events:auto; }
 .mobile-day-color {
   position: absolute;
@@ -547,7 +527,6 @@ button, input, a { -webkit-tap-highlight-color: transparent; }
 
 html { scroll-behavior: smooth; }
 #homePage { overflow: visible; }
-.day-panel { width: min(48rem, calc(100vw - 2rem)); }
 .day-cell:focus-visible { outline-offset: 1px; }
 .day-cell[aria-current="date"] {
   position:relative;
@@ -557,7 +536,6 @@ html { scroll-behavior: smooth; }
   outline-offset:1px;
   box-shadow:0 0 0 3px rgba(255,215,0,.12),0 0 14px rgba(255,215,0,.18);
 }
-#dayPage.is-current-day #dayTitle { color:var(--frost-ink); text-shadow:0 0 24px rgba(255,215,0,.14); }
 button, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button { transition-property: color, background-color, border-color, opacity, box-shadow, transform, filter; transition-duration: .18s; transition-timing-function: cubic-bezier(.2,.8,.2,1); }
 
@@ -584,7 +562,6 @@ button { transition-property: color, background-color, border-color, opacity, bo
   content:""; position:absolute; pointer-events:none; width:.6rem; height:.52rem; top:calc(50% - .52rem);
   border-inline-start:1px solid var(--connector); border-bottom:1px solid var(--connector); border-end-start-radius:.2rem;
 }
-.compact-task-row.is-subtask::before { inset-inline-start:-.85rem; }
 .mobile-task-row.is-subtask::before { inset-inline-start:calc(10% + var(--subtask-indent) - .85rem); }
 .mobile-task-main { position: relative; display: grid; grid-template-columns: minmax(0,1fr); align-items: stretch; gap: .3rem; width: 80%; min-width: 0; }
 .mobile-task-main .mobile-task-button { width: 100%; }
@@ -598,13 +575,11 @@ button { transition-property: color, background-color, border-color, opacity, bo
 }
 .mobile-task-button { display: flex; align-items: center; justify-content: center; gap: .45rem; }
 .mobile-task-button { border-radius: 1.75rem; }
-.mobile-task-empty { padding: 1rem 0 .25rem; }
 .task-rollover-mark { flex: 0 0 auto; color: currentColor; font-size: .8em; opacity: .58; }
 .compact-task .task-rollover-mark { margin-inline-end: .28rem; }
 .task-name { min-width: 0; }
 .compact-task .task-status-mark { margin-inline-end:.28rem; }
 @media(hover:hover) { .day-cell:hover { transform: translateY(-1px); } }
-
 
 .compact-task-row { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; isolation:isolate; }
 .task-swipe-shell,
@@ -719,11 +694,10 @@ button { transition-property: color, background-color, border-color, opacity, bo
   background:var(--panel); color:var(--frost-ink); border:1px solid var(--frost-focus); border-radius:.6rem;
   font-size:.8rem; font-weight:700; box-shadow:0 4px 18px #0007;
 }
-.selection-tools[hidden] { display:none; }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
 body.is-selecting .mobile-task-gesture-hint { display:none; }
-.mobile-task-gesture-hint { width: 80%; padding: .1rem .3rem .3rem; color: var(--frost-muted); font-size: .62rem; line-height: 1.4; text-align: center; }
+.mobile-task-gesture-hint { width: 80%; padding: .1rem .3rem .3rem; color: var(--frost-muted); text-align: center; }
 
 .toast-stack { position: fixed; z-index: 120; right: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .5rem; pointer-events: none; }
 .app-toast { max-width: 22rem; padding: .75rem 1rem; border: 1px solid var(--frost-edge); border-radius: .75rem; background: var(--panel); box-shadow: 0 14px 40px rgba(0,0,0,.4); color: var(--frost-ink); font-size: .78rem; animation: toast-in .2s ease-out; }
@@ -759,9 +733,8 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   .day-heading { display:flex; align-items:center; justify-content:center; gap:1rem; }
   #dayTitle { font-size:1.55rem; padding:0; }
   #dayTitle br { display:none; }
-  .day-bottom-stack { display:flex; align-items:center; justify-content:center; gap:.65rem; width:min(42rem,calc(100% - 1rem)); }
+  .day-bottom-stack { align-items:center; justify-content:center; }
   .mobile-day-color { position:static; flex:none; }
-  #dayHabitsList { padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
 }
 @media (orientation:landscape) and (max-height:520px) and (min-width:540px) and (max-width:639px) {
   .day-bottom-stack, .mobile-day-mode { gap:.35rem; }
@@ -778,11 +751,6 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
   </style>
-  <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
-  <link rel="stylesheet" href="./src/work.css?v=20261218-3">
-  <link rel="stylesheet" href="./src/desktop.css?v=20261218-3">
-  <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
-  <link rel="stylesheet" href="./src/controls.css?v=20261218-3">
   <!-- Flat list of the static imports of app.js, checked by scripts/release.test.mjs. -->
   <link rel="modulepreload" href="./app.js?v=20261218-3">
   <link rel="modulepreload" href="./src/firestore-storage.mjs">
@@ -832,6 +800,8 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         root.dataset.theme=boot.theme;
         root.dataset.palette=boot.palette;
         for(const name in boot.vars) root.style.setProperty(name,boot.vars[name]);
+        root.style.setProperty('--boot-bg',boot.bg);
+        if(boot.ink) root.style.setProperty('--boot-ink',boot.ink);
         document.querySelector('meta[name="theme-color"]').content=boot.bg;
         if(boot.icon?.startsWith('data:image/png')) document.querySelector('link[rel=icon]').href=boot.icon;
       }
@@ -861,6 +831,13 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       </svg>
     </div>
   </div>
+  <!-- After the logo: its own style is inline, so it does not wait for them. -->
+  <link rel="stylesheet" href="./dist/style.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/frost.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/work.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/desktop.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/recap.css?v=20261218-3">
+  <link rel="stylesheet" href="./src/controls.css?v=20261218-3">
   <aside id="sideRail" hidden></aside>
   <header class="app-header fixed top-0 left-0 right-0 z-40">
     <div class="app-header-inner max-w-5xl mx-auto px-4 py-3">
@@ -882,7 +859,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
           </svg>
           <span class="sr-only">HBTRK</span>
         </button>
-        <div id="syncStatus" class="sync-status" role="status" aria-live="polite" data-state="loading" title="Connexion à Firebase">
+        <div id="syncStatus" class="sync-status" role="status" aria-live="polite" data-state="loading">
           <span class="sync-status-dot" aria-hidden="true"></span>
           <span id="syncStatusLabel" class="sync-status-label">Connexion…</span>
         </div>
@@ -904,24 +881,8 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   </section>
 
   <main id="homePage" class="pt-20 pb-24 max-w-5xl mx-auto px-4 space-y-10 overflow-auto" aria-label="Calendrier annuel" style="scroll-behavior: smooth;">
-    <div id="appLoading" class="sr-only" role="status">Chargement de votre calendrier…</div>
+    <div id="appLoading" class="sr-only" role="status">Chargement de ton calendrier…</div>
   </main>
-
-  <div id="dayOverlay" class="hidden fixed inset-0 z-40 dialog-shade"></div>
-
-  <div id="dayPanel"
-    class="day-panel hidden md:block fixed right-4 bottom-4 z-50 glass rounded-2xl shadow-2xl p-4 transition-transform duration-300 overflow-y-auto will-change-transform"
-    role="dialog" aria-modal="true" aria-label="Habitudes du jour" aria-hidden="true"
-    style="max-height: calc(100vh - 6rem); transform: translateX(calc(100% + 1rem)); visibility: hidden;">
-    <div class="flex items-start justify-between mb-3">
-      <div>
-        <div id="panelDate" class="text-sm font-semibold">Jour</div>
-        <div id="panelDateLong" class="text-xs frost-muted">date</div>
-      </div>
-      <button id="closePanel" type="button" class="close-button" aria-label="Fermer"></button>
-    </div>
-    <div id="habitsList" class="space-y-3 max-h-144 overflow-auto pb-2"></div>
-  </div>
 
   <section id="dayPage" role="main" aria-labelledby="dayTitle" class="hidden pt-20 w-full px-4 min-h-[100dvh] flex flex-col">
     <div class="day-heading w-full max-w-2xl mx-auto text-center mb-4">
@@ -1079,20 +1040,20 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   <div id="modalInstall" class="fixed inset-0 z-[80] hidden items-center justify-center dialog-shade p-4" role="dialog" aria-modal="true" aria-labelledby="installTitle">
     <div class="glass modal-form-card rounded-2xl p-5 w-full max-w-md shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h3 id="installTitle" class="font-bold text-lg">Installer l'application</h3>
+        <h3 id="installTitle" class="font-bold text-lg">Installer l’application</h3>
         <button id="closeInstall" type="button" class="close-button" aria-label="Fermer"></button>
       </div>
       
       <div class="space-y-4">
         <div>
-          <h4 class="font-semibold mb-2 text-sm">📱 iOS (Safari)</h4>
-          <p class="text-xs frost-muted">Sur iPhone ou iPad, appuie sur le bouton de partage en bas de l'écran puis choisis "Sur l'écran d'accueil".</p>
+          <h4 class="font-semibold mb-2 text-sm">iPhone et iPad (Safari)</h4>
+          <p class="text-xs frost-muted">Appuie sur le bouton de partage de Safari, puis choisis « Sur l’écran d’accueil ».</p>
         </div>
         
         <div>
-          <h4 class="font-semibold mb-2 text-sm">🤖 Android (APK)</h4>
-          <p class="text-xs frost-muted mb-2">Tu peux aussi installer la version complète en téléchargeant le fichier HBTRK.apk ici :</p>
-          <a href="https://raw.githubusercontent.com/NaimBenk/HBTRKR/982186822165e3e8bad3a8d607b08c011c79fc35/HBTRK.apk" class="app-button">Télécharger l'APK</a>
+          <h4 class="font-semibold mb-2 text-sm">Android</h4>
+          <p class="text-xs frost-muted mb-2">Utilise le bouton d’installation du navigateur, ou télécharge l’application :</p>
+          <a href="https://raw.githubusercontent.com/NaimBenk/HBTRKR/982186822165e3e8bad3a8d607b08c011c79fc35/HBTRK.apk" class="app-button">Télécharger l’APK</a>
         </div>
       </div>
     </div>
@@ -1102,7 +1063,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   <div id="navOverlay" class="hidden fixed inset-0 dialog-shade"></div>
 
   <!-- Panneau menu -->
-  <aside id="navPanel" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true"
+  <div id="navPanel" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true"
          class="hidden fixed glass overflow-y-auto"
          style="visibility:hidden">
     <div id="menuPane">
@@ -1130,7 +1091,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       <button type="button" class="nav-action" id="menuPrayer" aria-haspopup="dialog"><span>Heures de prière</span><small></small></button>
       <input type="checkbox" id="prayerToggle" class="switch" aria-label="Afficher sur le planning">
     </section>
-    <section class="nav-section goals-links">
+    <section class="nav-section">
       <h3>Objectifs</h3>
       <button type="button" id="menuYearGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20 10 8l4 6 2.5-4L22 20ZM10 8V3l4 1.5L10 6"/></svg><span>Objectifs de l’année</span></button>
       <button type="button" id="menuGoals" class="nav-action"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 9-9m-4 0v4h4"/></svg><span>Objectifs du mois</span></button>
@@ -1185,7 +1146,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
     </section>
     <section class="nav-section preferences">
       <h3 id="modesTitle">Modes visibles</h3>
-      <p class="tutorial-hint">Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.</p>
+      <p class="tutorial-hint phone-only">Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
         <label><input type="checkbox" value="badging"><span>Salaire</span></label>
         <label><input type="checkbox" value="schedule"><span>Planning</span></label>
@@ -1235,7 +1196,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       </div>
     </section>
     </div>
-  </aside>
+  </div>
 
   <input id="fileInput" type="file" accept="application/json" class="hidden" />
 

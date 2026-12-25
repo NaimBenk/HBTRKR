@@ -551,7 +551,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
                 row.append(el('strong','',dateLabel(date)+(payPercent(shift)!==100?' · '+times(payPercent(shift)):' ')),
                     shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':'')+
-                    (shift.pause?' · '+t('Pause (min)')+' '+shift.pause:'')),el('small','',duration(sum.total)));
+                    (shift.pause?' · '+(t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause+' min') : duration(shift.pause))).replace(/ /g,'\u00a0'):'')),el('small','',duration(sum.total)));
                 section.append(row);
             }
         }

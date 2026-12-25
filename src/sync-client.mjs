@@ -28,7 +28,11 @@ export class SyncClient {
         // Never silently discard a corrupt pending batch or cache.
         return JSON.parse(raw);
     }
-    write(suffix, value){ this.storage.setItem(this.prefix + suffix, JSON.stringify(value)); }
+    write(suffix, value){
+        const text = JSON.stringify(value);
+        this.storage.setItem(this.prefix + suffix, text);
+        return text;
+    }
     removeAcknowledged(keys){
         for(const key of [keys].flat()){
             this.storage.removeItem(key);
@@ -154,7 +158,7 @@ export class SyncClient {
             try {
                 if((this.read('cache-v4')?._rev || 0) <= (this.remote._rev || 0)) {
                     // The wire format, without the defaults every reader restores.
-                    this.write('cache-v4',encodeDocument(this.remote));
+                    this.cacheSize = new TextEncoder().encode(this.write('cache-v4',encodeDocument(this.remote))).length;
                     this.storage.removeItem(this.prefix+'cache');
                 }
                 if(remote._writerVersion === WRITER_VERSION) this.verifiedRevision = remote._rev;
@@ -219,13 +223,14 @@ export class SyncClient {
         return {normalized:{...this.view,completions},change:{kind:'value',table:'completions',
             id:JSON.stringify([date,habitId(habit)]),before,after:value}};
     }
-    record(after, { undoable = true, restoring = false, check } = {}){
+    record(after, { undoable = true, restoring = false, check, normalized:ready = false } = {}){
         if(!this.view || this.stopped) throw new Error('sync-not-ready');
         const quick=check && this.singleCheck(after,check);
-        const normalized = quick?.normalized ?? this.normalize(after);
+        const normalized = quick?.normalized ?? (ready ? after : this.normalize(after));
         const changes = quick ? (quick.change.before===quick.change.after ? [] : [quick.change]) : changesBetween(this.view, normalized);
         if(!changes.length) return false;
-        checkStorage(this.view,normalized);
+        // Measuring every year costs more than the check itself: only near the limit.
+        if(!quick || !(this.cacheSize < 800000)) checkStorage(this.view,normalized);
         if(restoring) changes.forEach(change => { if(change.kind === 'add') change.restore = true; });
         const batch = { id:this.id(), stream:this.stream, sequence:++this.sequence, createdAt:Date.now(), changes };
         // Synchronous durability BEFORE advancing the baseline or starting network I/O.
@@ -243,6 +248,7 @@ export class SyncClient {
             catch { /* Undo storage is optional; the durable pending write is not. */ }
         }
         this.view = normalized;
+        this.lastChanges = changes;
         this.status();
         return true;
     }
@@ -257,10 +263,10 @@ export class SyncClient {
             this.write('conflicts',[...this.savedConflicts(),{[from]:last,conflicts:result.conflicts}].slice(-20));
         }
         // Only replay the changes we actually reversed, never a full snapshot.
-        const applied = this.record(result.data,{undoable:false,restoring:true});
+        const applied = this.record(result.data,{undoable:false,restoring:true,normalized:true});
         this.storeHistory(history.slice(0,-1),from);
         if(applied){
-            const changes = inverseChanges(changesBetween(before,this.view));
+            const changes = inverseChanges(this.lastChanges);
             try { this.storeHistory([...this.history(to),{id:last.id,changes}],to); }
             catch { /* The edit is durable even if there is no space for more history. */ }
             this.onView(clone(this.view));
@@ -273,7 +279,8 @@ export class SyncClient {
         if(this.stopped) return Promise.resolve(false);
         if(this.inFlight) return this.inFlight;
         clearTimeout(this.retryTimer);
-        if(!this.online()){ this.status(); return Promise.resolve(false); }
+        // Without a sender the session is still being confirmed: the journal waits.
+        if(!this.online() || !this.send){ this.status(); return Promise.resolve(false); }
         this.inFlight = this.drain().finally(() => { this.inFlight = null; this.status(); });
         return this.inFlight;
     }

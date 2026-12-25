@@ -48,6 +48,10 @@ export function move(element, frames, duration = 190, easing = 'cubic-bezier(.2,
 // it holds the whole panel, and shrinks back to its place on close.
 const morphs = new WeakMap();
 export function morphPanel(panel,button,open,content=[]){
+    // Interrupted halfway, the movement turns back from where it is.
+    const running = morphs.get(panel)?.playState === 'running';
+    const live = running && {transform:getComputedStyle(panel).transform,opacity:getComputedStyle(panel).opacity};
+    const shown = running && content[0] ? getComputedStyle(content[0]).opacity : open ? 0 : 1;
     morphs.get(panel)?.cancel();
     if(reduced.matches) return;
     const from = button.getBoundingClientRect();
@@ -55,19 +59,61 @@ export function morphPanel(panel,button,open,content=[]){
     if(!from.width || !to.width) return;
     // Shape and place of the button, then of the panel: a transform alone, so the
     // graphics card replays one picture instead of drawing the panel at every frame.
-    const closed = {transformOrigin:'0 0',opacity:.6,
+    const closed = {opacity:open ? .6 : 0,
         transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scale(${from.width/to.width},${from.height/to.height})`};
-    const opened = {transformOrigin:'0 0',opacity:1,transform:'none'};
-    const duration = open ? 230 : 160;
-    for(const node of content) move(node,open ? [{opacity:0},{opacity:0,offset:.3},{opacity:1}] :
-        [{opacity:1},{opacity:0,offset:.4},{opacity:0}],duration);
-    const morph = move(panel,open ? [closed,opened] : [opened,closed],duration);
+    const opened = {opacity:1,transform:'none'};
+    const duration = open ? 230 : 170;
+    for(const node of content) move(node,open ? [{opacity:shown},{opacity:shown,offset:running ? 0 : .3},{opacity:1}] :
+        [{opacity:shown},{opacity:0,offset:.4},{opacity:0}],duration);
+    // Closing speeds up towards the button and is gone when it gets there.
+    const frames = open ? [live || closed,opened] : [live || opened,closed];
+    const morph = move(panel,frames.map(frame=>({transformOrigin:'0 0',...frame})),duration,open ? undefined : 'cubic-bezier(.5,0,.8,.4)');
     morphs.set(panel,morph);
     return morph;
 }
-export function slidePage(list,title,step,vertical=false){
-    enter(title,Math.sign(step),vertical);
+// A title that says the same thing stays still: only a new date or a new page moves it.
+const titles = new WeakMap();
+export function slidePage(list,title,step,vertical=false,fresh=false){
+    const text = title?.textContent;
+    if(fresh || text === undefined || titles.get(title) !== text){
+        enter(title,Math.sign(step),vertical);
+        if(fresh) enter(title.nextElementSibling,Math.sign(step),vertical);
+    }
+    titles.set(title,text);
     cascade(list,Math.sign(step),vertical);
+}
+// What closes goes back towards its button before it leaves the page.
+export function leave(element,transform = 'scale(.9)'){
+    const out = move(element,[{opacity:1,transform:'none'},{opacity:0,transform}],120,'ease-in');
+    if(!out) return element.remove();
+    element.inert = true;
+    out.effect.updateTiming({fill:'forwards'});
+    out.onfinish = out.oncancel = ()=>element.remove();
+}
+// For a bar that is emptied and used again: a picture of it leaves instead.
+export function leaveCopy(element){
+    if(reduced.matches || document.hidden || !element.offsetWidth || !element.animate) return;
+    const box = element.getBoundingClientRect(), copy = element.cloneNode(true);
+    copy.removeAttribute('id');
+    copy.setAttribute('aria-hidden','true');
+    for(const part of copy.querySelectorAll('*')) part.style.animation = 'none';
+    Object.assign(copy.style,{position:'fixed',inset:'auto',left:'0',top:'0',margin:'0',translate:'none',width:box.width+'px',height:box.height+'px',animation:'none',pointerEvents:'none'});
+    element.after(copy);
+    const placed = copy.getBoundingClientRect();
+    copy.style.left = box.left-placed.left+'px';
+    copy.style.top = box.top-placed.top+'px';
+    leave(copy,'translateY(8px) scale(.97)');
+}
+// The calendar arrives week by week, on the days one can see.
+export function enterWeeks(card){
+    enter(card);
+    const days = [...(card?.querySelectorAll('.compact-day') || [])];
+    if(reduced.matches || document.hidden || !days.length) return;
+    const seen = days.map(day=>[day,day.getBoundingClientRect()])
+        .filter(([,box])=>box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth);
+    const weeks = [...new Set(seen.map(([,box])=>box.top))];
+    // A busy week can fill the screen on its own: its days then follow one another.
+    seen.forEach(([day,box],index)=>enter(day,0,false,weeks.length > 1 ? weeks.indexOf(box.top)*32 : index*17));
 }
 
 // The rows on screen follow one another instead of moving as one block. Those further
@@ -76,7 +122,7 @@ function rows(element,depth = 0){
     const list = [...(element.children || [])].filter(child=>!child.hidden);
     return list.flatMap(child=>depth < 3 && child.children.length > 2 && child.offsetHeight > innerHeight*.45 && !child.matches('.schedule-frame,.is-whole') ? rows(child,depth+1) : child);
 }
-export function cascade(element,direction = 0,vertical = false){
+function cascade(element,direction = 0,vertical = false){
     if(!element || reduced.matches || document.hidden) return;
     const list = rows(element);
     if(!list.length) return enter(element,direction,vertical);
@@ -95,6 +141,7 @@ export function pullDay(list,title,step,{daily=false,vertical=false,elapsed=Infi
     const speed = Math.abs(step)>1 ? 1 : Math.max(0,1-elapsed/210);
     const distance = (vertical ? 22 : 32) + speed*(vertical ? 12 : 18);
     const translate = n=>vertical ? 'translate3d(0,'+sign*n+'px,0)' : 'translate3d('+sign*n+'px,0,0)';
+    titles.set(title,title?.textContent);
     move(title,[{transform:translate(9),opacity:1},{transform:'none',opacity:1}],145);
     // One surface: every row moves, however long the list, for the price of one layer.
     move(list,[

@@ -135,18 +135,6 @@ export function editOccurrences(work,picks,{plan,days=0,minutes=0,copy=false,rem
     return next;
 }
 
-export function overlaps(a,b){
-    if((a.plan ?? 0)!==(b.plan ?? 0)) return false;
-    if(a.start>=b.end || b.start>=a.end) return false;
-    const first = a.plan!==undefined ? b.date : b.plan!==undefined ? a.date : a.date>b.date ? a.date : b.date;
-    // Weekly patterns either meet in their first shared week, or never.
-    for(let i=0;i<7;i++){
-        const key = offsetDate(first,i);
-        if(occurs(a,key) && occurs(b,key)) return true;
-    }
-    return false;
-}
-
 const number = (v,max) => Number.isInteger(v) && v>=0 && v<=max;
 const time = v => number(v,1439);
 const dateKey = v => typeof v==='string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(v) &&

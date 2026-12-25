@@ -15,7 +15,7 @@ function button(symbol,label){
 }
 
 // Both phone wheels settle at the same pace.
-export const modeSnap = 72;
+const modeSnap = 72;
 
 export function createDrum(duration=modeSnap){
     const rtl = () => document.documentElement.dir === 'rtl' ? -1 : 1;

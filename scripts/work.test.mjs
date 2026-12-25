@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editOccurrences, paySummary, payParts, occurs, overlaps, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -111,15 +111,6 @@ test('weekly slots cross daylight saving time and respect inclusive date bounds'
     assert.equal(occurs(slot,'2026-04-08'),false);
 });
 
-test('collision detection distinguishes adjoining slots and one-off exceptions',()=>{
-    const single = {...slot,date:'2026-03-30',days:[],until:''};
-    assert.equal(overlaps(slot,single),true);
-    assert.equal(overlaps(slot,{...single,start:600,end:615}),false);
-    assert.equal(overlaps(slot,{...single,date:'2026-03-31'}),false);
-    assert.equal(overlaps(slot,{...slot,days:[1,3]}),false);
-    assert.equal(overlaps(slot,{...slot,date:'2026-04-01',days:[0]}),true);
-});
-
 test('a clock-out merges with an unrelated slot, undoes atomically and rejects a conflicting clock-out',()=>{
     const running = {type:'running',entryId:'one',date:shift.date,job:shift.job,terms,start:shift.start};
     const before = {habits:[],tasks:[],work:{running}};
@@ -163,8 +154,6 @@ test('permanent plans repeat before and after the edit date and stay independent
     assert.equal(occurs(template,'2026-03-16'),true);
     assert.equal(occurs(template,'2026-04-13'),true);
     assert.equal(occurs(template,'2026-04-14'),false);
-    assert.equal(overlaps(template,slot),true);
-    assert.equal(overlaps(template,{...template,plan:1}),false);
     assert.equal(validWork({template:{...template,plan:2}}),true);
     assert.equal(validWork({template:{...template,plan:3}}),false);
 });

@@ -1,5 +1,7 @@
 // A deployment is a small, same-origin check. Never interrupt a draft or an active gesture.
-export function watchRelease({ current, ready, reload, interval = 60000 }){
+// `prepare` may take a while (the offline copy of the next release); readiness is only
+// judged once it is done, so nothing typed meanwhile is ever lost.
+export function watchRelease({ current, ready, reload, prepare = null, interval = 600000 }){
     let target, checking = false, restarting = false, lastInput = Date.now(), lastCheck = 0;
     const active = new Set();
     function interacted(event){
@@ -28,7 +30,9 @@ export function watchRelease({ current, ready, reload, interval = 60000 }){
             const response = await fetch('./release.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
             if(!response.ok) return;
             const {id} = await response.json();
-            target = typeof id === 'string' && /^[a-z0-9-]{6,64}$/i.test(id) && id !== current ? id : null;
+            const next = typeof id === 'string' && /^[a-z0-9-]{6,64}$/i.test(id) && id !== current ? id : null;
+            if(next && next !== target && await prepare?.() === false) return;
+            target = next;
             apply();
         } catch { /* Stay usable during outages. */ }
         finally { checking = false; }
@@ -41,4 +45,5 @@ export function watchRelease({ current, ready, reload, interval = 60000 }){
     setInterval(check,interval);
     setInterval(apply,2000);
     check();
+    return { check(){ lastCheck = 0; return check(); } };
 }
