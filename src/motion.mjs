@@ -198,33 +198,39 @@ export function dropStrip(strip,wheel,open){
 // the control stays, resizes if it must, and only what is written inside changes.
 const seats = {noteScope:'switch',workFilter:'switch',workScope:'scope'};
 const seatOf = item=>seats[item.id] || (item.matches('.share-pay,.expand-schedule,.erase-notes') ? 'action' : item);
-// The highlight of a vertical switch, in pixels from its own top.
-function thumb(shell){
-    const style = shell.style, height = (shell.clientHeight-6.4)/(Number(style.getPropertyValue('--mode-count')) || 1);
-    return {height:height+'px',transform:'translate3d(0,'+height*(Number(style.getPropertyValue('--mode-position')) || 0)+'px,0)'};
+// The highlight of a switch, in pixels from its own start.
+function thumb(shell,flat,side){
+    const style = shell.style, size = ((flat ? shell.clientWidth : shell.clientHeight)-6.4)/(Number(style.getPropertyValue('--mode-count')) || 1);
+    const at = size*(Number(style.getPropertyValue('--mode-position')) || 0);
+    return flat ? {width:size+'px',transform:'translate3d('+side*at+'px,0,0)'} : {height:size+'px',transform:'translate3d(0,'+at+'px,0)'};
 }
-export function createDock(dock){
+// `flat` lays the same movements along the bar of a computer: places count from its end
+// instead of from the thumb, and controls come and go by the top edge.
+export function createDock(dock,{flat = false,content = ()=>[...dock.children]} = {}){
     const seen = new Map();
     let frame = 0, resizing = [];
     function play(){
         frame = 0;
+        const side = document.documentElement.dir === 'rtl' ? -1 : 1, size = flat ? 'width' : 'height';
+        const off = share=>flat ? 'translateY('+-130*share+'%)' : 'translateX('+side*130*share+'%)';
         // Interrupted, everything starts again from where it is seen, not from where it was going.
         for(const state of seen.values()){
             const shift = getComputedStyle(state.item).transform;
-            if(shift.startsWith('matrix')) state.low -= new DOMMatrix(shift).m42;
+            if(shift.startsWith('matrix')) state.low -= flat ? new DOMMatrix(shift).m41*side : new DOMMatrix(shift).m42;
         }
         for(const animation of resizing) animation.cancel();
         resizing = [];
-        const items = [...dock.children].filter(item=>item.offsetWidth && !item.inert && getComputedStyle(item).visibility !== 'hidden');
+        const items = content().filter(item=>item.offsetWidth && !item.inert && getComputedStyle(item).visibility !== 'hidden');
         const now = new Map(items.map(item=>{
-            const seat = seatOf(item), shell = ['switch','scope'].includes(seat) ? item.querySelector('.work-tabs') || item : null;
-            // Distance to the thumb and height, whatever movement is still playing.
-            const height = item.offsetHeight, low = dock.offsetHeight-item.offsetTop-height;
-            return [seat,{item,shell,low,height,picture:item.cloneNode(true),display:getComputedStyle(item).display,key:shell ? [...shell.children].map(item=>item.title || item.ariaLabel || item.textContent).join() : seat === 'action' ? item.className : '',thumb:shell && thumb(shell)}];
+            // The bar holds one switch at a time: notes, jobs and plans share its seat.
+            const seat = flat && seats[item.id] ? 'switch' : seatOf(item), shell = ['switch','scope'].includes(seat) ? item.querySelector('.work-tabs') || item : null;
+            // Distance to the thumb and length, whatever movement is still playing.
+            const length = flat ? item.offsetWidth : item.offsetHeight;
+            const low = !flat ? dock.offsetHeight-item.offsetTop-length : side < 0 ? item.offsetLeft : dock.offsetWidth-item.offsetLeft-length;
+            return [seat,{item,shell,low,length,top:item.offsetTop,host:item.parentElement,picture:item.cloneNode(true),display:getComputedStyle(item).display,key:shell ? [...shell.children].map(item=>item.title || item.ariaLabel || item.textContent).join() : seat === 'action' ? item.className : '',thumb:shell && thumb(shell,flat,side)}];
         }));
-        const side = document.documentElement.dir === 'rtl' ? -1 : 1, off = 'translateX('+side*130+'%)';
         // What leaves goes out by the edge it came from: a picture of it, the control is already gone.
-        if(!reduced.matches && !document.hidden) for(const [seat,{item,picture,display,low,height,side:came}] of seen){
+        if(!reduced.matches && !document.hidden) for(const [seat,{item,picture,display,low,length,top,host,came}] of seen){
             if(now.has(seat)) continue;
             // Already hidden, an arrival cut short only tells how far it had come: it leaves from there.
             const done = came ? playing.get(item)?.effect.getComputedTiming().progress ?? 1 : 1;
@@ -232,33 +238,37 @@ export function createDock(dock){
             copy.hidden = false;
             copy.setAttribute('aria-hidden','true');
             copy.classList.add('is-leaving');
-            Object.assign(copy.style,{display,position:'absolute',bottom:low+'px',height:height+'px',maxHeight:'none',pointerEvents:'none'});
-            dock.append(copy);
-            leave(copy,off+' scale(.86)',{transform:'translateX('+side*130*(1-done)+'%) scale('+(.86+.14*done)+')',opacity:Math.min(1,done/.35)});
+            Object.assign(copy.style,{display,position:'absolute',pointerEvents:'none',...flat ? {insetInlineEnd:low+'px',top:top+'px',width:length+'px',maxWidth:'none',margin:'0'}
+                : {bottom:low+'px',height:length+'px',maxHeight:'none'}});
+            host.append(copy);
+            leave(copy,off(1)+' scale(.86)',{transform:off(1-done)+' scale('+(.86+.14*done)+')',opacity:Math.min(1,done/.35)});
         }
         // A switch that starts from its former height pushes what stands above it.
         let arrived = 0, lift = 0;
-        for(const [seat,{item,shell,low,height,key,thumb}] of [...now].sort(([,a],[,b])=>a.low-b.low)){
+        for(const [seat,{item,shell,low,length,key,thumb}] of [...now].sort(([,a],[,b])=>a.low-b.low)){
             const before = seen.get(seat), glide = 'cubic-bezier(.3,1.1,.4,1)';
             if(before){
-                const y = low-before.low+lift, grown = before.height-height;
-                if(y) move(item,[{transform:'translateY('+y+'px)'},{transform:'none'}],280,glide);
+                const shift = low-before.low+lift, grown = before.length-length;
+                if(shift) move(item,[{transform:flat ? 'translateX('+side*shift+'px)' : 'translateY('+shift+'px)'},{transform:'none'}],280,glide);
                 if(before.key === key) continue;
                 if(!shell){ move(item.querySelector('svg'),[{opacity:0},{opacity:1}],200); continue; }
                 if(reduced.matches || document.hidden) continue;
                 if(grown){
                     lift += grown;
-                    resizing.push(shell.animate([{height:shell.offsetHeight+grown+'px'},{height:shell.offsetHeight+'px'}],{duration:280,easing:glide}));
+                    const end = flat ? shell.offsetWidth : shell.offsetHeight, start = flat ? before.length : end+grown;
+                    // Its narrowest width would hold it back on the way.
+                    const at = value=>({[size]:value+'px',...flat ? {minWidth:'0px'} : {}});
+                    resizing.push(shell.animate([at(start),at(end)],{duration:280,easing:glide}));
                 }
                 resizing.push(shell.animate([before.thumb,thumb],{duration:280,easing:glide,pseudoElement:'::before'}));
                 for(const label of shell.children) move(label,[{opacity:0},{opacity:1}],220);
                 continue;
             }
-            now.get(seat).side = side;
+            now.get(seat).came = true;
             const delay = arrived++*45;
             const enter = (node,frames,duration,wait)=>move(node,frames,duration,'cubic-bezier(.25,1.2,.4,1)')?.effect.updateTiming({delay:wait,fill:'backwards'});
-            enter(item,[{transform:off+' scale(.86)',opacity:0},{opacity:1,offset:.35},{transform:'none',opacity:1}],320,delay);
-            [...item.querySelectorAll('.mobile-mode-option,.work-tabs button')].reverse().forEach((label,index)=>
+            enter(item,[{transform:off(1)+' scale(.86)',opacity:0},{opacity:1,offset:.35},{transform:'none',opacity:1}],320,delay);
+            [...item.querySelectorAll('.mobile-mode-option,.work-tabs button,.day-nav-pill > button')].reverse().forEach((label,index)=>
                 enter(label,[{transform:'translateY(.7rem)',opacity:0},{transform:'none',opacity:1}],240,delay+90+index*40));
         }
         seen.clear();

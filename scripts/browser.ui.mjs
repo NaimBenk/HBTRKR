@@ -253,6 +253,27 @@ ui('the installed application takes the colours of the theme, the pay slip hides
     assert.doesNotMatch(await run("return document.querySelector('.time-report table').textContent"),/€|Montant/);
 });
 
+ui('the bar of a computer moves like the column of the phone, the shared pay slip says the breaks',{phone:false},async({run,until})=>{
+    const go = async name=>{ await run("document.querySelector('.mode-rail [data-mode="+name+"]').click()"); await until("document.documentElement.dataset.mode==='"+name+"'"); };
+    // Seen as it happens: what leaves is a picture that goes, what stays keeps its place in the end.
+    await run("window.left=[]; new MutationObserver(list=>{ for(const {addedNodes} of list) for(const node of addedNodes) if(node.classList?.contains('is-leaving')) left.push([node.id,Math.round(node.getBoundingClientRect().right)]); }).observe(document.querySelector('#deskTools'),{childList:true,subtree:true})");
+    await go('badging'); await wait(700);
+    await run("window.arrivals=0; const seen=new Set(), {animate}=Element.prototype; Element.prototype.animate=function(...args){ if(this.closest('#deskTools')) arrivals++; return animate.apply(this,args); }");
+    await go('notes'); await wait(700);
+    assert.ok(await run('return arrivals')>3);
+    await go('schedule'); await wait(700);
+    assert.ok((await run('return left')).some(([id])=>id==='dockCapsule'));
+    await go('badging'); await wait(700);
+    assert.equal(await run("return document.querySelectorAll('#deskTools .is-leaving').length"),0);
+    const seats = await run("return [...document.querySelectorAll('#deskTools > *')].filter(x=>x.offsetWidth).map(x=>{const r=x.getBoundingClientRect();return [r.left,r.right]})");
+    for(let i=1;i<seats.length;i++) assert.ok(seats[i][0]>=seats[i-1][1],JSON.stringify(seats));
+
+    await run("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>{ window.shared=data; }}); document.querySelector('.share-pay').click()");
+    await until("document.querySelector('.report-actions')");
+    await run("document.querySelector('.report-actions .app-button--primary').click()");
+    assert.match(await run('return shared.text'),/16:00 – 23:30 · Pause 30 min · 07 h 00/);
+});
+
 ui('a slanted swipe moves nothing, a new slot is not pressed by the finger that made it',{},async({run,until,touch,mode})=>{
     await mode('tasks');
     const order = "return [...document.querySelectorAll('.mobile-task-row')].map(x=>x.dataset.taskId).join()";

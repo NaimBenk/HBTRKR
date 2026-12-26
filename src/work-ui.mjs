@@ -406,6 +406,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         openPopup(dialog);
     }
 
+    const pauseText = ({pause})=>pause ? t('Pause')+' '+(pause < 60 ? isolate(pause)+' '+t('min') : duration(pause)) : '';
     function report(period,days,salary=false){
         const sheet = el('article','time-report');
         const title = el('h2','',dateLabel(period+'-01',{month:'long',year:'numeric'}));
@@ -443,9 +444,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const hours = el('td');
             const range = isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end < shift.start ? ' +1' : ''));
             hours.append(el('bdi','',range));
-            if(shift.pause) hours.append(el('small','',t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause)+' '+t('min') : duration(shift.pause))));
+            const pause = pauseText(shift);
+            if(pause) hours.append(el('small','',pause));
             row.append(day,hours,el('td','',duration(one.total)));
-            lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+' · '+duration(one.total));
+            lines.push(dateLabel(shift.date,{weekday:'short',day:'numeric'})+' · '+range+(pause ? ' · '+pause : '')+' · '+duration(one.total));
         }
         sheet.append(table);
 
@@ -582,7 +584,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 const row = action('',()=>editShift(shift.date,entry),null,'work-entry');
                 row.append(el('strong','',dateLabel(date)+(payPercent(shift)!==100?' · '+times(payPercent(shift)):' ')),
                     shift.terms.hoursOnly ? el('bdi') : amount('bdi',sum.pay),el('small','',isolate(timeText(shift.start)+' – '+timeText(shift.end)+(shift.end<shift.start?' +1':''))+
-                    (shift.pause?' · '+(t('Pause')+' '+(shift.pause < 60 ? isolate(shift.pause)+' '+t('min') : duration(shift.pause))).replace(/ /g,'\u00a0'):'')),el('small','',duration(sum.total)));
+                    (shift.pause ? ' · '+pauseText(shift).replace(/ /g,'\u00a0') : '')),el('small','',duration(sum.total)));
                 section.append(row);
             }
         }

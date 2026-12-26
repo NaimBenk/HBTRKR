@@ -56,8 +56,8 @@
   display:block; margin-inline-end:auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   color:var(--frost-ink); font-size:1.2rem; font-weight:800; letter-spacing:-.025em;
 }
-:where(:root[data-motion=full]) .desktop-layout #calendarContext:not(:empty) { animation:surface-in .22s ease-out; }
-.desktop-layout #deskTools { position:relative; display:flex; flex:none; align-items:center; gap:.55rem; pointer-events:auto; }
+.desktop-layout #deskTools { --rise:translateX(100%); position:relative; display:flex; min-height:2.75rem; flex:none; align-items:center; gap:.55rem; pointer-events:auto; }
+[dir=rtl].desktop-layout #deskTools { --rise:translateX(-100%); }
 #deskTools .day-bottom-nav { width:auto; }
 #deskTools .day-nav-pill.glass-toolbar { --target:2.35rem; padding:.18rem; gap:.1rem; }
 #deskTools #todayBtn { padding-inline:.85rem; }
@@ -66,7 +66,7 @@
 #deskTools #dockCapsule { flex-direction:row-reverse; height:var(--dock-size); width:calc((var(--steps,0) + var(--base-steps,1)) * var(--dock-size)); }
 #deskTools #mobileDayColor { position:static; }
 #deskTools :is(#noteScope,#workScope .work-tabs) { height:2.75rem; }
-#deskTools #noteScope:not([hidden]) { display:grid; grid-template-columns:repeat(3,6.1rem); }
+#deskTools #noteScope:not([hidden]) { display:grid; width:18.7rem; }
 #deskTools #noteScope button { font-size:.8rem; }
 #deskTools #noteScope .line-icon { display:none; }
 #deskTools #workScope { max-width:24rem; overflow-x:auto; scrollbar-width:none; border-radius:2rem; box-shadow:0 6px 20px var(--shadow); }
@@ -159,13 +159,15 @@
 /* On a computer these controls sit on the bar's own colour: there is nothing to blur behind them. */
 .desktop-layout :is(.glass-toolbar,.mobile-mode-toggle,#dockCapsule,#mobileDayColor,.sync-status,.wheel-menu,.day-color-picker) { backdrop-filter:none; -webkit-backdrop-filter:none; background-color:var(--surface); }
 @media(max-width:800px) {
-  #deskTools #noteScope:not([hidden]) { grid-template-columns:repeat(3,4.5rem); }
+  #deskTools #noteScope:not([hidden]) { width:13.9rem; }
   #deskTools #noteScope button { font-size:.72rem; }
   #deskTools #todayBtn svg { display:none; }
 }
 .desktop-layout .phone-only { display:none; }
 /* An empty group must not leave its gap at the end of the bar. */
 #deskTools #actionDock:not(:has(> :not([hidden],#dockCapsule,#mobileDayColor))):has(#dockCapsule[data-steps="0"]):is([data-mode=badging] *,[data-mode=schedule] *) { display:none; }
+/* While its last control leaves, the empty group takes no room. */
+#deskTools #actionDock:not(:has(> :not([hidden],.is-leaving,#dockCapsule,#mobileDayColor))):has(> .is-leaving):has(#dockCapsule[data-steps="0"]):is([data-mode=badging] *,[data-mode=schedule] *) { display:block; position:absolute; inset:0; width:100%; pointer-events:none; }
 @media(max-width:1420px) {
   .desktop-layout .compact-day .compact-habit { padding-inline:.3rem .2rem; font-size:.66rem; }
   .desktop-layout .compact-day .compact-habit-streak { padding-inline:.15rem; }

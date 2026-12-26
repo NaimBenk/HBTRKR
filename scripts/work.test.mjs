@@ -229,3 +229,13 @@ test('a job or a plan shows its emoji, its initials, or itself when it is two ch
     assert.deepEqual(shown('☕ Port','☕ Gare'),[['PO','Port'],['GA','Gare']]);
     assert.deepEqual(shown('Planning 1','Vacances'),[['P1','Planning 1'],['VA','Vacances']]);
 });
+
+test('a break is taken from the normal hours, the majored ones stay whole',()=>{
+    const day = {...shift,start:660,end:1410,pause:45};
+    // 11:00 to 23:30 with 45 minutes at noon: 2 h 30 majored, whatever the break.
+    assert.deepEqual(payParts(day),{regular:555,night:150});
+    assert.equal(paySummary([day]).pay,Math.round(555*1800/60)+Math.round(150*2400/60));
+    assert.equal(payParts({...day,pause:0}).night,payParts(day).night);
+    // Only a shift without enough normal hours gives up majored ones.
+    assert.deepEqual(payParts({...day,start:1230,pause:45}),{regular:0,night:135});
+});

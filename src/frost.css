@@ -858,7 +858,7 @@ body :is(.glass,.frost-surface),.note-dialog {
     .archived-choices[open] .goal-choice { animation:surface-in .2s ease-out; }
   .is-goal .habit-goal-badge svg { transform-origin:center; }
 }
-@keyframes dock-rise { from { opacity:0; transform:translateY(100%) scale(.72); } 75% { opacity:1; transform:translateY(-2px); } to { transform:none; } }
+@keyframes dock-rise { from { opacity:0; transform:var(--rise,translateY(100%)) scale(.72); } 75% { opacity:1; transform:translateY(-2px); } to { transform:none; } }
 @media(max-width:470px){
   body.is-selecting #dayHabitsList { padding-bottom:calc(16rem + env(safe-area-inset-bottom)); }
 }
@@ -973,9 +973,7 @@ body.is-selecting .day-bottom-stack .day-bottom-nav { visibility:hidden; }
 body.is-selecting .day-bottom-stack .day-nav-pill { opacity:0; }
 :where(:root[data-motion=full]) {
   .day-bottom-stack.is-away .day-bottom-nav { transition:visibility 0s .21s; }
-  #deskTools:not(.is-away) .day-nav-pill { animation:strip-open .24s cubic-bezier(.2,.9,.25,1.04); }
 }
-@keyframes strip-open { from { transform:scale(.6,.85); opacity:0; } }
 /* One shared width for the date strip and mode switch, including landscape. */
 .compact-date .day-bottom-stack {
   --switch-width:min(16rem,calc(100vw - 7.3rem));

@@ -2964,6 +2964,8 @@ const dockCapsule = document.getElementById('dockCapsule');
 const actionDock = document.getElementById('actionDock');
 const dock = createDock(actionDock);
 const deskTools = document.getElementById('deskTools');
+// The bar of a computer moves as the column of the phone does.
+const deskBar = createDock(deskTools,{flat:true,content:()=>[...deskTools.children].flatMap(item=>item === actionDock ? [...item.children] : item)});
 const sideRail = document.getElementById('sideRail');
 const headerBrand = document.querySelector('.app-header-brand');
 const calendarContext = document.getElementById('calendarContext');
@@ -2972,8 +2974,7 @@ function syncCalendarContext(){
     if(homePage.classList.contains('hidden')){
         // On a computer the bar repeats the title once it has scrolled away.
         const gone = !phoneViewport.matches && dayTitle.getBoundingClientRect().bottom < deskTools.getBoundingClientRect().top+20;
-        const label = gone ? dayTitle.textContent.replace(/\s+/g,' ').trim() : '';
-        if(calendarContext.textContent !== label){ calendarContext.textContent = label; calendarContext.title = label && t('Bilan du mois'); }
+        showContext(gone ? dayTitle.textContent.replace(/\s+/g,' ').trim() : '');
         return;
     }
     const card = expandedMonthKey && homePage.querySelector('.is-expanded.month-task-card');
@@ -2985,7 +2986,24 @@ function syncCalendarContext(){
             label = title.textContent;
         }
     }
-    if(calendarContext.textContent !== label){ calendarContext.textContent = label; calendarContext.title = label && t('Bilan du mois'); }
+    showContext(label);
+}
+// The title comes and goes by the top edge, like the controls beside it.
+let contextLabel = '';
+function showContext(label){
+    if(contextLabel === label) return;
+    const appears = !contextLabel;
+    contextLabel = label;
+    const away = {transform:'translateY(-130%) scale(.86)',opacity:0}, still = {transform:'none',opacity:1};
+    const out = !label && !phoneViewport.matches && move(calendarContext,[still,away],120,'ease-in');
+    if(out){
+        out.effect.updateTiming({fill:'forwards'});
+        out.onfinish = ()=>{ calendarContext.textContent = calendarContext.title = ''; out.cancel(); };
+        return;
+    }
+    calendarContext.textContent = label;
+    calendarContext.title = label && t('Bilan du mois');
+    if(!phoneViewport.matches && label) move(calendarContext,appears ? [away,{opacity:1,offset:.35},still] : [still,still],appears ? 320 : 1,'cubic-bezier(.25,1.2,.4,1)');
 }
 calendarContext.onclick = ()=>recapButtons[0].click();
 window.addEventListener('scroll',syncCalendarContext,{passive:true});
@@ -3172,7 +3190,7 @@ function placeControls(){
     if(erase && !phone && erase.parentElement!==notes) notes.append(erase);
     placeWorkFilter();
     workScope.hidden = !day || !isWorkMode(mobileDayMode) || !workScope.childElementCount;
-    if(phone) dock.sync();
+    (phone ? dock : deskBar).sync();
     if(!phone){
         syncRail();
         recapGroup.setAttribute('aria-label',t('Bilans'));
@@ -3201,16 +3219,10 @@ function updateUndoButton(){
     } catch { undoButton.disabled = redoButton.disabled = true; }
     const steps = Number(!undoButton.disabled)+Number(!redoButton.disabled);
     if(dockCapsule.dataset.steps === String(steps)) return;
-    // The neighbours make room by sliding, their layout is only worked out once.
-    const neighbours = [...actionDock.children,document.querySelector('.day-nav-pill')].filter(item=>item !== dockCapsule && item.offsetWidth);
-    const before = neighbours.map(item=>item.getBoundingClientRect());
     dockCapsule.dataset.steps = steps;
     dockCapsule.style.setProperty('--steps', steps);
-    if(phoneViewport.matches) return dock.sync();
-    neighbours.map(item=>item.getBoundingClientRect()).forEach((box,index)=>{
-        const x = before[index].left-box.left, y = before[index].top-box.top;
-        if(x || y) move(neighbours[index],[{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],220);
-    });
+    // The neighbours make room by sliding.
+    (phoneViewport.matches ? dock : deskBar).sync();
 }
 
 function showInitialSyncState(showNotice=false){
@@ -6292,7 +6304,7 @@ async function takeRelease(){
         reveal:() => {
             if(dayPage.classList.contains('hidden')) return;
             slidePage(dayHabitsList,dayTitle,0,false,true);
-            if(phoneViewport.matches) dock.replay();
+            (phoneViewport.matches ? dock : deskBar).replay();
         }
     });
     // Warm up the same transform/opacity path as a real page entry, off the input path.
