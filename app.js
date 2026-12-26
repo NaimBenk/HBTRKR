@@ -4451,7 +4451,10 @@ function gestureHint(kind){
 
 function savePreference(key,value){
     preferences[key] = value;
-    if(key === 'modeOrder') preferences.modes = value.filter(mode=>preferences.modes.includes(mode));
+    if(key === 'modeOrder'){
+        preferences.orderChosen = true;
+        preferences.modes = value.filter(mode=>preferences.modes.includes(mode));
+    }
     try { window.localStorage.setItem(preferenceKey,JSON.stringify(preferences)); } catch {}
     applyPreferences(key);
     if(key !== 'language') return;

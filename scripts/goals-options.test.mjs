@@ -87,7 +87,11 @@ test('adding a habit and a star is atomic across devices and undo',()=>{
 test('display preferences always leave a visible mode and unsupported gestures are inert',()=>{
     const prefs = raw => readPreferences({getItem:()=>JSON.stringify(raw)});
     const defaults = prefs({modes:[],swipeLeft:'bad',palette:'bad'});
-    assert.deepEqual(defaults.modes,['badging','schedule','habits','tasks','notes']);
+    assert.deepEqual(defaults.modes,['habits','tasks','notes','schedule','badging']);
+    // The former order was saved without being chosen; the same one, chosen since, is kept.
+    const former = ['badging','schedule','habits','tasks','notes'];
+    assert.deepEqual(prefs({modeOrder:former,modes:['badging','habits']}).modes,['habits','badging']);
+    assert.deepEqual(prefs({modeOrder:former,modes:former,orderChosen:true}).modes,former);
     assert.deepEqual(prefs({modes:['habits','tasks','notes']}).modes,defaults.modes);
     assert.deepEqual(prefs({modeOrder:['notes','schedule','notes','unknown'],modes:['tasks','notes']}).modes,['notes','tasks']);
     assert.deepEqual(defaults.jobOrder,[]);

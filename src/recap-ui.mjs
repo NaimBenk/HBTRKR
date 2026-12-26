@@ -42,8 +42,12 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
     heading.append(brand,node('h3','',dateRange(stats)));
     slide.append(heading);
     host.replaceChildren(slide);
-    const tips = insights(stats,t,index=>format({weekday:'long'}).format(new Date(Date.UTC(2026,5,index+1))));
-    function tip(items){
+    const tips = insights(stats,t,index=>format({weekday:'long'}).format(new Date(Date.UTC(2026,5,index+1))),key=>format({month:'long'}).format(asDate(key)));
+    // What has been answered leaves its place to the next question.
+    const written = Object.entries(monthlyNotes).filter(([month])=>month.startsWith(stats.period)).flatMap(([,list])=>list.map(note=>note.text || ''));
+    function tip(questions){
+        const items = questions.filter(question=>!written.some(text=>text.startsWith(question+'\n')));
+        if(!items.length) return '';
         const box = node('aside','recap-tip no-export');
         const head = node('header');
         head.append(icon('tip'),node('strong','',t('Piste de réflexion')));
