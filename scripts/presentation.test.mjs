@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { splitCopy } from '../src/presentation.mjs';
-import { episodeMetrics, yearFigures } from '../src/episode.mjs';
+import { accomplishments, episodeMetrics, yearFigures } from '../src/episode.mjs';
 
 const metrics = (stats,data)=>{
     const {words,figures} = episodeMetrics(stats,data,'en-GB',s=>s);
@@ -42,6 +42,15 @@ test('the record of a year is never read as the month before',()=>{
     const history={'2026':{word:'Élan',lesson:'Dormir'},'2026-11':{sport:4}};
     assert.match(metrics({period:'2026-12',end:'2026-12-31'},{sport:6,history}).sport.previous,/^4 · Nov 2026/);
     assert.deepEqual(yearFigures('2026',history,'en-GB',s=>s).map(item=>item.name),['sport']);
+});
+
+test('the year gathers its goals, the monthly ones held three times and what was written by hand',()=>{
+    const goal=(text,done,more)=>({group:false,goal:{text,done,...more}});
+    const stats={yearGoals:[{group:true,goal:{text:'Santé',done:true}},goal('Courir',true),goal('Dormir',false),goal('Secret',true,{trophy:false})],
+        goal:{achievements:[{title:'Lecture'},{title:'Sport',hidden:true}]}};
+    assert.deepEqual(accomplishments(stats,{win1:'Réparer le vélo',win3:'Appeler Mamie',word:'Élan',q1:'Sport'}).map(([,list])=>list),
+        [['Courir'],['Lecture'],['Réparer le vélo','Appeler Mamie']]);
+    assert.deepEqual(accomplishments({goal:{achievements:[]}}),[]);
 });
 
 test('presentation breaks at paragraphs, then sentences, then whole words',()=>{

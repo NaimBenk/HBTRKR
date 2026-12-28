@@ -523,7 +523,7 @@ input { -webkit-tap-highlight-color: transparent; }
 #dayPage[data-day-color="custom"]::before { --day-tint:color-mix(in srgb,var(--day-custom) 19%,transparent); }
 #dayPage[data-day-color="gray"]::before { --day-tint:rgba(178,178,184,.13); }
 
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; font-size:calc(100% * var(--text-size,1)); }
 #homePage { overflow: visible; }
 .day-cell:focus-visible { outline-offset: 1px; }
 .day-cell[aria-current="date"] {
@@ -1127,6 +1127,13 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
         <span id="fontTitle">Police</span>
         <div class="font-choice"><select id="fontChoice" class="goal-select" aria-labelledby="fontTitle"></select></div>
       </div>
+      <h3 id="sizeTitle">Taille du texte</h3>
+      <div id="sizeSlider" class="mobile-mode-toggle preference-slider" role="group" aria-labelledby="sizeTitle">
+        <button type="button" class="mobile-mode-option" data-mode="small" data-i18n="Petite">Petite</button>
+        <button type="button" class="mobile-mode-option" data-mode="normal" data-i18n="Normale">Normale</button>
+        <button type="button" class="mobile-mode-option" data-mode="large" data-i18n="Grande">Grande</button>
+        <button type="button" class="mobile-mode-option" data-mode="huge" data-i18n="Maxi">Maxi</button>
+      </div>
       <div class="setting-row">
         <label for="glassRange">Transparence</label>
         <output for="glassRange" id="glassLevel"></output>
@@ -1153,11 +1160,11 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
       <h3 id="modesTitle">Modes visibles</h3>
       <p class="tutorial-hint phone-only">Sur mobile, glisse la molette pour changer de mode ou touche-la pour voir la liste.</p>
       <div class="mode-choices" role="group" aria-labelledby="modesTitle">
-        <label><input type="checkbox" value="habits"><span>Habitudes</span></label>
-        <label><input type="checkbox" value="tasks"><span>Tâches</span></label>
-        <label><input type="checkbox" value="notes"><span>Notes</span></label>
-        <label><input type="checkbox" value="schedule"><span>Planning</span></label>
-        <label><input type="checkbox" value="badging"><span>Salaire</span></label>
+        <label><input type="checkbox" name="mode-habits" value="habits"><span>Habitudes</span></label>
+        <label><input type="checkbox" name="mode-tasks" value="tasks"><span>Tâches</span></label>
+        <label><input type="checkbox" name="mode-notes" value="notes"><span>Notes</span></label>
+        <label><input type="checkbox" name="mode-schedule" value="schedule"><span>Planning</span></label>
+        <label><input type="checkbox" name="mode-badging" value="badging"><span>Salaire</span></label>
       </div>
       <div id="jobOrderSection" hidden>
         <h3 id="jobOrderTitle">Ordre des emplois</h3>

@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks, followShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
 const shift = {type:'shift',date:'2026-01-31',start:1080,end:1380,pause:30,terms,job:'job1'};
 const slot = {type:'slot',name:'A',date:'2026-03-23',start:540,end:600,days:[0,2],until:'2026-04-06',color:1};
+
+test('a shift writes its task, which follows it until someone takes it over',()=>{
+    const bakery={...shift,date:'2026-03-10',start:750,end:1200,terms:{...terms,name:'Boulangerie'}};
+    const go=(tasks,before,after,separator)=>followShifts(tasks,before,after,{today:'2026-03-09',separator});
+    const mine={id:'t',name:'Lait',date:'2026-03-10'};
+    const added=go([mine],{job:{type:'job'}},{job:{type:'job'},a:bakery});
+    assert.deepEqual(added.map(({id,name,date,status})=>[id,name,date,status]),[['t','Lait','2026-03-10',undefined],['shift-a','Boulangerie : 12h30 - 20h00','2026-03-10','pending']]);
+    assert.equal(go([],{},{a:bakery},':')[0].name,'Boulangerie : 12:30 - 20:00');
+    assert.equal(go([],{},{a:{...bakery,date:'2026-03-02'}})[0].status,'done');
+    assert.equal(go([],{running:{type:'running',entryId:'a'}},{a:bakery})[0].status,'done');
+    // Moved with what was put below it, then renamed by hand: only the day still follows.
+    const later={...bakery,date:'2026-03-12',end:1140};
+    const moved=go([...added,{id:'sub',name:'Tablier',date:'2026-03-10',parentId:'shift-a'}],{a:bakery},{a:later});
+    assert.deepEqual(moved.map(({name,date})=>[name,date]),[['Lait','2026-03-10'],['Boulangerie : 12h30 - 19h00','2026-03-12'],['Tablier','2026-03-12']]);
+    const renamed=moved.map(task=>task.id==='shift-a' ? {...task,name:'Fournil'} : task);
+    assert.deepEqual(go(renamed,{a:later},{a:bakery})[1].name,'Fournil');
+    // Deleted on one side only, or on both.
+    assert.deepEqual(go(moved,{a:later},{}).map(({id,parentId})=>[id,parentId]),[['t',undefined],['sub',undefined]]);
+    const without=[mine];
+    assert.equal(go(without,{a:bakery},{a:later}),without);
+    assert.equal(go(without,{a:bakery},{a:bakery,slot}),without);
+});
 
 test('shifts appear only on worked dates, share lanes and cross midnight without duplicate records',()=>{
     const next='2026-02-01',night={...shift,end:120};

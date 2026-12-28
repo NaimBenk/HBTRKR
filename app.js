@@ -1,6 +1,7 @@
 import { storageBreakdown } from './src/firestore-storage.mjs';
 import { validWork, isWorkMode } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
+import { followShifts } from './src/work.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
@@ -21,7 +22,7 @@ import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTr
 import { forgetHabit, normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { customSwatch, pickColor } from './src/color-picker.mjs';
 import { bindCalendarPan } from './src/calendar-pan.mjs';
-import { gestureAction, gestureLabels, colorPalettes, statusColors, isHex, darkPalettes, palettes, fontNames, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
+import { gestureAction, gestureLabels, colorPalettes, statusColors, isHex, darkPalettes, palettes, fontNames, textSizes, languages, preferenceKey, readPreferences, translate } from './src/preferences.mjs';
 import { buildRecap } from './src/recap.mjs';
 import { prayerLabels, prayerNames, prayerTimes } from './src/prayer.mjs';
 
@@ -856,6 +857,8 @@ const hideAppForAuth = (hide) => {
     dayPage.classList[method]('hidden');
 
     navIsOpen = false;
+    // Signing out is done from the menu: left behind, this class kept the column of the phone invisible.
+    document.documentElement.classList.remove('has-menu');
     navOverlay.classList.add('hidden');
     navPanel.classList.add('hidden');
     navPanel.setAttribute('aria-hidden','true');
@@ -4135,6 +4138,7 @@ function previewGlass(value,preview=false){
 }
 const themeSlider = document.getElementById('themeSlider');
 const motionSlider = document.getElementById('motionSlider');
+const sizeSlider = document.getElementById('sizeSlider');
 const languageSlider = document.getElementById('languageSlider');
 const statusSettings = document.getElementById('statusSettings');
 const staticTranslations = [];
@@ -4208,6 +4212,7 @@ function applyPreferences(changed){
     const init = !changed;
     const translate = init || changed === 'language';
     if(init || changed === 'font') root.dataset.font = preferences.font;
+    if(init || changed === 'size') root.style.setProperty('--text-size',textSizes[preferences.size]);
     if(init || changed === 'compactDay'){
         root.classList.toggle('compact-date',preferences.compactDay);
         compactDay.checked = preferences.compactDay;
@@ -4242,13 +4247,12 @@ function applyPreferences(changed){
     if(translate || changed === 'theme') syncModeToggleVisual(themeSlider, preferences.theme);
     if(init || changed === 'motion') setMotionPreference(preferences.motion);
     if(translate || changed === 'motion') syncModeToggleVisual(motionSlider, preferences.motion);
+    if(translate || changed === 'size') syncModeToggleVisual(sizeSlider, preferences.size);
     if(init || ['theme','success','missed'].includes(changed)) applyStatusColors(root);
     if(translate || ['theme','success','missed'].includes(changed)) renderStatusSettings();
     if(translate || ['modes','modeOrder','theme','palette','lightPalette','swipeLeft','swipeRight'].includes(changed)) updateOptions(translate);
-    if(init || ['theme','palette','lightPalette','success','missed'].includes(changed)){
-        paintTabIcon(root);
-        rememberBootColors(root);
-    }
+    if(init || ['theme','palette','lightPalette','success','missed'].includes(changed)) paintTabIcon(root);
+    if(init || ['theme','palette','lightPalette','success','missed','size'].includes(changed)) rememberBootColors(root);
 }
 
 // The browser tab wears the current theme: its background, and the logo in the main colour.
@@ -4296,7 +4300,7 @@ function rememberBootColors(root){
     root.style.removeProperty('--boot-bg');
     root.style.removeProperty('--boot-ink');
     const vars = {};
-    for(const name of ['--success-bg','--success-ink','--success-edge','--missed-bg','--missed-ink','--missed-edge','--accent-rgb']){
+    for(const name of ['--success-bg','--success-ink','--success-edge','--missed-bg','--missed-ink','--missed-edge','--accent-rgb','--text-size']){
         vars[name] = root.style.getPropertyValue(name);
     }
     const boot = JSON.stringify({theme:root.dataset.theme,palette:root.dataset.palette,vars,
@@ -4431,7 +4435,7 @@ for(const button of paletteButtons) button.onclick = () => {
 for(const select of swipeSettings) select.onchange = () => {
     savePreference(select.id,select.value);
     for(const hint of document.querySelectorAll('.mobile-task-gesture-hint')){
-        hint.textContent = gestureHint(hint.classList.contains('mobile-habit-gesture-hint') ? 'habit' : 'task');
+        hint.textContent = gestureHint(hint.classList.contains('mobile-habit-gesture-hint') ? 'habit' : hint.closest('.month-notes:not(.goal-notes)') ? 'note' : 'task');
     }
 };
 
@@ -4439,7 +4443,7 @@ function swipeAction(side,kind){
     return gestureAction(preferences,side,kind);
 }
 function gestureHint(kind){
-    const labels = [t('Maintenir pour sélectionner')];
+    const labels = [t(kind === 'note' ? 'Maintenir pour sélectionner ou modifier' : 'Maintenir pour sélectionner')];
     if(document.documentElement.classList.contains('desktop-layout')) labels.push(t('Maj + clic : tout l’intervalle'));
     for(const side of ['left','right']){
         const action = swipeAction(side,kind);
@@ -4487,6 +4491,7 @@ function savePreference(key,value){
 applyPreferences();
 bindModeToggleSwipe(themeSlider, mode => savePreference('theme',mode));
 bindModeToggleSwipe(motionSlider, mode => savePreference('motion',mode));
+bindModeToggleSwipe(sizeSlider, mode => savePreference('size',mode));
 bindModeToggleSwipe(languageSlider, mode => savePreference('language',mode));
 fontChoice.onchange = () => savePreference('font',fontChoice.value);
 reverseScroll.onchange = () => savePreference('reverseScroll',reverseScroll.checked);
@@ -5492,7 +5497,16 @@ const workUI = createWorkUI({
     preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical:()=>phoneViewport.matches,
     write:async work=>{
         if(!initialSynced) return false;
+        // The shift and its task leave together: one save, one undo.
+        const former = data.tasks;
+        const tasks = followShifts(former,data.work || {},work,{today:formatDateKey(new Date()),separator:preferences.language === 'fr' ? 'h' : ':'});
         data.work = work;
+        if(tasks !== former){
+            const known = new Set(former), kept = new Set(tasks);
+            data.tasks = tasks;
+            const dates = [...tasks.filter(task=>!known.has(task)),...former.filter(task=>!kept.has(task))].map(task=>task.date);
+            for(const date of new Set(dates)) rerenderTaskViews(date);
+        }
         return persistDebounced();
     }
 });

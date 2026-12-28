@@ -38,8 +38,24 @@ after(async()=>{
     if(profile) try { rmSync(profile,{recursive:true,force:true}); } catch { /* still held by the browser */ }
 });
 
+// Firebase played in the page: nothing leaves the computer, the account and its document are made up.
+const cloud = `const fake = globalThis.fakeCloud ??= {files:new Map(),users:null,user:null};
+const shot = ref=>({exists:()=>fake.files.has(ref),data:()=>structuredClone(fake.files.get(ref)),metadata:{fromCache:false,hasPendingWrites:false}});
+const become = user=>{ fake.auth.currentUser = fake.user = user; return fake.users?.(user); };
+export const initializeApp = ()=>({}), initializeFirestore = ()=>({}), memoryLocalCache = ()=>({}), deleteField = ()=>null;
+export const browserLocalPersistence = {}, indexedDBLocalPersistence = {};
+export const initializeAuth = ()=>fake.auth = {currentUser:null};
+export const onAuthStateChanged = (auth,tell)=>{ fake.users = tell; queueMicrotask(()=>tell(null)); };
+export const signInWithEmailAndPassword = async(auth,email)=>{ become({uid:'demo',email}); };
+export const createUserWithEmailAndPassword = signInWithEmailAndPassword, sendPasswordResetEmail = async()=>{};
+export const signOut = async()=>{ become(null); };
+export const doc = (db,...path)=>path.join('/');
+export const getDocFromServer = async ref=>shot(ref);
+export const onSnapshot = (ref,options,tell)=>{ queueMicrotask(()=>tell(shot(ref))); return ()=>{}; };
+export const runTransaction = async(db,work)=>work({get:async ref=>shot(ref),set:(ref,value)=>fake.files.set(ref,value),update:(ref,value)=>fake.files.set(ref,{...fake.files.get(ref),...value})});`;
+
 // A fresh page, as on a phone or a computer, with the errors it reports.
-async function page({phone=true,welcome=false,motion='no-preference'}={}){
+async function page({phone=true,welcome=false,motion='no-preference',account=false}={}){
     // One private context each: pages running side by side never share their storage.
     const {browserContextId} = await command('Target.createBrowserContext');
     const {targetId} = await command('Target.createTarget',{url:'about:blank',browserContextId});
@@ -48,6 +64,8 @@ async function page({phone=true,welcome=false,motion='no-preference'}={}){
     socket.onmessage = ({data})=>{
         const {id,result,method,params} = JSON.parse(data);
         if(id){ waiting.get(id)(result); waiting.delete(id); }
+        if(method==='Fetch.requestPaused') send('Fetch.fulfillRequest',{requestId:params.requestId,responseCode:200,body:Buffer.from(cloud).toString('base64'),
+            responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}]});
         if(method==='Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description);
     };
     let last = 0;
@@ -68,8 +86,9 @@ async function page({phone=true,welcome=false,motion='no-preference'}={}){
     await send('Emulation.setTouchEmulationEnabled',{enabled:phone});
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
     await send('Page.addScriptToEvaluateOnNewDocument',{source:(welcome?'':"localStorage.setItem('hbtrk:welcome','1')")});
-    await send('Page.navigate',{url:'http://127.0.0.1:'+port+'/?preview=1'});
-    await until("document.querySelector('#menuRecap svg') && !document.documentElement.classList.contains('opening') && document.querySelector('.month-task-card,#dayHabitsList > *')");
+    if(account) await send('Fetch.enable',{patterns:[{urlPattern:'https://www.gstatic.com/firebasejs/*'}]});
+    await send('Page.navigate',{url:'http://127.0.0.1:'+port+(account ? '/' : '/?preview=1')});
+    await until(account ? "document.querySelector('#authModal').classList.contains('flex')" : "document.querySelector('#menuRecap svg') && !document.documentElement.classList.contains('opening') && document.querySelector('.month-task-card,#dayHabitsList > *')");
     const touch = (type,...points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y])=>({x,y}))});
     return {run,until,errors,send,touch,
         async key(key,code){ for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code}); await wait(450); },
@@ -341,6 +360,93 @@ ui('emptying a list from the selection bar leaves the keyboard on the page',{},a
         }
         assert.equal(await run("return document.querySelectorAll('"+row+"').length"),0);
     }
+});
+
+ui('a title folds what is indented below it and nothing else, touching a note never opens it',{},async({run,until,mode})=>{
+    await mode('tasks');
+    await run("document.querySelector('#dayAdd').click(); document.querySelector('#textInputMultiline').value='.Maison\\n-Dépoussiérer\\n-Balayer\\n--Le salon\\nPoster la lettre'; document.querySelector('#textInputForm').requestSubmit()");
+    const named = text=>"[...document.querySelectorAll('.mobile-task-row')].find(row=>row.textContent.includes('"+text+"'))";
+    await until(named('Poster'));
+    await run(settle);
+    // At the full width like the goals of the year, the task that follows a little apart.
+    const seat = text=>run("const r="+named(text)+".querySelector('.mobile-task-main').getBoundingClientRect(); return [r.left,r.width].map(Math.round)");
+    assert.deepEqual(await seat('Dépoussiérer'),await seat('Poster'));
+    assert.ok((await seat('Le salon'))[0]>(await seat('Balayer'))[0]);
+    await run(named('Maison')+".querySelector('.tree-toggle').click()"); await wait(400);
+    assert.deepEqual(await run("return ['Dépoussiérer','Balayer','Le salon','Poster'].map(text=>[...document.querySelectorAll('.mobile-task-row')].find(row=>row.textContent.includes(text)).hidden)"),[true,true,true,false]);
+
+    await mode('notes');
+    const note = text=>"[...document.querySelectorAll('.note-row')].find(row=>row.textContent.includes('"+text+"'))";
+    await until(note('Lyon'));
+    const touch = async text=>{ await run(note(text)+".querySelector('.note-copy').click()"); await wait(350); };
+    await touch('Lyon');
+    assert.equal(await run('return '+note('nouveau contact')+'.hidden'),true);
+    await touch('Lyon');
+    assert.equal(await run('return '+note('nouveau contact')+'.hidden'),false);
+    await touch('vélo');
+    assert.equal(await run("return !!document.querySelector('.note-dialog[open]')"),false);
+});
+
+ui('the column of the phone is back after signing out from the menu and in again',{account:true},async({run,until})=>{
+    const signIn = async()=>{
+        await run("document.querySelector('#authEmail').value='demo@example.test'; document.querySelector('#authPassword').value='demo'; document.querySelector('#authForm').requestSubmit()");
+        await until("document.querySelector('#authModal').classList.contains('hidden') && !document.documentElement.classList.contains('opening')"); await wait(600);
+        await run(settle);
+    };
+    const column = "return ['actionDock','burgerBtn','dayAdd'].map(id=>{ const e=document.getElementById(id); return e.checkVisibility({opacityProperty:true,visibilityProperty:true}) && e.getBoundingClientRect().width>0; })";
+    await signIn();
+    const first = await run(column);
+    assert.equal(first[0] && first[1],true);
+    for(let turn=0;turn<2;turn++){
+        await run("document.querySelector('#burgerBtn').click()"); await wait(500);
+        await run("document.querySelector('#menuLogout').click()");
+        await until("document.querySelector('#authModal').classList.contains('flex')"); await wait(400);
+        await signIn();
+        assert.deepEqual(await run(column),first);
+        // An empty account is asked for the goals of the month.
+        await run("document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close())"); await wait(400);
+        assert.equal(await run("return document.elementFromPoint(...(r=>[r.left+r.width/2,r.top+r.height/2])(document.querySelector('#burgerBtn').getBoundingClientRect())).closest('button')?.id"),'burgerBtn');
+    }
+});
+
+ui('a shift added in the pay page writes its task of the day, both leave with one undo',{},async({run,until,mode})=>{
+    await mode('badging');
+    await run("[...document.querySelectorAll('.mobile-mode-option')].find(b=>b.textContent==='Tous les jours').click()"); await until("document.querySelector('.empty-shift')");
+    await run("document.querySelector('.empty-shift').click()"); await until("document.querySelector('.work-dialog[open] input[type=time]')");
+    await run("const now=new Date(); document.querySelector('.work-dialog input[type=date]').value=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(part=>String(part).padStart(2,'0')).join('-')");
+    await run("const [from,to]=document.querySelectorAll('.work-dialog input[type=time]'); from.value='12:30'; to.value='20:00'; document.querySelector('.work-dialog form').requestSubmit()");
+    await until("!document.querySelector('.work-dialog[open]')"); await wait(400);
+    await mode('tasks');
+    const line = "[...document.querySelectorAll('.mobile-task-row')].some(row=>row.textContent.includes(' : 12h30 - 20h00'))";
+    await until(line);
+    await run("document.querySelector('#undoButton').click()");
+    await until('!'+line);
+});
+
+ui('the size of the text resizes the page and is found again at once',{},async({run,until,send,mode})=>{
+    const size = "return parseFloat(getComputedStyle(document.documentElement).fontSize)";
+    assert.equal(await run(size),16);
+    await run("document.querySelector('#sizeSlider [data-mode=huge]').click()");
+    assert.equal(await run(size),20);
+    for(const name of ['habits','tasks','notes','schedule','badging']){
+        await mode(name);
+        for(const width of [390,320]){
+            await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true}); await wait(150);
+            assert.ok(await run('return document.documentElement.scrollWidth<=innerWidth'),name+' overflows at '+width);
+        }
+        await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true}); await wait(150);
+    }
+    await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(300);
+    for(const width of [390,345,320]) for(const step of ['small','normal','large','huge']){
+        await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+        await run("document.querySelector('#sizeSlider [data-mode="+step+"]').click()"); await run(settle);
+        // The title of the report never runs under the buttons beside it.
+        const crossed = await run("const bar=document.querySelector('#modalMonth .summary-toolbar'),range=document.createRange(); range.selectNodeContents(bar.querySelector('h2')); const h=range.getBoundingClientRect(); return [...bar.querySelectorAll('button')].filter(b=>{ const r=b.getBoundingClientRect(); return r.width && r.left<h.right-1 && r.right>h.left+1 && r.top<h.bottom-1 && r.bottom>h.top+1; }).map(b=>b.ariaLabel||b.textContent)");
+        assert.deepEqual(crossed,[],step+' at '+width);
+    }
+    await send('Page.reload'); await wait(500);
+    await until("document.querySelector('#menuRecap svg')");
+    assert.equal(await run(size),20);
 });
 
 ui('a computer opens the report from the side bar',{phone:false},async({run,until})=>{

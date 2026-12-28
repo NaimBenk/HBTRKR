@@ -1,7 +1,7 @@
 import { yearCount, yearRows } from './year-goals.mjs';
 import { orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { capital, prepareEpisode, yearEpisode, renderMonth, renderYear, renderYearAhead, renderNext } from './episode.mjs';
+import { accomplishments, capital, prepareEpisode, yearEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -114,6 +114,22 @@ function goalRows(body,rows,all){
         }
         list.append(item);
     }
+    body.append(score,list);
+}
+
+// What was reached, with nothing left to do beside it.
+function reachedRows(body,rows,total){
+    body.classList.add('stage-goals','is-reached');
+    const score = el('div','stage-goals-score');
+    score.append(el('strong','',String(total)));
+    const list = el('ol','');
+    rows.forEach(({title,text},index)=>{
+        if(title!==rows[index-1]?.title) list.append(el('li','is-title',title));
+        const item = el('li','is-done'), name = el('span','',text);
+        name.dir = 'auto';
+        item.append(name);
+        list.append(item);
+    });
     body.append(score,list);
 }
 
@@ -428,9 +444,10 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             open(stats,source);
             const history = deck.history(), next = String(Number(stats.period)+1);
             renderYear({stats,data:deck.data,history,moments:yearMoments(stats.period,notes),locale:lang,t,finale,build,statistics});
+            const reached = accomplishments(stats,history[stats.period]).flatMap(([title,list])=>list.map(text=>({title:t(title),text})));
+            for(const page of share(reached,portrait ? 14 : 16)) reachedRows(build(t('Ce que j’ai accompli')),page,reached.length);
             const rows = yearRows(deck.yearGoals?.() || {},next);
             if(rows.length) goalPages(t('Objectifs')+' '+next,rows);
-            renderYearAhead({entry:history[stats.period],year:next,locale:lang,t,build});
         }
         open(stats,host);
         if(deck.notesOnly) notePart();
@@ -445,7 +462,7 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
                 notes:reflections=>{ if(deck.data.includeNotes) notePart(reflections); }});
             if(finale) yearPart(deck.year.stats,deck.year.source);
             part = month;
-            renderNext({data:finale ? {...deck.data,lesson:''} : deck.data,t,build});
+            renderNext({data:deck.data,t,build});
         }
         if(!pages.length) build(t('Notes')).append(el('p','stage-empty',t('Aucune note pour cette période.')));
         // A tab without a page has nothing to open.
@@ -478,7 +495,6 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
         else if(body.classList.contains('episode-figures')) grow([body],[72,64,56,48,42,36,30]);
         else if(body.classList.contains('episode-back')) grow([body],[92,82,72,64,56,48,42,36,30]);
         else if(body.classList.contains('episode-moments')) grow([body],[40,36,32,28,25,22,19]);
-        else if(body.classList.contains('episode-ahead')) grow([body],[72,64,56,48,42,36,30]);
         else if(body.classList.contains('episode-moods')) grow([body],[46,42,38,34,30,27,24,21]);
     }
 

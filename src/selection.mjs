@@ -1,23 +1,9 @@
 import { icon } from './icons.mjs';
 
-const text = row => (row.name ?? row.text ?? '').trim();
-const isTitle = row => row.kind === 'separator' && !row.parentId && !!text(row);
-
-// What a title announces: the rows that follow, up to the next title or blank line.
-export function sectionOf(rows,id){
-    const start = rows.findIndex(row=>row.id === id);
-    if(start < 0 || !isTitle(rows[start])) return [];
-    const members = [];
-    for(const row of rows.slice(start+1)){
-        if(row.kind === 'reflection' || (row.kind === 'separator' && !row.parentId)) break;
-        members.push(row.id);
-    }
-    return members;
-}
-
-// A row and everything that belongs to it, at any depth.
+// A row and everything indented below it, at any depth. A title is no exception:
+// what merely follows it, at the margin, stays on its own.
 export function groupOf(rows,id){
-    const ids = new Set([id,...sectionOf(rows,id)]);
+    const ids = new Set([id]);
     let size;
     do {
         size = ids.size;

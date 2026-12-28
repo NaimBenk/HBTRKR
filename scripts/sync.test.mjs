@@ -44,8 +44,8 @@ test('monthly episode drafts survive backup, sync across months, clearing and un
     assert.equal(appModel.validateBackupData({...backup,episodes:{'2026-12':{steps:-10}}}),false);
     const accepted=episodes=>validEpisodes(episodes);
     // The year has its own record, and a field of a later version never locks the account.
-    assert(accepted({'2026':{word:'Élan',q1:'Reprendre le sport',lesson:'x'.repeat(80)},'2026-12':{worked:'Oui',failed:'Non',later:'un champ à venir'}}));
-    for(const wrong of [{'2026':{word:'x'.repeat(81)}},{'2026-13':{}},{'2026-12':{mood:3}},{'2026-12':{sport:'3'}},{'2026-12':{sport:1.5}},{'2026-12':{mood:true}},{'2026-12':{later:{}}},{'2026-12':null},[]])
+    assert(accepted({'2026':{word:'Élan',q1:'Reprendre le sport',lesson:'x'.repeat(80),win1:'x'.repeat(80),win20:'Passer le code'},'2026-12':{worked:'Oui',failed:'Non',later:'un champ à venir'}}));
+    for(const wrong of [{'2026':{win1:'x'.repeat(81)}},{'2026':{win1:3}},{'2026':{later:'x'.repeat(201)}},{'2026-13':{}},{'2026-12':{mood:3}},{'2026-12':{sport:'3'}},{'2026-12':{sport:1.5}},{'2026-12':{mood:true}},{'2026-12':{later:{}}},{'2026-12':null},[]])
         assert.equal(accepted(wrong),false,JSON.stringify(wrong));
 });
 

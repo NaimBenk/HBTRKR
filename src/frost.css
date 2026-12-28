@@ -482,7 +482,10 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 :root .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:80%; margin-inline:auto; }
 :root.desktop-layout .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:100%; }
 .goal-notes .mobile-task-row.is-subtask::before { display:none; }
-.goal-notes .mobile-task-row.is-subtask + .mobile-task-row:not(.is-subtask,.task-section-row) { margin-top:1.1rem; }
+/* What follows a group at the margin is not part of it: a small gap says so. */
+.mobile-task-row.is-subtask + .mobile-task-row:not(.is-subtask,.task-separator-row) { margin-top:1.1rem; }
+.note-row.is-child + .note-row:not(.is-child,[data-kind=separator],[data-kind=reflection]) { margin-top:.9rem; }
+.compact-task-row.is-subtask + .compact-task-row:not(.is-subtask,.task-separator-row) { margin-top:.55rem; }
 .goal-count { font-weight:650; font-size:.85em; color:var(--frost-muted); font-variant-numeric:tabular-nums; white-space:nowrap; margin-inline-start:.3rem; }
 .goal-count[data-complete] { color:var(--success-ink); }
 .notes-list:empty, .selection-tools[hidden], .note-format[hidden] { display:none; }
@@ -509,6 +512,7 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 .note-line { position:relative; display:flex; gap:.15rem; align-items:start; }
 .note-copy, .story-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:1rem; }
 .note-copy { flex:1; min-width:0; padding:.85rem .55rem; min-height:3.25rem; text-align:start; display:flex; align-items:baseline; gap:.5rem; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; scroll-margin-block:9rem 12rem; }
+.note-row:not(.tree-parent) .note-copy { cursor:default; }
 .note-copy span { min-width:0; width:100%; }
 .note-row.is-selected .note-copy { touch-action:none; }
 .note-row[data-kind=separator] .note-copy, .story-copy[data-kind=separator] { font-size:1rem; padding-block:.8rem; }
@@ -1208,11 +1212,15 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 .compact-task-row.tree-parent { padding-inline-start:1.65rem; }
 .compact-task-row.is-subtask { --subtask-indent:2.55rem; }
 .compact-task-row[data-depth="2"] { --subtask-indent:4.1rem; }
+.is-subtask[data-depth="0"] { --subtask-indent:0rem; }
+.is-subtask[data-depth="0"]::before { display:none; }
 .compact-task-row.is-subtask.tree-parent,.compact-task-row.task-section-row { padding-inline-start:0; }
 /* The arrow sits beside the heading without pushing it off centre. */
 .compact-task-row.task-section-row.tree-parent:not(.is-subtask) .compact-task-separator { padding-inline:1.5rem; }
 .compact-task-row.is-subtask .tree-toggle { inset-inline-start:-1.6rem; }
 .compact-task-row.is-subtask::before { inset-inline-start:-1rem; }
+.compact-task-row.is-subtask.tree-parent[data-depth="0"] { padding-inline-start:1.65rem; }
+.compact-task-row.is-subtask[data-depth="0"] .tree-toggle { inset-inline-start:0; }
 .compact-task-row .tree-toggle { width:1.6rem; height:1.9rem; }
 .compact-task-row .tree-toggle .line-icon { width:.95rem; height:.95rem; }
 .note-row.tree-parent:not(.is-child) { --toggle-offset:1.8rem; padding-inline-start:var(--toggle-offset); }

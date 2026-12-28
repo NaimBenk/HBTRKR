@@ -8,22 +8,23 @@ import { forgetHabit, goalsByMonth, normalizeMonthlyGoals, updateGoals } from '.
 
 const row = (id,kind='task',parentId)=>({id,name:id,kind,...(parentId ? {parentId} : {})});
 const rows = [row('Maison','separator'),row('courses'),row('ménage'),row('cuisine','task','ménage'),row('four','task','cuisine'),
-    row('Travail','separator'),row('mail')];
+    row('Travail','separator'),row('mail','task','Travail'),row('train')];
 const ids = set=>[...set];
 
-test('selecting a row takes everything below it, and a title its whole section',()=>{
+test('selecting a row takes what is indented below it, and a title nothing more',()=>{
     assert.deepEqual(ids(groupOf(rows,'ménage')),['ménage','cuisine','four']);
-    assert.deepEqual(ids(groupOf(rows,'Maison')),['Maison','courses','ménage','cuisine','four']);
+    assert.deepEqual(ids(groupOf(rows,'Maison')),['Maison']);
+    assert.deepEqual(ids(groupOf(rows,'Travail')),['Travail','mail']);
     assert.deepEqual(ids(groupOf(rows,'mail')),['mail']);
 });
 
 test('a second tap keeps the title alone, a third one clears it',()=>{
-    let selected = toggleSelection(rows,new Set(),'Maison');
-    assert.equal(selected.size,5);
-    assert.equal(selectionHead(rows,selected).id,'Maison');
-    selected = toggleSelection(rows,selected,'Maison');
-    assert.deepEqual(ids(selected),['Maison']);
-    assert.equal(toggleSelection(rows,selected,'Maison').size,0);
+    let selected = toggleSelection(rows,new Set(),'Travail');
+    assert.equal(selected.size,2);
+    assert.equal(selectionHead(rows,selected).id,'Travail');
+    selected = toggleSelection(rows,selected,'Travail');
+    assert.deepEqual(ids(selected),['Travail']);
+    assert.equal(toggleSelection(rows,selected,'Travail').size,0);
 });
 
 test('a range selects everything between two rows, in either direction',()=>{

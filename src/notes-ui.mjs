@@ -197,7 +197,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             el('span','tutorial-hint',t(goals ? 'Appuie sur + pour écrire ce que tu veux accomplir.' : temporary ? 'Ajoute une note avec +. Tu peux vider ce carnet en une fois.' : permanent ? 'Ajoute avec + une note à garder d’un mois à l’autre.' : 'Appuie sur + pour ajouter une note à ce mois.')),
             el('span','tutorial-alt',t(goals ? 'Aucun objectif pour cette année.' : temporary ? 'Aucune note temporaire.' : permanent ? 'Aucune note permanente.' : 'Aucune note pour cette période.'))
         );
-        const hint = el('p','mobile-task-gesture-hint',gestureHint('note'));
+        const hint = el('p','mobile-task-gesture-hint',gestureHint(goals ? 'task' : 'note'));
         section.append(list,empty,hint);
         const erase = temporary && control('trash',t('Tout effacer'),async ()=>{
             if(await askConfirm({title:t('Effacer toutes les notes temporaires ?'),action:t('Tout effacer'),cancel:t('Annuler')})) await save([],null);
@@ -338,7 +338,13 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 const plan = noteStep(entries(),group,event.key === 'ArrowUp' ? 'up' : 'down');
                 if(plan) save(plan.list,note.id);
             };
-            copy.onclick = event => ids.size || event.shiftKey || event.ctrlKey || event.metaKey ? select(note.id,event.shiftKey) : copy.dataset.status ? goal.check(note.id,copy) : edit(month,note);
+            // Reading a note never opens it: a tap folds what is indented below, holding it gives the pencil.
+            copy.onclick = event => {
+                if(ids.size || event.shiftKey || event.ctrlKey || event.metaKey) select(note.id,event.shiftKey);
+                else if(copy.dataset.status) goal.check(note.id,copy);
+                else if(goals) edit(month,note);
+                else row.querySelector('.tree-toggle')?.click();
+            };
             copy.oncontextmenu = event => event.preventDefault();
             gestures({row,copy,line,reveal,marks:goals ? goalMarks : noteMarks,list,ids,select,note,entries,
                 commit:plan => save(plan.list,note.id),

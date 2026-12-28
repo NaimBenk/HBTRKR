@@ -503,9 +503,14 @@ const translations = new Map([
     ['Ce que je voulais changer','What I wanted to change','ما أردت تغييره','Lo que quería cambiar'],
     ['Le plan du mois dernier','Last month’s plan','خطة الشهر الماضي','El plan del mes pasado'],
     ['Le mois prochain','Next month','الشهر القادم','El próximo mes'],
-    ['Le mot de l’année','The word of the year','كلمة السنة','La palabra del año'],
+    ['Taille du texte','Text size','حجم النص','Tamaño del texto'], ['Petite','Small','صغير','Pequeño'], ['Normale','Normal','عادي','Normal'],
+    ['Grande','Large','كبير','Grande'], ['Maxi','Largest','الأكبر','Máximo'],
+    ['Maintenir pour sélectionner ou modifier','Hold to select or edit','اضغط مطولًا للتحديد أو التعديل','Mantén pulsado para seleccionar o editar'],
+    ['Reprise : l’habitude manquée est validée dès la fois suivante.','Recovery: the missed habit is checked the very next time.','العودة: تُنجز العادة الفائتة في المرة التالية مباشرة.','Recuperación: el hábito fallado se valida la vez siguiente.'],
+    ['Ce que j’ai accompli','What I accomplished','ما أنجزته','Lo que he logrado'],
+    ['Et aussi','And also','وأيضًا','Y además'],
+    ['Et aussi, même tout petit','And also, however small','وأيضًا، مهما كان صغيرًا','Y además, por pequeño que sea'],
     ['Les moments de l’année','The moments of the year','لحظات السنة','Los momentos del año'],
-    ['Cap sur {n}','Heading for {n}','نحو {n}','Rumbo a {n}'],
     ['jours complets','full days','أيام مكتملة','días completos'],
     ['Le mois en photos','The month in photos','الشهر بالصور','El mes en fotos'],
     ['L’année en photos','The year in photos','السنة بالصور','El año en fotos'],
@@ -672,6 +677,8 @@ const lightPalettes = Object.keys(palettes.light);
 export const fontNames = {system:'Système',serif:'Lora',newsreader:'Newsreader',sourceSerif:'Source Serif',literata:'Literata',inter:'Inter',geist:'Geist',montserrat:'Montserrat',dm:'DM Sans',atkinson:'Atkinson Hyperlegible',cairo:'Cairo',mono:'JetBrains Mono'};
 // Fonts that left the list hand over to their closest neighbour.
 const formerFonts = {jakarta:'dm',archivo:'inter',sans:'geist',garamond:'newsreader',playfair:'serif',poppins:'montserrat',outfit:'dm',nunito:'dm',grotesk:'geist'};
+// Everything is measured in rem: one factor resizes the whole application, the show excepted.
+export const textSizes = {small:.9,normal:1,large:1.12,huge:1.25};
 export const gestureLabels = {flag:'Marquer',delete:'Supprimer',edit:'Modifier',none:'Désactivé'};
 export function gestureAction(preferences,side,kind){
     const action = side === 'left' ? preferences.swipeLeft : preferences.swipeRight;
@@ -689,6 +696,7 @@ export function readPreferences(storage){
     const action = (name,fallback) => typeof name === 'string' && Object.hasOwn(gestureLabels,name) ? name : fallback;
     return {
         font:typeof value?.font === 'string' ? Object.hasOwn(fontNames,value.font) ? value.font : Object.hasOwn(formerFonts,value.font) ? formerFonts[value.font] : 'system' : 'system',
+        size:typeof value?.size === 'string' && Object.hasOwn(textSizes,value.size) ? value.size : 'normal',
         lightPalette:lightPalettes.includes(value?.lightPalette) ? value.lightPalette : 'snow',
         transparency:Number.isFinite(value?.transparency) ? Math.min(100,Math.max(0,Math.round(value.transparency))) : 52,
         noteScope:['temporary','permanent'].includes(value?.noteScope) ? value.noteScope : 'monthly',

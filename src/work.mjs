@@ -10,6 +10,50 @@ export const asMinutes = text => {
     return hour*60+minute;
 };
 
+// Every shift added puts its line in the tasks of its day: « Boulangerie : 12h30 - 20h00 ».
+export const shiftTaskId = key => 'shift-'+key;
+export function shiftTaskName({terms,start,end},separator = 'h'){
+    const clock = minutes=>timeText(minutes).replace(':',separator);
+    return terms.name.trim().replace(/\s+/g,' ')+' : '+clock(start)+' - '+clock(end);
+}
+// The tasks once the shifts went from one state to the next. The line follows its shift, but a
+// name rewritten by hand, a day chosen by hand or a line already deleted is left as it is.
+export function followShifts(tasks,before,after,{today,separator = 'h'}){
+    const shifts = work=>Object.entries(work).filter(([,item])=>item.type==='shift');
+    let next = tasks;
+    for(const [key,old] of shifts(before)){
+        const id = shiftTaskId(key), task = next.find(item=>item.id===id), shift = after[key];
+        if(!task || shift===old) continue;
+        if(shift?.type!=='shift'){
+            next = next.filter(item=>item!==task).map(item=>{
+                if(item.parentId!==id) return item;
+                const {parentId,...child} = item;
+                return task.parentId ? {...child,parentId:task.parentId} : child;
+            });
+            continue;
+        }
+        const changed = {...task};
+        if([':','h'].some(mark=>shiftTaskName(old,mark)===task.name)) changed.name = shiftTaskName(shift,separator);
+        const moves = shift.date!==old.date && task.date===old.date;
+        const group = new Set([id]);
+        if(moves){
+            changed.date = shift.date;
+            delete changed.parentId;
+            for(let level=0;level<2;level++) for(const item of next) if(group.has(item.parentId)) group.add(item.id);
+        }
+        next = next.map(item=>item===task ? changed : moves && group.has(item.id) ? {...item,date:shift.date} : item);
+    }
+    for(const [key,shift] of shifts(after)){
+        const id = shiftTaskId(key);
+        if(before[key]?.type==='shift' || next.some(item=>item.id===id)) continue;
+        // Written down afterwards or just clocked out of, a shift has been worked already.
+        const worked = shift.date<today || before.running?.entryId===key;
+        next = [...next,{id,name:shiftTaskName(shift,separator),date:shift.date,kind:'task',status:worked ? 'done' : 'pending',
+            important:false,groupBreakBefore:false,rolloverFromId:null,rolloverRootId:null}];
+    }
+    return next;
+}
+
 export function payParts({start,end,pause,terms}){
     const finish = end>start ? end : end+1440;
     if(terms.hoursOnly) return {regular:finish-start-pause,night:0};

@@ -10,13 +10,12 @@ const monthChapters = [
         ['income','Revenus',.01],['expenses','Dépenses',.01],['surahs','Sourates apprises',1]]],
     ['Avec le recul',back]
 ];
-const quarters = ['q1','q2','q3','q4'];
-const yearChapters = [
-    ['Avec le recul',[['word','Le mot de l’année'],...back]],
-    ['L’année prochaine',quarters.map(name=>[name,''])]
-];
-const chaptersOf = period=>period.length===4 ? yearChapters : monthChapters;
-const fieldsOf = period=>chaptersOf(period).flatMap(([,list])=>list);
+// What was accomplished without being a goal, one line each. Short separate fields: a version
+// that does not know them yet still accepts the account.
+const wins = Array.from({length:20},(_,index)=>'win'+(index+1));
+const yearFields = wins.map(name=>[name,'']);
+const monthFields = monthChapters.flatMap(([,list])=>list);
+const fieldsOf = period=>period.length===4 ? yearFields : monthFields;
 const textLimit = 80;
 // A field added by a later version is kept as it is: an older one must not refuse the whole account.
 export function validEpisodes(table){
@@ -44,6 +43,16 @@ function el(tag,cls,text){
     return node;
 }
 
+// Everything reached in a year: its own goals, the monthly ones held three months in a row,
+// then what was written by hand. What was taken off the achievements stays off here too.
+export function accomplishments(stats,own = {}){
+    return [
+        ['Objectifs de l’année',(stats.yearGoals || []).filter(({group,goal})=>!group && goal.done && goal.trophy!==false).map(({goal})=>goal.text)],
+        ['Trois mois consécutifs réussis',stats.goal.achievements.filter(item=>!item.hidden).map(item=>item.title)],
+        ['Et aussi',wins.map(name=>own[name]).filter(Boolean)]
+    ].filter(([,list])=>list.length);
+}
+
 // Without photos the show goes on.
 const shots = async read=>{ try { return (await read()).map(({blob,month})=>({url:URL.createObjectURL(blob),month})); } catch { return []; } };
 const monthName = (month,locale)=>new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
@@ -52,7 +61,7 @@ const january = (year,goalUI,locale)=>{ const month = Number(year)+1+'-01'; retu
 export async function yearEpisode({period,goalUI,albums,locale}){
     return {...january(period,goalUI,locale),yearPhotos:await shots(()=>albums.year(period))};
 }
-export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums,cover,launch}){
+export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI,albums,cover,launch}){
     const year = period.slice(0,4), december = period.endsWith('-12');
     const dialog = el('dialog','glass work-dialog episode-dialog');
     const form = el('form','work-form');
@@ -79,22 +88,24 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         const value = history[month][name];
         return shortMonth.format(new Date(month+'-01'))+' · '+(step ? (step===1 ? number : money).format(value) : value);
     }
-    // One record per period. In December the look back is the one of the year, asked once.
+    // One record per period: the month, and in December its year.
     const records = [];
-    function addRecord(key,host){
+    function addRecord(key){
         const record = {key,draft:history[key] || {},inputs:[]};
         records.push(record);
-        const yearly = key.length===4;
-        for(const [title,list] of chaptersOf(key)){
-            if(december && list===back) continue;
-            host.append(el('h3','work-wide',!yearly ? t(title) : title==='L’année prochaine' ? String(Number(key)+1) : t('Bilan de l’année')+' '+key));
+        return record;
+    }
+    function addMonth(host){
+        const record = addRecord(period);
+        // December used to leave its look back in the year: it comes home, see persist().
+        const former = december && history[year] || {};
+        for(const [title,list] of monthChapters){
+            host.append(el('h3','work-wide',t(title)));
             list.forEach(([name,label,step],index)=>{
                 const wide = !step || step && index===list.length-1 && index%2===0;
-                const quarter = quarters.indexOf(name);
-                const text = quarter<0 ? t(label)+(step===.01 ? ' (€)' : '') : quarterName(quarter,locale);
-                const field = el('label',wide ? 'work-wide' : '',text);
+                const field = el('label',wide ? 'work-wide' : '',t(label)+(step===.01 ? ' (€)' : ''));
                 const input = el('input','app-input');
-                input.name = key+'.'+name;
+                input.name = period+'.'+name;
                 if(step){
                     input.type = 'number';
                     input.min = 0;
@@ -102,15 +113,60 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
                     input.step = step;
                     input.inputMode = step===1?'numeric':'decimal';
                 } else input.maxLength = textLimit;
-                // A look back already written for December becomes the one of its year.
-                input.value = record.draft[name] ?? (yearly ? own.draft[name] : '') ?? '';
-                if(key.length===7) input.placeholder = landmark(name,step);
+                input.value = former[name] ?? record.draft[name] ?? '';
+                input.placeholder = landmark(name,step);
                 record.inputs.push([name,step,input]);
                 field.append(input);
                 host.append(field);
             });
         }
         return record;
+    }
+    // What the application already knows was reached, then a line for everything else.
+    function addYear(host){
+        const record = addRecord(year);
+        // A line emptied last time leaves no hole.
+        const lines = wins.map(name=>record.draft[name]).filter(Boolean);
+        host.append(el('h3','work-wide',t('Ce que j’ai accompli')+' · '+year));
+        const known = accomplishments(annual().stats).flatMap(([,list])=>list);
+        if(known.length){
+            const list = el('ul','work-wide episode-reached');
+            for(const text of known){
+                const item = el('li','');
+                const name = el('bdi','',text);
+                item.append(icon('check'),name);
+                list.append(item);
+            }
+            host.append(list);
+        }
+        const box = el('div','work-wide episode-wins');
+        box.setAttribute('role','group');
+        const label = el('span','',t('Et aussi, même tout petit'));
+        label.id = 'episodeWins';
+        box.setAttribute('aria-labelledby',label.id);
+        box.append(label);
+        // There is always one empty line left at the end.
+        function grow(){
+            const index = record.inputs.length;
+            if(index===wins.length || index && !record.inputs[index-1][2].value.trim()) return;
+            const input = el('input','app-input');
+            input.name = year+'.'+wins[index];
+            input.maxLength = textLimit;
+            input.dir = 'auto';
+            input.enterKeyHint = 'next';
+            input.setAttribute('aria-label',label.textContent+' · '+(index+1));
+            input.value = lines[index] ?? '';
+            input.addEventListener('input',grow);
+            input.onkeydown = event=>{
+                if(event.key!=='Enter' || event.isComposing) return;
+                event.preventDefault();
+                record.inputs[index+1]?.[2].focus();
+            };
+            record.inputs.push([wins[index],0,input]);
+            box.append(input);
+        }
+        for(let count = -1;count<record.inputs.length;){ count = record.inputs.length; grow(); }
+        host.append(box);
     }
     function toggle(text,checked){
         const input = el('input','');
@@ -120,8 +176,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         label.append(el('span','',t(text)),input);
         return [label,input];
     }
-    let own;
-    own = addRecord(period,grid);
+    const own = addMonth(grid);
     const status = el('span','episode-help',t('Rien n’est obligatoire'));
     status.setAttribute('role','status');
     info.append(' · ',status);
@@ -129,7 +184,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
     const nextMonth = shiftMonth(period,1), nextLabel = monthName(nextMonth,locale);
     if(hasNotes) grid.prepend(notesRow);
     grid.append(el('h3','work-wide',t('Le mois en photos')),photoStrip({period,albums,t,status}));
-    if(december) addRecord(year,grid);
+    if(december) addYear(grid);
     const goals = el('button','app-button work-wide episode-goals');
     goals.type = 'button';
     const refreshGoals = ()=>{
@@ -157,6 +212,7 @@ export function prepareEpisode({period,read,save,t,locale,hasNotes,goalUI,albums
         const changed = [];
         for(const record of records){
             const values = {...record.draft};
+            if(record!==own) for(const name of [...wins,...back.map(([name])=>name)]) delete values[name];
             for(const [name,step,input] of record.inputs){
                 const refused = !input.validity.valid;
                 input.setAttribute('aria-invalid',String(refused));
@@ -252,10 +308,6 @@ function photoStrip({period,albums,t,status}){
     };
     refresh().catch(()=>strip.replaceChildren(el('small','',t('Les photos ne sont pas disponibles dans ce navigateur.'))));
     return strip;
-}
-function quarterName(index,locale){
-    const month = new Intl.DateTimeFormat(locale,{month:'short',timeZone:'UTC'});
-    return [0,2].map(offset=>capital(month.format(new Date(Date.UTC(2026,index*3+offset,1))),locale)).join(' – ');
 }
 
 const formats = locale=>({
@@ -449,7 +501,7 @@ function renderPhotos({photos,build,title,label}){
 // What was planned a month ago, next to what became of it.
 function renderPlan({stats,data,locale,t,build}){
     const month = shiftMonth(stats.period,-1), {history = {}} = data;
-    // December leaves its lesson in the look back of the year.
+    // December used to leave its lesson in the year.
     const lesson = history[month]?.lesson || month.endsWith('-12') && history[month.slice(0,4)]?.lesson, rows = stats.goal.rows;
     if(!lesson && !rows.length) return;
     const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'}).format(new Date(month+'-01'));
@@ -498,7 +550,7 @@ export function renderMonth({stats,data,locale,t,period,finale,build,statistics,
     });
     notes(false);
     renderPhotos({photos:data.photos,build,title:t('Le mois en photos'),label:()=>t('Photo')+' · '+period});
-    if(!finale) renderBack({data,t,build});
+    renderBack({data,t,build});
     notes(true);
 }
 
@@ -506,13 +558,11 @@ export function renderYear({stats,data = {},history,moments,locale,t,finale,buil
     const year = stats.period, best = Math.max(...stats.points.map(point=>point.percent || 0));
     const lastDay = new Date(Date.UTC(+stats.end.slice(0,4),+stats.end.slice(5,7),0)).toISOString().slice(0,10);
     const running = stats.current && stats.end!==lastDay ? stats.end.slice(0,7) : '';
-    const own = history[year] || {};
     cover(build,t(finale ? 'Et maintenant, l’année' : 'Bilan annuel'),year,'',
         stats.points.map(point=>({height:barHeight(point),strong:best>0 && point.percent===best})))
         .parentElement.classList.add('is-year');
     const name = new Intl.DateTimeFormat(locale,{month:'long',timeZone:'UTC'});
     const monthName = month=>capital(name.format(new Date(month+'-01')),locale);
-    if(own.word) renderWords(build,t('Le mot de l’année'),[{label:year,value:own.word}]);
     const moods = Object.keys(history).filter(month=>month.length===7 && month.startsWith(year) && history[month].mood).sort();
     if(moods.length>1){
         const body = build(t('L’année en mots'));
@@ -546,23 +596,6 @@ export function renderYear({stats,data = {},history,moments,locale,t,finale,buil
     }
     renderPhotos({photos:data.yearPhotos,build,title:t('L’année en photos'),label:monthName});
     statistics(['goals']);
-    renderBack({data:own,t,build});
-}
-export function renderYearAhead({entry = {},year,locale,t,build}){
-    const plans = quarters.map(name=>entry[name]);
-    if(!entry.lesson && !plans.some(Boolean)) return;
-    const body = build(t('Cap sur {n}').replace('{n}',year));
-    body.classList.add('episode-ahead');
-    if(entry.lesson) body.append(word(t('Ce que je change'),entry.lesson));
-    if(!plans.some(Boolean)) return;
-    const row = el('ol','');
-    plans.forEach((text,index)=>{
-        const item = el('li',text ? '' : 'is-empty'), line = el('p','',text || '—');
-        line.dir = 'auto';
-        item.append(el('span','',quarterName(index,locale)),line);
-        row.append(item);
-    });
-    body.append(row);
 }
 
 export function renderNext({data,t,build}){

@@ -4,7 +4,7 @@
 .summary-card.modal-card {
   --gutter:clamp(1rem,3vw,2rem);
   display:flex; flex-direction:column; padding:0; border-radius:var(--panel-radius);
-  background:radial-gradient(ellipse at 12% 0%,rgba(var(--accent-rgb),.085),transparent 65%),var(--bg);
+  background:var(--bg);
   width:min(100%,61rem); height:min(100%,48rem); max-height:calc(100dvh - 2rem);
   overflow:hidden; isolation:isolate; box-shadow:0 24px 70px var(--shadow);
 }
@@ -48,7 +48,7 @@
 .stage-controls { display:contents; }
 .stage-pager { display:none; }
 /* A question worth an answer: the answer goes to the month's notes. */
-.recap-tip { display:grid; gap:.7rem; padding:1.05rem 1.2rem; line-height:1.45; background:var(--control); border:1px solid var(--toolbar-edge); border-radius:1.12rem; }
+.recap-tip { display:grid; gap:.7rem; padding-top:1.1rem; line-height:1.45; border-top:1px solid var(--frost-edge); }
 .recap-tip header,.recap-tip form > div { display:flex; align-items:center; gap:.55rem; }
 .recap-tip header svg:first-child { width:1.15rem; height:1.15rem; color:var(--accent); }
 .recap-tip header strong { font-size:.8rem; font-weight:650; color:var(--frost-muted); margin-inline-end:auto; }
@@ -61,7 +61,7 @@
   color:var(--frost-muted); font-size:.75rem; font-weight:700; border-radius:2rem; white-space:nowrap; }
 @media(hover:hover) { .tip-next:hover { background:var(--hover); } }
 [dir="rtl"] .tip-next svg { transform:scaleX(-1); }
-.recap-stories, .recap-details { padding:1rem calc(var(--gutter,2rem) - .4rem); display:grid; gap:1rem; }
+.recap-stories, .recap-details { padding:1.2rem calc(var(--gutter,2rem) - .4rem); display:grid; gap:2.2rem; }
 .recap-stories h3 { text-transform:capitalize; }
 .story-list { list-style:none; padding:0; }
 .story-copy { padding:.85rem 0 .85rem .35rem; }
@@ -70,8 +70,7 @@
 .recap-detail .recap-tip { margin-top:1rem; }
 .recap-reference::before { content:""; display:inline-block; width:1.6em; border-top:2px dashed currentColor; margin-inline-end:.55em; vertical-align:middle; }
 .recap-baseline { position:absolute; inset-inline:0; border-top:2px dashed var(--frost-ink); opacity:.72; pointer-events:none; }
-.recap-definition { font-size:.82em; border-inline-start:.23em solid var(--success-edge); padding-inline-start:1em; }
-.recap-definition p, .recap-definition bdi { color:var(--frost-muted); }
+.recap-definition { font-size:.82em; color:var(--frost-muted); }
 
 [dir="rtl"] .recap-value { justify-content:flex-end; }
 .recap-slide > *, .recap-notes > *, .recap-scores > * { min-width:0; }
@@ -81,27 +80,24 @@
 .recap-brand span { font-size:.83em; font-weight:600; letter-spacing:0; color:var(--frost-muted); padding-inline-start:.85em; border-inline-start:1px solid var(--frost-edge); }
 .recap-heading h3 { font-weight:750; font-size:1.15em; text-align:end; }
 .recap-scores { display:grid; grid-template-columns:1.38fr repeat(3,1fr); align-items:start; gap:.8em; }
-.recap-score { display:grid; gap:.2em; border-inline-start:1px solid var(--frost-edge); padding-inline-start:1.3em; }
-.recap-score:first-child { padding:0; border:0; }
+.recap-score { display:grid; gap:.2em; }
 .recap-score > span, .recap-note > span { font-size:.8em; color:var(--frost-muted); font-weight:650; }
-.recap-score small, .recap-legend span { font-size:.77em; color:var(--frost-muted); }
+.recap-legend span { font-size:.77em; color:var(--frost-muted); }
 .recap-value { display:flex; align-items:center; gap:.25em; flex-wrap:wrap; line-height:1.12; font-weight:770; font-size:1.78em; letter-spacing:-.04em; }
 .recap-score:first-child .recap-value { font-size:2.55em; color:var(--accent); }
 .recap-delta { display:inline-block; padding:.28em .62em; font-weight:750; font-size:.76rem; border-radius:2em; color:var(--frost-ink); background:var(--control); letter-spacing:0; white-space:nowrap; line-height:1.25; }
 .recap-value .recap-delta { font-size:.31em; }
 .recap-delta.is-up { color:var(--success-ink); background:var(--success-bg); }
 .recap-delta.is-down { color:var(--missed-ink); background:var(--missed-bg); }
-.recap-figure { position:relative; border:1px solid var(--toolbar-edge); border-radius:1.12em; padding:1em 1.2em; background:var(--panel); }
+.recap-figure { position:relative; }
 .recap-legend strong { font-size:.9em; }
 .recap-legend span { text-align:end; }
 .recap-plot { display:flex; gap:.7em; margin:1.25em .15em 1.45em 0; height:clamp(6.6em,17dvh,9em); }
 .recap-plot:is(.is-year,.is-week) { margin-top:1.9em; }
-.recap-axis { color:var(--frost-muted); display:flex; flex-direction:column; justify-content:space-between; font-size:.68em; text-align:end; line-height:0; }
 .recap-columns {
   position:relative; display:flex; align-items:stretch; flex:1; gap:.32em; min-width:0;
-  border-block:1px solid var(--frost-edge);
+  border-bottom:1px solid var(--frost-edge);
 }
-.recap-gridline { position:absolute; inset-inline:0; top:50%; border-top:1px solid var(--frost-edge); pointer-events:none; }
 .recap-col {
   position:relative; display:flex; align-items:end; justify-content:center; flex:1 1 0; min-width:0;
   border-radius:.3em; font-size:inherit; border:0; padding:0;
@@ -117,13 +113,15 @@ button.recap-col:focus-visible { background:var(--control); }
 .is-empty .recap-bar { background:var(--frost-muted); height:2px; width:35%; }
 .recap-tick, .recap-point { position:absolute; color:var(--frost-muted); font-size:.7em; top:calc(100% + .52em); line-height:1.25; white-space:nowrap; }
 .recap-point { top:auto; bottom:calc(100% + .15em); color:var(--frost-ink); font-weight:700; }
+/* The value of a bar takes the place of the reference while it is read. */
+.recap-figure:has(.recap-tooltip:not([hidden])) .recap-reference { visibility:hidden; }
 .recap-tooltip {
-  position:absolute; top:.6em; inset-inline-end:1em; border:1px solid var(--frost-edge); border-radius:2rem;
+  position:absolute; top:-.3em; inset-inline-end:0; border:1px solid var(--frost-edge); border-radius:2rem;
   padding:.36em .85em; color:var(--success-ink); background:var(--success-bg); font-size:.81em; pointer-events:none; font-weight:700;
 }
-.recap-notes { display:flex; gap:.72em; }
+.recap-notes { display:flex; gap:2.4em; }
 .recap-notes > * { flex:1; }
-.recap-note { display:grid; gap:.26em .4em; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:.85em 1em; background:var(--control); border-radius:1em; }
+.recap-note { display:grid; gap:.26em .4em; grid-template-columns:minmax(0,1fr) auto; align-items:center; }
 .recap-note > span { grid-column:1/-1; font-size:.74em; }
 [dir=rtl] .recap-note strong { text-align:right; }
 .recap-note strong { min-width:0; overflow-wrap:anywhere; font-size:.96em; line-height:1.25; }
@@ -131,7 +129,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .recap-note.is-up bdi, .recap-facts .done { color:var(--accent); }
 .recap-note.is-down bdi, .recap-facts .missed { color:color-mix(in srgb,var(--negative) 80%,var(--frost-ink)); }
 .recap-empty { margin:auto 0; text-align:center; padding:2em; font-size:.94em; color:var(--frost-muted); }
-.recap-detail, .recap-details .goal-panel { background:var(--panel); border:1px solid var(--frost-edge); border-radius:1.15rem; padding:1.2rem; box-shadow:none; }
+.recap-detail, .recap-details .goal-panel { background:none; border:0; border-radius:0; padding:0; box-shadow:none; backdrop-filter:none; }
 .recap-detail h3 { font-size:1rem; font-weight:770; }
 .recap-explain, .recap-facts { font-size:.8rem; color:var(--frost-muted); }
 .recap-explain { margin:.3rem 0 .55rem; }
@@ -156,25 +154,21 @@ button.recap-col:focus-visible { background:var(--control); }
   .recap-brand span { border:0; padding:0; }
   .recap-heading h3 { font-size:1em; }
   .recap-scores { grid-template-columns:1fr 1fr; gap:1rem .5rem; }
-  .recap-score:nth-child(odd) { padding:0; border:0; }
-  .recap-score { padding-inline-start:.75rem; }
   .recap-score:first-child .recap-value { font-size:1.9em; }
   .recap-value .recap-delta { font-size:.68rem; }
   .recap-notes { flex-direction:column; gap:.45rem; }
-  .recap-note { padding:.66rem .88rem; gap:.15rem; }
+  .recap-note { gap:.15rem; }
   .recap-note bdi { grid-row:1/3; grid-column:2; }
   .recap-note > span { grid-column:1; }
-  .recap-details { padding:.7rem; }
-  .recap-detail, .recap-details .goal-panel, .year-summary { padding:.9rem; }
+  .recap-details { padding:1rem; }
   .recap-months { grid-template-columns:repeat(6,minmax(0,1fr)); }
-  .recap-figure { padding:.9rem .65rem; }
   .recap-plot { margin-inline-end:.28em; gap:.45em; }
   .recap-columns { gap:.14em; }
   .recap-col .minor, .is-year .recap-point { display:none; }
   .is-year .recap-tick { font-size:.61em; }
   .recap-legend { align-items:start; flex-direction:column; gap:.1em; }
   .recap-legend span { text-align:start; }
-  .recap-tooltip { top:2.35em; }
+  .recap-tooltip { top:1.6em; }
 }
 @media (max-width:820px) {
   .recap-modal { padding:max(.5rem,env(safe-area-inset-top)) .5rem max(.5rem,env(safe-area-inset-bottom)); }
@@ -191,7 +185,9 @@ button.recap-col:focus-visible { background:var(--control); }
   .recap-subtitle span:not(:last-child) { display:none; }
   .recap-subtitle span + bdi::before { content:none; }
   .summary-title { font-size:1.02rem; }
-  .recap-tip { padding:.9rem 1rem; }
+  /* With a large text, the buttons go below the title instead of over it. */
+  .recap-modal:not(.is-presenting) .summary-toolbar { flex-wrap:wrap; justify-content:flex-end; }
+  .recap-modal:not(.is-presenting) .recap-title-group { flex-basis:max-content; }
   .recap-tip p { font-size:.95rem; }
   .recap-stories { padding-inline:.8rem; }
   /* The views sit under the thumb, as in the presentation. */
@@ -224,8 +220,7 @@ button.recap-col:focus-visible { background:var(--control); }
   [dir="rtl"] .is-year .recap-tick { font-size:0; }
   [dir="rtl"] .is-year .recap-col .recap-tick { top:calc(100% + .28rem); bottom:auto; line-height:1; }
   [dir="rtl"] .is-year .recap-tick::after { content:attr(data-month); font-size:.65rem; }
-  .recap-figure:has(.recap-tooltip:not([hidden])) .recap-reference { visibility:hidden; }
-  .recap-figure .recap-tooltip { inset-inline-end:auto; inset-inline-start:.6rem; padding:.15rem .4rem; top:2.38rem; font-size:.7rem; }
+  .recap-figure .recap-tooltip { inset-inline-end:auto; inset-inline-start:0; padding:.15rem .4rem; top:1.45rem; font-size:.7rem; }
   .is-year .recap-col:nth-child(even) .recap-tick { top:calc(100% + 1.9em); }
   .is-year .recap-tick { max-width:215%; }
   .recap-plot.is-year { margin-bottom:2.2em; }
@@ -252,17 +247,15 @@ button.recap-col:focus-visible { background:var(--control); }
 .exporting .recap-details .goal-panel { backdrop-filter:none; }
 /* Goals lead the summary and stay inside the 16:9 export. */
 .recap-goals {
-  display:flex; align-items:center; gap:1.35em; padding:1em 1.2em; border-radius:1.25em;
-  border:1px solid rgba(var(--accent-rgb),.32);
-  background:linear-gradient(115deg,rgba(var(--accent-rgb),.15),rgba(var(--accent-rgb),.025)),var(--control);
+  display:flex; align-items:center; gap:2em; padding-bottom:1.3em; border-bottom:1px solid var(--frost-edge);
 }
 .goal-lead { display:grid; gap:.12em; flex:none; }
 .goal-lead h4 { display:flex; align-items:center; gap:.4em; font-weight:750; font-size:.84em; }
 .goal-lead svg { width:1em; height:1em; color:var(--accent); fill:currentColor; }
 .goal-lead strong { color:var(--accent); font-size:2.55em; line-height:1.05; letter-spacing:-.04em; font-weight:800; }
-.goal-lead bdi,.goal-line span { color:var(--frost-muted); font-size:.78em; }
+.goal-lead bdi { color:var(--frost-muted); font-size:.78em; }
 .goal-progress { flex:1; min-width:0; display:grid; gap:.65em; }
-.goal-line { display:grid; align-items:baseline; gap:.15em .85em; grid-template-columns:1fr auto 3.4em; font-size:.92em; }
+.goal-line { display:grid; align-items:baseline; gap:.15em .85em; grid-template-columns:1fr auto; font-size:.92em; }
 .goal-line bdi { min-width:0; font-weight:650; overflow-wrap:anywhere; }
 .goal-line strong { text-align:end; }
 .goal-line .recap-meter { height:.28em; margin:0; grid-column:1/-1; background:var(--hover); }
@@ -277,22 +270,19 @@ button.recap-col:focus-visible { background:var(--control); }
 }
 .has-goals .recap-scores { grid-template-columns:1.22fr 1fr 1fr; }
 .has-goals .recap-score:first-child .recap-value { font-size:1.95em; color:var(--frost-ink); }
-.recap-details > .goal-panel:first-child { border-color:rgba(var(--accent-rgb),.3); }
 @container recap (max-width:570px){
-  .recap-goals { align-items:stretch; flex-direction:column; gap:.8rem; padding:.9rem; }
+  .recap-goals { align-items:stretch; flex-direction:column; gap:.8rem; }
   .goal-lead { grid-template-columns:1fr auto; align-items:center; }
   .goal-lead strong { grid-row:1/3; grid-column:2; font-size:2rem; }
   .goal-line { font-size:.86rem; }
   .has-goals .recap-scores { gap:.45rem; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; }
-  .has-goals .recap-score { padding:0; border:0; }
   .has-goals .recap-score > span { min-height:2.9em; font-size:.72em; line-height:1.35; }
   .has-goals .recap-score .recap-value,.has-goals .recap-score:first-child .recap-value { font-size:clamp(1rem,5cqw,1.52rem); }
   .has-goals .recap-delta { font-size:.55em; }
-  .has-goals .recap-score small { font-size:.7em; overflow-wrap:anywhere; }
 }
 .exporting .recap-slide.has-goals { padding:26px 42px; gap:12px; font-size:19px; }
 .exporting .has-goals .recap-plot { height:6.25em; }
-.exporting .recap-goals { padding:.64em 1em; }
+.exporting .recap-goals { padding-bottom:.64em; }
 .exporting .goal-progress { gap:.32em; }
 .exporting .goal-line bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Presentation uses the exact same canvas on screen and in the page export. */
@@ -383,6 +373,12 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-dialog .episode-notes { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:1rem; font-size:.9rem; font-weight:650; }
 .episode-dialog .work-form { display:flex; flex-direction:column; max-height:calc(94dvh - 2.5rem); }
 .episode-dialog .work-fields { gap:.62rem .85rem; overflow-y:auto; padding:.25rem; margin:.6rem -.25rem; }
+/* The year: what is already known as reached, then one line per small victory */
+.episode-reached { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; }
+.episode-reached li { display:flex; align-items:center; gap:.4rem; max-width:100%; padding:.4rem .75rem; border-radius:1.2rem; font-size:.82rem; font-weight:650; color:var(--success-ink); background:var(--success-bg); }
+.episode-reached bdi { min-width:0; overflow-wrap:anywhere; }
+.episode-reached .line-icon { flex:none; width:.9rem; height:.9rem; stroke-width:2.6; }
+.episode-wins { display:grid; gap:.45rem; }
 @media(max-height:460px){
   .episode-dialog .work-form { max-height:none; }
 }
@@ -476,15 +472,6 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-moments span { display:block; font-size:.72em; font-weight:750; color:var(--accent); }
 .episode-moments p { font-weight:650; line-height:1.3; margin-top:.2em; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
 .portrait .episode-moments,.episode-moments.is-single { columns:1; }
-
-/* The year ahead: one direction, four quarters */
-.episode-ahead { display:flex; flex-direction:column; justify-content:center; gap:44px; font-size:56px; }
-.episode-ahead ol { list-style:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
-.episode-ahead li { padding:24px 26px 30px; min-width:0; min-height:4.2em; border-radius:24px; border:1px solid var(--toolbar-edge); background:var(--control); }
-.episode-ahead li span { font-size:20px; font-weight:750; color:var(--accent); }
-.episode-ahead li p { font-size:.52em; font-weight:700; line-height:1.25; margin-top:.5em; overflow-wrap:anywhere; text-wrap:balance; }
-.episode-ahead .is-empty { opacity:.45; }
-.portrait .episode-ahead ol { grid-template-columns:repeat(2,minmax(0,1fr)); }
 
 /* Next month: the lesson beside the plan */
 .episode-next { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:56px; align-items:center; font-size:48px; }
@@ -621,7 +608,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .episode-cover .episode-days { animation:none; }
   :is(.episode-months,.stage-month-bar) i { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) .26s both; }
   .episode-days i { transform-origin:bottom; animation:stage-grow .8s cubic-bezier(.16,.84,.24,1) calc(160ms + var(--i)*16ms) both; }
-  .episode-moments > div,.episode-ahead li { animation:stage-in .45s cubic-bezier(.16,.84,.24,1) .16s both; }
+  .episode-moments > div { animation:stage-in .45s cubic-bezier(.16,.84,.24,1) .16s both; }
   :is(.stage-track i,.episode-money i,.episode-versus i,.recap-meter i) { transform-origin:left; animation:stage-fill .75s cubic-bezier(.16,.84,.24,1) .2s both; }
   :is(.stage-track i,.episode-money i,.episode-versus i,.recap-meter i):dir(rtl) { transform-origin:right; }
 }
@@ -631,7 +618,7 @@ button.recap-col:focus-visible { background:var(--control); }
 @keyframes stage-fill { from { transform:scaleX(0); } }
 
 /* Yearly goals in a report: the calendar's compact tasks, at a readable size */
-.year-summary { display:grid; gap:.8rem; text-align:start; padding:1.2rem; background:var(--panel); border:1px solid var(--frost-edge); border-radius:1.15rem; }
+.year-summary { display:grid; gap:.8rem; text-align:start; }
 .year-summary header { display:flex; align-items:center; gap:.6rem; min-height:2.6rem; }
 .year-summary header h3 { font-weight:800; flex:1; min-width:0; }
 .year-summary header bdi { color:var(--accent); font-weight:750; white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -654,8 +641,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .recap-tip > :is(header,form) { grid-column:1/-1; }
 }
 /* A phone shows the page at half its size: the smallest words are drawn larger. */
-.portrait .stage-board .recap-axis { font-size:18px; }
-.stage-sheet:not(.portrait) .stage-board :is(.recap-point,.recap-axis,.recap-tick:not(:dir(rtl))) { font-size:17px; }
+.stage-sheet:not(.portrait) .stage-board :is(.recap-point,.recap-tick:not(:dir(rtl))) { font-size:17px; }
 
 /* The image writer ignores masks: the tick is drawn with two borders. */
 .exporting .task-status-mark {
