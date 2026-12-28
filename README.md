@@ -71,7 +71,7 @@ Dans **Options → Gestes**, désactive **Tutoriel** pour masquer les conseils d
 
 Dans **Notes**, choisis entre les carnets **Mensuel**, **Permanent** et **Temporaire**. Les flèches du clavier permettent de changer de carnet. Les deux derniers carnets sont indépendants du mois et restent hors des bilans et présentations. **Tout effacer** demande confirmation et vide uniquement le carnet temporaire. Ses notes restent enregistrées et synchronisées jusqu’à leur suppression.
 
-Dans les notes, toucher une ligne replie ou déplie ce qui est indenté dessous ; pour la modifier, maintiens-la puis choisis le crayon. Touche un séparateur dans les tâches pour lui donner un titre. Enregistre le titre vide pour retrouver le séparateur. Enregistrer une tâche ou une note sans texte la supprime. Pour une habitude, vider le nom la supprime à partir du jour choisi et préserve le passé.
+Touche une note pour la modifier. Toucher un titre replie ou déplie les notes indentées dessous ; pour le modifier, maintiens-le puis choisis le crayon. Touche un séparateur dans les notes ou les tâches pour lui donner un titre. Enregistre le titre vide pour retrouver le séparateur. Enregistrer une tâche ou une note sans texte la supprime. Pour une habitude, vider le nom la supprime à partir du jour choisi et préserve le passé.
 
 La flèche à gauche d’une tâche ou d’une note principale replie ses enfants. Un nouvel appui les réaffiche. Le repli est conservé pendant la navigation dans cet onglet. Il ne modifie ni les données ni les compteurs. Au clavier, utilise **Entrée** ou **Espace** sur la flèche.
 

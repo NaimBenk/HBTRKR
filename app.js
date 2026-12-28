@@ -4435,7 +4435,7 @@ for(const button of paletteButtons) button.onclick = () => {
 for(const select of swipeSettings) select.onchange = () => {
     savePreference(select.id,select.value);
     for(const hint of document.querySelectorAll('.mobile-task-gesture-hint')){
-        hint.textContent = gestureHint(hint.classList.contains('mobile-habit-gesture-hint') ? 'habit' : hint.closest('.month-notes:not(.goal-notes)') ? 'note' : 'task');
+        hint.textContent = gestureHint(hint.classList.contains('mobile-habit-gesture-hint') ? 'habit' : 'task');
     }
 };
 
@@ -4443,7 +4443,7 @@ function swipeAction(side,kind){
     return gestureAction(preferences,side,kind);
 }
 function gestureHint(kind){
-    const labels = [t(kind === 'note' ? 'Maintenir pour sélectionner ou modifier' : 'Maintenir pour sélectionner')];
+    const labels = [t('Maintenir pour sélectionner')];
     if(document.documentElement.classList.contains('desktop-layout')) labels.push(t('Maj + clic : tout l’intervalle'));
     for(const side of ['left','right']){
         const action = swipeAction(side,kind);

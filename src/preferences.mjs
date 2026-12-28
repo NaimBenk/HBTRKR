@@ -505,7 +505,6 @@ const translations = new Map([
     ['Le mois prochain','Next month','الشهر القادم','El próximo mes'],
     ['Taille du texte','Text size','حجم النص','Tamaño del texto'], ['Petite','Small','صغير','Pequeño'], ['Normale','Normal','عادي','Normal'],
     ['Grande','Large','كبير','Grande'], ['Maxi','Largest','الأكبر','Máximo'],
-    ['Maintenir pour sélectionner ou modifier','Hold to select or edit','اضغط مطولًا للتحديد أو التعديل','Mantén pulsado para seleccionar o editar'],
     ['Reprise : l’habitude manquée est validée dès la fois suivante.','Recovery: the missed habit is checked the very next time.','العودة: تُنجز العادة الفائتة في المرة التالية مباشرة.','Recuperación: el hábito fallado se valida la vez siguiente.'],
     ['Ce que j’ai accompli','What I accomplished','ما أنجزته','Lo que he logrado'],
     ['Et aussi','And also','وأيضًا','Y además'],

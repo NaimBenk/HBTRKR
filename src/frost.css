@@ -512,7 +512,6 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 .note-line { position:relative; display:flex; gap:.15rem; align-items:start; }
 .note-copy, .story-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:1rem; }
 .note-copy { flex:1; min-width:0; padding:.85rem .55rem; min-height:3.25rem; text-align:start; display:flex; align-items:baseline; gap:.5rem; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; scroll-margin-block:9rem 12rem; }
-.note-row:not(.tree-parent) .note-copy { cursor:default; }
 .note-copy span { min-width:0; width:100%; }
 .note-row.is-selected .note-copy { touch-action:none; }
 .note-row[data-kind=separator] .note-copy, .story-copy[data-kind=separator] { font-size:1rem; padding-block:.8rem; }

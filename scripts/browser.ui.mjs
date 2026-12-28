@@ -362,7 +362,7 @@ ui('emptying a list from the selection bar leaves the keyboard on the page',{},a
     }
 });
 
-ui('a title folds what is indented below it and nothing else, touching a note never opens it',{},async({run,until,mode})=>{
+ui('a title folds what is indented below it and nothing else, touching a note opens it unless it is such a title',{},async({run,until,mode})=>{
     await mode('tasks');
     await run("document.querySelector('#dayAdd').click(); document.querySelector('#textInputMultiline').value='.Maison\\n-Dépoussiérer\\n-Balayer\\n--Le salon\\nPoster la lettre'; document.querySelector('#textInputForm').requestSubmit()");
     const named = text=>"[...document.querySelectorAll('.mobile-task-row')].find(row=>row.textContent.includes('"+text+"'))";
@@ -379,12 +379,21 @@ ui('a title folds what is indented below it and nothing else, touching a note ne
     const note = text=>"[...document.querySelectorAll('.note-row')].find(row=>row.textContent.includes('"+text+"'))";
     await until(note('Lyon'));
     const touch = async text=>{ await run(note(text)+".querySelector('.note-copy').click()"); await wait(350); };
-    await touch('Lyon');
-    assert.equal(await run('return '+note('nouveau contact')+'.hidden'),true);
-    await touch('Lyon');
-    assert.equal(await run('return '+note('nouveau contact')+'.hidden'),false);
-    await touch('vélo');
-    assert.equal(await run("return !!document.querySelector('.note-dialog[open]')"),false);
+    const opened = "document.querySelector('.note-dialog[open]')";
+    await run("document.querySelector('#dayAdd').click()"); await until(opened);
+    await run("const area=document.querySelector('.note-dialog textarea'); area.value='.Voyage\\n-Billets\\nCourses'; area.dispatchEvent(new Event('input',{bubbles:true})); document.querySelector('.note-dialog form').requestSubmit()");
+    await until(note('Billets')); await until('!'+opened); await wait(400);
+    for(const folded of [true,false]){
+        await touch('Voyage');
+        assert.deepEqual(await run('return ['+note('Billets')+'.hidden,'+note('Courses')+'.hidden,!!'+opened+']'),[folded,false,false]);
+    }
+    // A note opens even with others below it, and so does a title with nothing to fold.
+    for(const text of ['Courses','Lyon','Anecdotes']){
+        await touch(text);
+        assert.ok(await run("return "+opened+"?.querySelector('textarea').value.includes('"+text+"')"),text);
+        assert.equal(await run('return '+note('nouveau contact')+'.hidden'),false);
+        await run(opened+'.close()'); await until('!'+opened); await wait(300);
+    }
 });
 
 ui('the column of the phone is back after signing out from the menu and in again',{account:true},async({run,until})=>{
