@@ -31,6 +31,7 @@ export function openPrayerSettings({t,read,save,today}){
     const shown = el('label','setting-row compact-setting',t('Afficher sur le planning'));
     const toggle = el('input');
     toggle.type = 'checkbox';
+    toggle.name = 'prayer-shown';
     toggle.onchange = ()=>{
         if(!read().place){ toggle.checked = false; search.focus(); return; }
         update({on:toggle.checked});
@@ -41,6 +42,7 @@ export function openPrayerSettings({t,read,save,today}){
     const town = el('label','prayer-town',t('Ville'));
     const search = el('input','app-input');
     search.type = 'search';
+    search.name = 'prayer-town';
     search.autocomplete = 'off';
     search.spellcheck = false;
     search.placeholder = t('Nom ou code postal');
@@ -147,6 +149,7 @@ export function openPrayerSettings({t,read,save,today}){
     function pick(label,options,value,change){
         const field = el('label','',t(label));
         const select = el('select','goal-select');
+        select.name = 'prayer-option-'+fields.children.length;
         for(const [key,name] of options) select.add(new Option(name,key));
         select.value = value;
         select.onchange = ()=>change(Number(select.value));

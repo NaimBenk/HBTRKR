@@ -7,7 +7,7 @@ import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
 import { copyAction, renderActions, selectionActions, shiftSelection, toggleSelection, selectionHead, allAction, bindSelection, bindSelectionKeys, returnFocus } from './src/selection.mjs';
 import { createNotesUI } from './src/notes-ui.mjs';
-import { reduced, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slideBar, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
+import { reduced, vibrate, setMotionPreference, animateOrder, enter, feedback, markChange, move, morphPanel, slideBar, slidePage, leave, leaveCopy, enterWeeks, pullDay, revealMonth, swipeBounds, swipeExit, trackDial, dialMomentum, createDock, dropStrip } from './src/motion.mjs';
 import { icon } from './src/icons.mjs';
 import { runLaunch } from './src/launch.mjs';
 import { saveFile, bindDevice } from './src/device.mjs';
@@ -2141,7 +2141,7 @@ function toggleHabitSelection(habit,date,range = false,all = false){
     }
     const refresh = () => {
         refreshHomeAfterHabitDefinitionChange();
-        if(!dayPage.classList.contains('hidden')) populateHabits(date,dayHabitsList);
+        if(!dayPage.classList.contains('hidden') && mobileDayMode === 'habits') populateHabits(date,dayHabitsList);
     };
     const withSingle = fn => () => {
         if(!single) return;
@@ -2294,7 +2294,7 @@ function previewSwipe(state,row,surface,reveal,deltaX,kind,important=false){
     surface.style.transform = 'translate3d('+dx+'px,0,0)';
     row.classList.add('is-swiping');
     row.classList.toggle('is-swipe-ready',ready);
-    if(ready !== state.thresholdReady) navigator.vibrate?.(ready ? 10 : 4);
+    if(ready !== state.thresholdReady) vibrate(ready ? 10 : 4);
     state.thresholdReady = ready;
     if(action === 'none' || distance < state.revealThreshold){
         for(const key of ['swipeDirection','swipeSide','swipeVariant','swipeReady']) delete reveal.dataset[key];
@@ -2325,7 +2325,8 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
     let holdTimer = null;
     let detachWindowListeners = () => {};
     const preventTouchScrollWhileDragging = event => {
-        if(pointerState?.selecting) event.preventDefault();
+        // A scroll already under way can no longer be stopped: Chrome reports the attempt.
+        if(pointerState?.selecting && event.cancelable) event.preventDefault();
     };
     const resetSwipe = () => {
         surface.style.transform = '';
@@ -2352,7 +2353,7 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         pointerState.selecting = true;
         suppressTaskClick(row);
         surface.addEventListener('touchmove', preventTouchScrollWhileDragging, { passive:false });
-        if(navigator.vibrate) navigator.vibrate(12);
+        vibrate(12);
     };
 
     const updateSwipeFeedback = dx => previewSwipe(pointerState,row,surface,reveal,dx,task.kind,task.important);
@@ -3786,7 +3787,7 @@ function bindHabitPointerGestures({ row, activationElement, swipeSurface, reveal
             item.querySelector('.habit-toggle-button').classList.contains('is-goal') === featured);
         state.group = state.rows.filter(item=>names.has(item.dataset.habitName));
         state.others = names.size === state.group.length ? state.rows.filter(item=>!names.has(item.dataset.habitName)) : [];
-        navigator.vibrate?.(12);
+        vibrate(12);
     };
     const finishDrag = accept => {
         if(!state?.dragging) return;
@@ -4703,7 +4704,7 @@ function bindDial(button,modeStep=null,preview=null){
         const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
         const delta = horizontal ? event.deltaX*direction() : event.deltaY;
         if(!delta) return;
-        event.preventDefault();
+        if(event.cancelable) event.preventDefault();
         wheel += delta * (event.deltaMode ? 30 : 1);
         clearTimeout(reset);
         reset = setTimeout(()=>{wheel=0;},180);
@@ -5086,7 +5087,8 @@ addHabitForm.addEventListener('submit', async (event)=>{
         if (dayPage.classList.contains('hidden')) refreshHomeAfterHabitDefinitionChange();
         else {
             markHomeRenderDirty();
-            animateOrder(dayHabitsList,()=>populateHabits(focusedDateKey, dayHabitsList));
+            // The page may have changed behind the window, with the back button for instance.
+            if(mobileDayMode === 'habits') animateOrder(dayHabitsList,()=>populateHabits(focusedDateKey, dayHabitsList));
         }
         if(await persistDebounced() && res.action === 'resumed') showToast(t('Habitude reprise, historique conservé.'));
     } finally {

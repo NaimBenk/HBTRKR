@@ -101,6 +101,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             const label = node('label',null,'goal-choice');
             const check = node('input');
             check.type = 'checkbox';
+            check.name = 'goal-habit';
             check.checked = draft?.snapshot === previous && draft.checks.has(habit.id) ? draft.checks.get(habit.id) : !!goal;
             const name = node('span',habit.name);
             name.dir = 'auto';
@@ -144,6 +145,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             count();
         }
         const input = node('textarea', null, 'goal-input');
+        input.name = 'goal-new';
         input.rows = 2;
         const initialText = current.filter(item=>!item.habitId && !findHabit(item)).map(item=>item.title).join('\n');
         input.value = draft?.text ?? initialText;
@@ -171,6 +173,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
         const nav = node('div',null,'goal-month-nav');
         const picker = node('input');
         picker.type = 'month';
+        picker.name = 'goal-month';
         picker.value = month;
         picker.min = '1900-01';
         picker.max = todayMonth();
@@ -256,6 +259,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             const score = scores.find(row=>row.id === goal.id);
             if(score?.planned) field.append(rateLabel(score));
             const result = node('select', null, 'goal-select');
+            result.name = 'goal-result';
             result.required = true;
             result.setAttribute('aria-label', titleFor(goal));
             for(const [value,name] of [['','À revoir'],['yes','Réussi'],['no','Raté']]){
@@ -266,6 +270,7 @@ export function createGoalUI({ dialog, translate:t, today, todayMonth, monthLabe
             result.value = goal.success === null ? '' : goal.success ? 'yes' : 'no';
             const carry = node('input');
             carry.type = 'checkbox';
+            carry.name = 'goal-carry';
             carry.checked = goal.carry;
             const label = node('label', null, 'goal-carry');
             label.append(carry, t('Poursuivre le mois suivant'));

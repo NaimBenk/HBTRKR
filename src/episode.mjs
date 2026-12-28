@@ -171,6 +171,7 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
     function toggle(text,checked){
         const input = el('input','');
         input.type = 'checkbox';
+        input.name = 'episode-option';
         input.checked = checked;
         const label = el('label','work-wide compact-setting episode-notes');
         label.append(el('span','',t(text)),input);
@@ -276,6 +277,7 @@ function photoStrip({period,albums,t,status}){
     const add = el('label','episode-photo-add');
     const input = el('input','sr-only');
     input.type = 'file';
+    input.name = 'episode-photos';
     input.accept = 'image/*';
     input.multiple = true;
     input.setAttribute('aria-label',t('Ajouter des photos'));

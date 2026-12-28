@@ -56,6 +56,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         close.className = 'close-button';
         head.append(icon(goals ? 'summit' : 'notes'),copy,close);
         const input = el('textarea','app-input');
+        input.name = 'note-text';
         input.dir = 'auto';
         input.value = original?.text || '';
         const monthly = !goals && month !== 'permanent' && month !== 'temporary';

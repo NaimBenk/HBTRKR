@@ -67,6 +67,8 @@ async function page({phone=true,welcome=false,motion='no-preference',account=fal
         if(method==='Fetch.requestPaused') send('Fetch.fulfillRequest',{requestId:params.requestId,responseCode:200,body:Buffer.from(cloud).toString('base64'),
             responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}]});
         if(method==='Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description);
+        if(method==='Runtime.consoleAPICalled' && ['error','warning'].includes(params.type)) errors.push(params.args.map(part=>part.description || part.value).join(' '));
+        if(method==='Audits.issueAdded') errors.push(JSON.stringify(params.issue));
     };
     let last = 0;
     const send = (method,params={})=>new Promise(done=>{ waiting.set(++last,done); socket.send(JSON.stringify({id:last,method,params})); });
@@ -79,7 +81,7 @@ async function page({phone=true,welcome=false,motion='no-preference',account=fal
         for(let tries=0;tries<80;tries++){ if(await run('return !!('+source+')').catch(()=>false)) return; await wait(100); }
         assert.fail('never happened: '+label);
     };
-    await send('Page.enable'); await send('Runtime.enable');
+    await send('Page.enable'); await send('Runtime.enable'); await send('Audits.enable');
     // Several pages run side by side: each must believe it is the one in front.
     await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     await send('Emulation.setDeviceMetricsOverride',{width:phone?390:1440,height:phone?844:900,deviceScaleFactor:1,mobile:phone});
@@ -233,7 +235,8 @@ ui('the show tells habits, looks back and never lists a task',{},async({run,unti
     assert.doesNotMatch(await run("return document.querySelector('#monthSummary').textContent"),/Tâche/);
     await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
     await run("const form=document.querySelector('.episode-dialog form'); for(const [name,text] of [['worked','Me lever tôt'],['failed','Le téléphone']]) [...form.elements].find(field=>field.name.split('.')[1]===name).value=text; form.dispatchEvent(new Event('change'))");
-    // A photo stays in the browser and gets its page.
+    // A photo stays in the browser and gets its page. The place for it comes once their store is open.
+    await until("document.querySelector('.episode-photo-add input')");
     await run("const canvas=document.createElement('canvas'); canvas.width=2400; canvas.height=1200; canvas.getContext('2d').fillRect(0,0,2400,1200); const blob=await new Promise(done=>canvas.toBlob(done,'image/png')); const box=new DataTransfer(); box.items.add(new File([blob],'a.png',{type:'image/png'})); box.items.add(new File(['x'],'b.png',{type:'image/png'})); const input=document.querySelector('.episode-photo-add input'); input.files=box.files; input.dispatchEvent(new Event('change',{bubbles:true}))");
     await until("document.querySelector('.episode-photos img')?.naturalWidth");
     assert.equal(await run("return document.querySelector('.episode-photos img').naturalWidth"),1600);
@@ -433,6 +436,15 @@ ui('a shift added in the pay page writes its task of the day, both leave with on
     await until('!'+line);
 });
 
+ui('a habit confirmed over another page leaves that page as it is',{},async({run,until,mode})=>{
+    await mode('habits');
+    await run("document.querySelector('#dayAdd').click()"); await until("!document.querySelector('#modalAddHabit').classList.contains('hidden')");
+    await run("location.hash='#/notes/'+location.hash.split('/').pop()"); await until("document.querySelector('#dayHabitsList .month-notes')");
+    await run("document.querySelector('#habitNameInput').value='Essai'; document.querySelector('#confirmAddHabit').click()");
+    await until("document.querySelector('#modalAddHabit').classList.contains('hidden')"); await wait(300);
+    await run("document.querySelector('#dayAdd').click()"); await until("document.querySelector('.note-dialog[open]')");
+});
+
 ui('the shifts saved before have their task, outside the undo history',{},async({run,until,mode})=>{
     await mode('tasks');
     assert.equal(await run("return document.querySelector('#undoButton').disabled"),true);
@@ -462,6 +474,13 @@ ui('a goal holding others is a title and refuses the flag, the notes of the year
     }
     await run("document.querySelector('#menuYearRecap').click()"); await until("document.querySelector('#modalYear .recap-moments')");
     assert.match(await run("return document.querySelector('#modalYear .recap-stories').firstElementChild.textContent"),/^Les moments de l’année.*Le train raté de Lyon/);
+    // A goal still checks while the picture of the report, a plain copy, is being drawn.
+    const box = "document.querySelector('#modalYear .year-summary')";
+    await run('document.body.append('+box+'.cloneNode(true))');
+    const count = () => run('return '+box+".querySelector('header bdi').textContent");
+    const before = await count();
+    await run(box+".querySelector('button[data-status=pending]').click()"); await wait(300);
+    assert.notEqual(await count(),before);
 });
 
 ui('the size of the text resizes the page and is found again at once',{},async({run,until,send,mode})=>{

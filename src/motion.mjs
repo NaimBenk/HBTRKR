@@ -8,6 +8,9 @@ export const reduced = {
     }
 };
 
+// Before the first tap Chrome refuses to vibrate, and reports the attempt as an error.
+export const vibrate = ms => { if(navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms); };
+
 function followSystem(){
     document.documentElement.dataset.motion = systemMotion.matches ? 'reduced' : 'full';
 }

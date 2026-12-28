@@ -29,6 +29,7 @@ function namedButton(title,fn,symbol){
 }
 function choice(options,value,label){
     const select = el('select','app-input');
+    select.name = 'work-choice';
     select.setAttribute('aria-label',label);
     for(const [key,name] of options) select.add(new Option(name,key));
     select.value = value;
@@ -177,6 +178,8 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const box = el('label',wide?'work-wide':'',t(label));
             const input = typeof type==='string' ? el('input','app-input') : type;
             if(typeof type==='string') Object.assign(input,{type,value,required:true},attrs);
+            // A neutral name: Chrome asks for one, and must not take it for a person's.
+            input.name = 'work-field-'+fields.children.length;
             box.append(input);
             fields.append(box);
             return input;
@@ -728,6 +731,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const day=choice(Array.from({length:7},(_,i)=>[i,dateLabel(offsetDate(monday,i),{weekday:'long'})]),weekday(first.date),t('Jour'));
             const time=el('input','app-input');
             time.type='time';
+            time.name='work-start';
             time.required=true;
             time.step=900;
             time.value=timeText(start);

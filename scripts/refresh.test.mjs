@@ -68,7 +68,7 @@ test('one continuous hold and drag closes a single selection after a drop', () =
     const row = {...node(),isConnected:true};
     const task = { id:'one',date:'2026-09-12' };
     const {context:c,timers} = fixture(['bindTaskPointerGestures','scrollingCalendarGesture'], {
-        swipeBounds, navigator:{}, taskSelection:null, taskDrag:null,
+        swipeBounds, vibrate(){}, taskSelection:null, taskDrag:null,
         isTaskInSelection:() => c.taskSelection?.ids.has(task.id),
         toggleTaskSelection:() => { c.taskSelection = { ids:new Set([task.id]) }; },
         suppressTaskClick(){}, releaseTaskClickSuppression(){}, positionTaskDrag(){}, scheduleTaskDragPosition(){},

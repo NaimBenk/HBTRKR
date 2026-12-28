@@ -82,6 +82,7 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
         reply.onclick = () => {
             const form = node('form');
             const input = node('textarea','app-input');
+            input.name = 'recap-answer';
             input.maxLength = 1500;
             input.required = true;
             input.placeholder = t('Quelques mots suffisent. Ta réponse rejoint les notes du mois.');

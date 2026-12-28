@@ -186,7 +186,7 @@ export function bindScheduleGestures(wrap,{create,move,changeDay,entries,select}
     });
     // The window opens under the finger: the click that follows must not press what is in it.
     wrap.addEventListener('touchend',event=>{
-        if(opened) event.preventDefault();
+        if(opened && event.cancelable) event.preventDefault();
         opened=false;
     },{passive:false});
     for(const type of ['pointercancel','lostpointercapture']) wrap.addEventListener(type,event=>{

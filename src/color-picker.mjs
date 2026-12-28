@@ -58,10 +58,12 @@ export function pickColor(anchor,{value,t,input,change}){
     area.append(thumb);
     const hue = make('input','color-hue');
     hue.type = 'range';
+    hue.name = 'color-hue';
     hue.max = 359;
     hue.setAttribute('aria-label',t('Teinte'));
     const foot = make('div','color-foot'), now = make('i','color-now');
     const code = make('input','app-input');
+    code.name = 'color-code';
     code.maxLength = 7;
     code.spellcheck = false;
     code.dir = 'ltr';

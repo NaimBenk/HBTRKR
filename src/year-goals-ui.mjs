@@ -90,7 +90,8 @@ export function createYearGoalsUI({t,read,setContent,setTitle,check,open}){
     }
     function refresh(year){
         for(const section of document.querySelectorAll('.goal-notes')) if(!year || section.dataset.month===year) section.paintGoals();
-        for(const section of document.querySelectorAll('.year-summary')) section.refreshGoals();
+        // The picture being exported is a plain copy of the report: nothing to refresh in it.
+        for(const section of document.querySelectorAll('.year-summary')) section.refreshGoals?.();
     }
     return {paint,panel,refresh};
 }
