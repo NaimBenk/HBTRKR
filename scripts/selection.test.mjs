@@ -32,6 +32,9 @@ test('flags apply uniformly to notes, skipping separators and unselected rows',(
     const marked = flag(list);
     assert.deepEqual(marked.map(row=>!!row.important),[true,false,true,false]);
     assert.ok(flag(marked).every(row=>!row.important));
+    // A goal holding others is a title without being a separator.
+    const [,,mark] = selectionActions(list,new Set(['a','b']),'text',next=>next,undefined,undefined,row=>row.id==='b').find(([name])=>name==='flag');
+    assert.equal(!!mark().find(row=>row.id==='b').important,false);
 });
 
 test('habit selection keeps relative order and never wraps past the edge',()=>{

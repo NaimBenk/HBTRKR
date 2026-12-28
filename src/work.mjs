@@ -47,11 +47,27 @@ export function followShifts(tasks,before,after,{today,separator = 'h'}){
         const id = shiftTaskId(key);
         if(before[key]?.type==='shift' || next.some(item=>item.id===id)) continue;
         // Written down afterwards or just clocked out of, a shift has been worked already.
-        const worked = shift.date<today || before.running?.entryId===key;
-        next = [...next,{id,name:shiftTaskName(shift,separator),date:shift.date,kind:'task',status:worked ? 'done' : 'pending',
-            important:false,groupBreakBefore:false,rolloverFromId:null,rolloverRootId:null}];
+        next = [...next,shiftTask(key,shift,separator,shift.date<today || before.running?.entryId===key)];
     }
     return next;
+}
+const shiftTask = (key,shift,separator,worked) => ({id:shiftTaskId(key),name:shiftTaskName(shift,separator),date:shift.date,kind:'task',
+    status:worked ? 'done' : 'pending',important:false,groupBreakBefore:false,rolloverFromId:null,rolloverRootId:null});
+
+// A shift remembers that its line was written, on every device: deleting the line is final.
+const unwritten = item=>item.type==='shift' && !item.task;
+export function markShifts(work){
+    if(!Object.values(work).some(unwritten)) return work;
+    return Object.fromEntries(Object.entries(work).map(([key,item])=>[key,unwritten(item) ? {...item,task:true} : item]));
+}
+// The shifts saved before they had a line get theirs, once, unless the day already says it.
+export function writeFormerShifts(tasks,work,{today,separator = 'h'}){
+    const line = (date,name)=>date+' '+name.toLowerCase().replace(/\s+/g,'').replace(/(\d)h(?=\d\d)/g,'$1:');
+    const known = new Set(tasks.map(task=>task.id)), written = new Set(tasks.map(task=>line(task.date,task.name)));
+    const added = Object.entries(work).filter(([key,item])=>unwritten(item) && !known.has(shiftTaskId(key)) && !written.has(line(item.date,shiftTaskName(item,separator))))
+        .sort(([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start)
+        .map(([key,shift])=>shiftTask(key,shift,separator,shift.date<today));
+    return added.length ? [...tasks,...added] : tasks;
 }
 
 export function payParts({start,end,pause,terms}){

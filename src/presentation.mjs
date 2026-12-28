@@ -1,5 +1,5 @@
 import { yearCount, yearRows } from './year-goals.mjs';
-import { orderedNotes } from './notebook.mjs';
+import { flaggedNotes, orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
 import { accomplishments, capital, prepareEpisode, yearEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
 
@@ -169,11 +169,21 @@ function habitRows(body,rows,annual,months,t){
         body.append(item);
     }
 }
-// What was flagged in the notebooks of the year, three per month at most.
-function yearMoments(year,notes){
-    return Object.keys(notes).filter(key=>key.startsWith(year+'-')).sort().map(key=>[key,
-        orderedNotes(notes[key]).filter(note=>note.important && note.kind!=='separator' && note.text.trim()).slice(0,3).map(note=>note.text.trim())
-    ]).filter(([,texts])=>texts.length);
+// The flagged notes of the year, by pages of eighteen at most: half a year when it fits.
+export function yearMoments(year,notes){
+    const pages = [];
+    let page, half, room;
+    for(const [month,list] of flaggedNotes(notes,year)){
+        const texts = list.map(note=>note.text.trim());
+        while(texts.length){
+            const side = Number(month.slice(5))>6;
+            if(!page || side!==half || room<Math.min(3,texts.length)){ pages.push(page = []); half = side; room = 18; }
+            const part = texts.splice(0,room);
+            page.push([month,part]);
+            room -= part.length;
+        }
+    }
+    return pages;
 }
 
 // One month at a time. A reflection always begins on a fresh page.

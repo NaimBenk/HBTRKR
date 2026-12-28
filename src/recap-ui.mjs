@@ -1,4 +1,4 @@
-import { orderedNotes } from './notebook.mjs';
+import { flaggedNotes, orderedNotes } from './notebook.mjs';
 import { insights } from './insights.mjs';
 import { icon } from './icons.mjs';
 import { enter } from './motion.mjs';
@@ -133,6 +133,22 @@ export function renderRecap(host, stats, {t,locale,goalsPanel,yearPanel,record,a
         }
         group.append(heading,entries);
         notebook.append(group);
+    }
+    // The year opens its notes on the flagged ones, month by month.
+    const moments = annual ? flaggedNotes(monthlyNotes,stats.period) : [];
+    if(moments.length){
+        const group = node('article','recap-detail recap-moments');
+        group.append(node('h3','',t('Les moments de l’année')));
+        for(const [month,list] of moments){
+            const entries = node('ul','story-list');
+            for(const note of list){
+                const item = node('li','story-copy',note.text);
+                item.dir = 'auto';
+                entries.append(item);
+            }
+            group.append(node('h4','',format({month:'long'}).format(asDate(month))),entries);
+        }
+        notebook.prepend(group);
     }
     if(!notebook.children.length){
         const empty = node('p','recap-empty');

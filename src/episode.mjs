@@ -580,10 +580,7 @@ export function renderYear({stats,data = {},history,moments,locale,t,finale,buil
         });
         return bars;
     });
-    // The notes flagged through the year, half a year per page.
-    for(const half of [0,1]){
-        const months = moments.filter(([month])=>Number(month.slice(5))>6===Boolean(half));
-        if(!months.length) continue;
+    for(const months of moments){
         const body = build(t('Les moments de l’année'));
         body.classList.add('episode-moments');
         body.classList.toggle('is-single',months.length<2);

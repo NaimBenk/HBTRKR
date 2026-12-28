@@ -174,7 +174,8 @@ ui('back gives up a new habit, pressing beside a slot keeps its colour',{},async
     await run(open); await until("document.querySelector('.slot-colors')");
     const before = await run(colour);
     await run("document.querySelectorAll('.slot-colors button')["+((before+1)%6)+"].click()");
-    await touch('touchStart',[195,8]); await wait(40); await touch('touchEnd');
+    // Sent together: on a busy computer, a wait in between turns the tap into a long press.
+    await Promise.all([touch('touchStart',[195,8]),touch('touchEnd')]);
     await until("!document.querySelector('.work-dialog[open]')"); await wait(400);
     await run(open); await until("document.querySelector('.slot-colors')");
     assert.equal(await run(colour),(before+1)%6);
@@ -430,6 +431,37 @@ ui('a shift added in the pay page writes its task of the day, both leave with on
     await until(line);
     await run("document.querySelector('#undoButton').click()");
     await until('!'+line);
+});
+
+ui('the shifts saved before have their task, outside the undo history',{},async({run,until,mode})=>{
+    await mode('tasks');
+    assert.equal(await run("return document.querySelector('#undoButton').disabled"),true);
+    await run("const now=new Date(), past=new Date(now.getFullYear(),now.getMonth()-1,2); location.hash='#/day/'+[past.getFullYear(),past.getMonth()+1,past.getDate()].map(part=>String(part).padStart(2,'0')).join('-')");
+    const line = "[...document.querySelectorAll('.mobile-task-row')].filter(row=>row.textContent.includes('Café du Port : 16h00 - 23h30'))";
+    await until(line+'.length');
+    assert.equal(await run('return '+line+'.length'),1);
+});
+
+ui('a goal holding others is a title and refuses the flag, the notes of the year open on the flagged ones',{},async({run,until,send})=>{
+    await run("document.querySelector('#menuYearGoals').click()");
+    const goal = text=>"[...document.querySelectorAll('.goal-notes .mobile-task-row')].find(row=>row.textContent.includes('"+text+"'))";
+    await until(goal('Santé')); await run(settle);
+    const flagged = text=>run('return '+goal(text)+".classList.contains('is-important')");
+    const key = (type,more)=>"new KeyboardEvent('"+type+"',{bubbles:true,"+more+"})";
+    for(const [text,title] of [['Santé',true],['Lire 20',false]]){
+        // The second press keeps the title without its group.
+        for(let press=title ? 2 : 1;press;press--){ await run(goal(text)+".querySelector('.goal-copy').dispatchEvent("+key('keydown',"code:'Space',key:' ',shiftKey:true")+")"); await wait(200); }
+        assert.equal(await run("return [...document.querySelectorAll('.note-tools button')].find(item=>item.ariaLabel==='Marquer comme important').disabled"),title,text);
+        await run('document.dispatchEvent('+key('keydown',"key:'Escape'")+')'); await wait(200);
+        const [x,y] = await run('const r='+goal(text)+".querySelector('.goal-copy').getBoundingClientRect(); return [r.right-30,r.top+r.height/2]");
+        const touch = (type,at)=>send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd' ? [] : [{x:at,y}]});
+        await touch('touchStart',x);
+        for(let step=1;step<=8;step++){ await touch('touchMove',x-step*25); await wait(16); }
+        await touch('touchEnd'); await wait(500);
+        assert.equal(await flagged(text),!title,text);
+    }
+    await run("document.querySelector('#menuYearRecap').click()"); await until("document.querySelector('#modalYear .recap-moments')");
+    assert.match(await run("return document.querySelector('#modalYear .recap-stories').firstElementChild.textContent"),/^Les moments de l’année.*Le train raté de Lyon/);
 });
 
 ui('the size of the text resizes the page and is found again at once',{},async({run,until,send,mode})=>{

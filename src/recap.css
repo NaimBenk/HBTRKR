@@ -63,6 +63,9 @@
 [dir="rtl"] .tip-next svg { transform:scaleX(-1); }
 .recap-stories, .recap-details { padding:1.2rem calc(var(--gutter,2rem) - .4rem); display:grid; gap:2.2rem; }
 .recap-stories h3 { text-transform:capitalize; }
+.recap-moments h3 { text-transform:none; }
+.recap-moments h4 { margin-top:1.1rem; font-size:.8rem; font-weight:750; color:var(--accent); text-transform:capitalize; }
+.recap-moments .story-copy { padding-block:.35rem; margin:0; font-weight:650; }
 .story-list { list-style:none; padding:0; }
 .story-copy { padding:.85rem 0 .85rem .35rem; }
 .story-copy[data-kind=separator]:empty { padding:.6rem 0; border-top:0; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks, followShifts } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks, followShifts, markShifts, writeFormerShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -27,6 +27,22 @@ test('a shift writes its task, which follows it until someone takes it over',()=
     const without=[mine];
     assert.equal(go(without,{a:bakery},{a:later}),without);
     assert.equal(go(without,{a:bakery},{a:bakery,slot}),without);
+});
+
+test('the shifts saved before get their task once, not over a line already written by hand',()=>{
+    const bakery={...shift,start:750,end:1200,terms:{...terms,name:'Boulangerie'}}, job={type:'job',...terms};
+    const work={job,b:{...bakery,date:'2026-03-10'},a:{...bakery,date:'2026-03-02'},c:{...bakery,date:'2026-03-03'},d:{...bakery,date:'2026-03-04'}};
+    const mine={id:'t',name:'boulangerie: 12:30 - 20:00',date:'2026-03-03'}, known={id:'shift-d',name:'Fournil',date:'2026-03-04'};
+    const options={today:'2026-03-09'}, tasks=writeFormerShifts([mine,known],work,options);
+    assert.deepEqual(tasks.slice(2).map(({id,name,date,status})=>[id,name,date,status]),
+        [['shift-a','Boulangerie : 12h30 - 20h00','2026-03-02','done'],['shift-b','Boulangerie : 12h30 - 20h00','2026-03-10','pending']]);
+    // Marked with it, a shift never brings back a line that was deleted.
+    const marked=markShifts(work);
+    assert.ok(validWork(marked));
+    assert.equal(marked.job,job);
+    assert.equal(markShifts(marked),marked);
+    const none=[];
+    assert.equal(writeFormerShifts(none,marked,options),none);
 });
 
 test('shifts appear only on worked dates, share lanes and cross midnight without duplicate records',()=>{

@@ -1,7 +1,7 @@
 import { storageBreakdown } from './src/firestore-storage.mjs';
 import { validWork, isWorkMode } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
-import { followShifts } from './src/work.mjs';
+import { followShifts, markShifts, writeFormerShifts } from './src/work.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
@@ -5485,6 +5485,20 @@ const notesUI = createNotesUI({
     }
 });
 
+const shiftLines = ()=>({today:formatDateKey(new Date()),separator:preferences.language === 'fr' ? 'h' : ':'});
+// Shifts older than their line in the tasks. Only over data the server has confirmed, and
+// outside the undo history: nobody made this change by hand.
+let formerShiftsRefused = false;
+async function addFormerShifts(){
+    if(!initialSynced || formerShiftsRefused || !syncClient?.serverConfirmed) return;
+    const work = data.work || {}, marked = markShifts(work);
+    if(marked === work) return;
+    const former = data.tasks, tasks = writeFormerShifts(former,work,shiftLines());
+    data.work = marked;
+    data.tasks = tasks;
+    if(!await persistDebounced(SAVE_DELAY,{undoable:false})){ formerShiftsRefused = true; return; }
+    for(const date of new Set(tasks.slice(former.length).map(task=>task.date))) rerenderTaskViews(date);
+}
 const workUI = createWorkUI({
     syncModeToggleVisual,bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
@@ -5499,8 +5513,8 @@ const workUI = createWorkUI({
         if(!initialSynced) return false;
         // The shift and its task leave together: one save, one undo.
         const former = data.tasks;
-        const tasks = followShifts(former,data.work || {},work,{today:formatDateKey(new Date()),separator:preferences.language === 'fr' ? 'h' : ':'});
-        data.work = work;
+        const tasks = followShifts(former,data.work || {},work,shiftLines());
+        data.work = markShifts(work);
         if(tasks !== former){
             const known = new Set(former), kept = new Set(tasks);
             data.tasks = tasks;
@@ -5988,6 +6002,7 @@ function createSyncClient(uid, send, storage = window.localStorage){
         onStatus:(state, error) => {
             if(error instanceof Error) console.error('sync error', error);
             setSyncStatus(state, error ? syncErrorMessage(error) : '');
+            if(state === 'saved' || state === 'conflict') queueMicrotask(addFormerShifts);
         },
         onConflict:conflicts => {
             setSyncStatus('conflict');

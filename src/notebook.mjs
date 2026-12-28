@@ -25,6 +25,12 @@ export function orderedNotes(list){
         .map(row => row.note);
 }
 
+// What was flagged in the monthly notebooks of a year. A title is never flagged.
+export function flaggedNotes(notes,year){
+    return Object.keys(notes).filter(key=>key.startsWith(year+'-')).sort().map(key=>[key,
+        orderedNotes(notes[key]).filter(note=>note.important && note.kind !== 'separator' && note.text.trim())]).filter(([,list])=>list.length);
+}
+
 export function noteDrop(list, ids, anchor, options){
     const ordered = orderedNotes(list);
     const rows = ordered.map(note => ({...note,kind:note.kind === 'separator' ? 'separator' : 'task'}));

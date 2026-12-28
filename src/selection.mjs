@@ -51,11 +51,11 @@ export function copyAction(text,t,notify){
 
 // Only explicitly selected rows are removed. Promote their remaining children
 // to the nearest surviving ancestor, even for nested selections.
-export function selectionActions(rows,ids,field,commit,t,notify){
+export function selectionActions(rows,ids,field,commit,t,notify,isTitle = row=>row.kind === 'separator'){
     const selected = rows.filter(row=>ids.has(row.id));
     const first = selected[0];
     const text = selected.map(row=>row[field]).join('\n');
-    const flaggable = selected.filter(row=>row.kind !== 'separator');
+    const flaggable = selected.filter(row=>!isTitle(row));
     const marked = flaggable.length > 0 && flaggable.every(row=>row.important);
     function remove(merge){
         const removed = new Map(selected.slice(merge ? 1 : 0).map(row=>[row.id,row.parentId]));
@@ -74,11 +74,11 @@ export function selectionActions(rows,ids,field,commit,t,notify){
         return commit(next,merge ? first.id : next[rows.indexOf(first)]?.id ?? next.at(-1)?.id ?? null);
     }
     return [
-        ['merge','Fusionner',()=>remove(true),selected.length<2 || flaggable.length!==selected.length],
+        ['merge','Fusionner',()=>remove(true),selected.length<2 || selected.some(row=>row.kind === 'separator')],
         copyAction(text,t,notify),
         ['flag',marked ? 'Retirer le drapeau' : 'Marquer comme important',()=>{
             const next = rows.map(row=>{
-                if(!ids.has(row.id) || row.kind === 'separator') return row;
+                if(!ids.has(row.id) || isTitle(row)) return row;
                 const item = {...row,important:true};
                 if(marked) delete item.important;
                 return item;

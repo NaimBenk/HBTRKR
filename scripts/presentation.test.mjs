@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitCopy } from '../src/presentation.mjs';
+import { splitCopy, yearMoments } from '../src/presentation.mjs';
 import { accomplishments, episodeMetrics, yearFigures } from '../src/episode.mjs';
 
 const metrics = (stats,data)=>{
@@ -51,6 +51,15 @@ test('the year gathers its goals, the monthly ones held three times and what was
     assert.deepEqual(accomplishments(stats,{win1:'Réparer le vélo',win3:'Appeler Mamie',word:'Élan',q1:'Sport'}).map(([,list])=>list),
         [['Courir'],['Lecture'],['Réparer le vélo','Appeler Mamie']]);
     assert.deepEqual(accomplishments({goal:{achievements:[]}}),[]);
+});
+
+test('every flagged note of the year is shown, titles excepted, eighteen per page at most',()=>{
+    const flagged=(count,more={})=>Array.from({length:count},(_,index)=>({id:'n'+index,text:'N'+index,important:true,...more}));
+    const shape=notes=>yearMoments('2026',notes).map(page=>page.map(([month,texts])=>[month,texts.length]));
+    assert.deepEqual(shape({'2026-07':flagged(1),'2026-02':flagged(5),'2026-01':[...flagged(2),{id:'x',text:'Sans'}],
+        '2026-03':flagged(2,{kind:'separator'}),'2025-12':flagged(1)}),[[['2026-01',2],['2026-02',5]],[['2026-07',1]]]);
+    assert.deepEqual(shape({'2026-01':flagged(17),'2026-02':flagged(20)}),[[['2026-01',17]],[['2026-02',18]],[['2026-02',2]]]);
+    assert.deepEqual(shape({}),[]);
 });
 
 test('presentation breaks at paragraphs, then sentences, then whole words',()=>{

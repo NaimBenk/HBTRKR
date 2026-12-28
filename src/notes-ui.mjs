@@ -211,6 +211,8 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         let anchor = null;
         const state = {list,reset:()=>{ ids.clear(); anchor = null; paint(); }};
         const entries = () => orderedNotes(notebook(month));
+        // A title is never flagged; in the goals, whatever holds others is one.
+        const isTitle = note => note.kind === 'separator' || (goals && !goal.checkable(note,entries()));
 
         async function save(next,id){
             try {
@@ -229,6 +231,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             if(await save(next,next[index]?.id ?? next.at(-1)?.id ?? null)) notify(t(goals ? 'Objectif supprimé' : 'Note supprimée'));
         }
         function flag(note){
+            if(isTitle(note)) return;
             const next = notebook(month).map(item => {
                 if(item.id !== note.id) return item;
                 const changed = {...item};
@@ -251,7 +254,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             const note = rows.find(item => ids.has(item.id));
             const single = ids.size === 1;
             const editing = ['edit',goals ? 'Modifier l’objectif' : 'Modifier la note',()=>edit(month,note)];
-            const actions = single ? [editing,copyAction(note.text,t,notify)] : selectionActions(rows,ids,'text',save,t,notify);
+            const actions = single ? [editing,copyAction(note.text,t,notify)] : selectionActions(rows,ids,'text',save,t,notify,isTitle);
             // A title selected with its group can still be renamed.
             if(!single && selectionHead(rows,ids)) actions[0] = editing;
             if(rows.length > 1) actions.push(allAction(rows,ids,next=>{ for(const id of next) ids.add(id); paint(); }));
@@ -264,7 +267,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 actions.push([name,key,()=>save(plan.list,note.id),!plan]);
             }
             if(single) actions.push(['flag',note.important ? 'Retirer le drapeau' : goals ? 'Marquer comme important' : 'Marquer la note',()=>flag(note),
-                !single || note.kind === 'separator',!!note.important],['trash','Supprimer',()=>remove(note),!single]);
+                isTitle(note),!!note.important],['trash','Supprimer',()=>remove(note),!single]);
             renderActions(tools,t,actions);
         }
         function select(id,range = false){
@@ -320,7 +323,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             cachedRows.set(note,row);
             row.dataset.id = note.id;
             const preview = (state,dx)=>{
-                previewSwipe(state,row,line,reveal,dx,note.kind,note.important);
+                previewSwipe(state,row,line,reveal,dx,isTitle(note) ? 'separator' : note.kind,note.important);
                 if(!goals) reveal.style.width = Math.abs(dx)+'px';
             };
             copy.setAttribute('aria-keyshortcuts','Shift+Space Alt+ArrowUp Alt+ArrowDown Delete');
