@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { splitCopy, yearMoments } from '../src/presentation.mjs';
-import { accomplishments, episodeMetrics, yearFigures } from '../src/episode.mjs';
+import { episodeMetrics, joinDraft, lookBack, splitDraft, validEpisodes, yearFigures } from '../src/episode.mjs';
 
 const metrics = (stats,data)=>{
     const {words,figures} = episodeMetrics(stats,data,'en-GB',s=>s);
@@ -44,13 +44,26 @@ test('the record of a year is never read as the month before',()=>{
     assert.deepEqual(yearFigures('2026',history,'en-GB',s=>s).map(item=>item.name),['sport']);
 });
 
-test('the year gathers its goals, the monthly ones held three times and what was written by hand',()=>{
+test('the year gathers its goals, the monthly ones settled three times and what was written by hand',()=>{
     const goal=(text,done,more)=>({group:false,goal:{text,done,...more}});
-    const stats={yearGoals:[{group:true,goal:{text:'Santé',done:true}},goal('Courir',true),goal('Dormir',false),goal('Secret',true,{trophy:false})],
-        goal:{achievements:[{title:'Lecture'},{title:'Sport',hidden:true}]}};
-    assert.deepEqual(accomplishments(stats,{win1:'Réparer le vélo',win3:'Appeler Mamie',word:'Élan',q1:'Sport'}).map(([,list])=>list),
-        [['Courir'],['Lecture'],['Réparer le vélo','Appeler Mamie']]);
-    assert.deepEqual(accomplishments({goal:{achievements:[]}}),[]);
+    const stats={end:'2026-12-29',yearGoals:[{group:true,goal:{text:'Santé',done:true}},goal('Courir',true),goal('Dormir',false),goal('Secret',true,{trophy:false})],
+        goal:{achievements:[{title:'Lecture'},{title:'Sport',hidden:true}],missed:['Marche']}};
+    const shape=(...input)=>lookBack(...input).map(({kind,list})=>[kind,...list.map(({text,months})=>text+(months ? ' ×3' : ''))]);
+    const reached=['reached','Courir','Lecture ×3'];
+    assert.deepEqual(shape(stats,{win1:'Réparer le vélo',win3:'Appeler Mamie',word:'Élan',q1:'Sport',draft1:'Secret'}),
+        [['missed','Dormir','Marche ×3'],reached,['extra','Réparer le vélo','Appeler Mamie']]);
+    // Nothing is lost while there is still time.
+    assert.deepEqual(shape({...stats,end:'2026-06-10'}),[reached]);
+    assert.deepEqual(shape({...stats,future:true,yearGoals:[goal('Dormir',false)],goal:{achievements:[],missed:[]}}),[]);
+});
+
+test('the draft of the year comes back whole from fields an older version accepts',()=>{
+    for(const text of ['','Court','👨‍👩‍👦é\n '.repeat(300)+'fin','x'.repeat(199)+'👍'.repeat(400)]){
+        const parts=splitDraft(text);
+        assert.equal(joinDraft({win1:'a',...parts}),text);
+        assert.ok(Object.values(parts).every(part=>part.length<=200 && part.isWellFormed()));
+        assert.ok(validEpisodes({'2026':parts}));
+    }
 });
 
 test('every flagged note of the year is shown, titles excepted, eighteen per page at most',()=>{

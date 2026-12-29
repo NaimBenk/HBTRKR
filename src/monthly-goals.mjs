@@ -115,6 +115,24 @@ export function goalsByMonth(plans, through, habits){
     }
     return {periods, achievements:[...achievements.values()].reverse()};
 }
+// The mirror of an achievement: a goal unticked three reviewed months in a row.
+export function missedGoals(periods,period){
+    const missed = new Map();
+    let before = new Map(), last;
+    for(const month of [...periods.keys()].sort()){
+        const runs = new Map();
+        for(const {title,habitId,success} of periods.get(month)){
+            if(success!==false) continue;
+            const key = habitId || title?.toLowerCase();
+            const run = (last===shiftMonth(month,-1) && before.get(key) || 0)+1;
+            runs.set(key,run);
+            if(run>=3 && month.startsWith(period)) missed.set(key,title);
+        }
+        before = runs;
+        last = month;
+    }
+    return [...missed.values()];
+}
 // Preserve manual reviews and the identity of carried goals. Clearing a star
 // only changes this month, never the underlying habit or an earlier review.
 export function updateGoals(plan, current, selected){

@@ -1,4 +1,4 @@
-import { shiftMonth } from './monthly-goals.mjs';
+import { missedGoals, shiftMonth } from './monthly-goals.mjs';
 import { yearRows } from './year-goals.mjs';
 
 const pad = number => String(number).padStart(2,'0');
@@ -127,6 +127,9 @@ export function buildRecap({period,today,habits,goals,yearGoals={},isActive,isDo
     goal.rows = [...lines.values()].map(rate);
     rate(goal.activity);
     goal.achievements = goals.achievements.filter(item => item.month.startsWith(period) && item.month <= today.slice(0,7));
+    // Held three months in a row at some point of the year: no longer a failure.
+    const held = new Set(goal.achievements.map(item=>item.title));
+    goal.missed = future ? [] : missedGoals(new Map([...goals.periods].filter(([month])=>month <= today.slice(0,7))),period).filter(title=>!held.has(title));
     const stats={...now,annual,period,future,previous,earlier,delta:change(now,previous),goal:rate(goal),rise,fall};
     // December closes the same year as the annual report, independently of next month's plan.
     if(annual || period.endsWith('-12')){

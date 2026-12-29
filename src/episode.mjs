@@ -16,7 +16,25 @@ const wins = Array.from({length:20},(_,index)=>'win'+(index+1));
 const yearFields = wins.map(name=>[name,'']);
 const monthFields = monthChapters.flatMap(([,list])=>list);
 const fieldsOf = period=>period.length===4 ? yearFields : monthFields;
-const textLimit = 80;
+const textLimit = 80, draftLimit = 8000;
+// The draft of the year is only for its author. It is cut into short fields for the same reason as
+// the lines above, and never in the middle of an emoji.
+const isDraft = name=>/^draft\d+$/.test(name);
+export function splitDraft(text){
+    const parts = {};
+    for(let start = 0, index = 1;start<text.length;index++){
+        let end = Math.min(text.length,start+200);
+        if(end<text.length && /[\uD800-\uDBFF]/.test(text[end-1])) end--;
+        parts['draft'+index] = text.slice(start,end);
+        start = end;
+    }
+    return parts;
+}
+export function joinDraft(entry){
+    let text = '';
+    for(let index = 1;typeof entry['draft'+index]==='string';index++) text += entry['draft'+index];
+    return text;
+}
 // A field added by a later version is kept as it is: an older one must not refuse the whole account.
 export function validEpisodes(table){
     const record = value=>value && typeof value==='object' && !Array.isArray(value);
@@ -43,14 +61,19 @@ function el(tag,cls,text){
     return node;
 }
 
-// Everything reached in a year: its own goals, the monthly ones held three months in a row,
-// then what was written by hand. What was taken off the achievements stays off here too.
-export function accomplishments(stats,own = {}){
+// The year at a glance: what was missed, what was reached, then what was never a goal. The goals of
+// the year count once, those of the month after three identical months in a row. Nothing is missed
+// before December. What was taken off the achievements stays off here too.
+export const yearCloses = stats=>!stats.future && stats.end.slice(5,7)==='12';
+export function lookBack(stats,own = {}){
+    const goals = (stats.yearGoals || []).filter(({group})=>!group).map(({goal})=>goal);
+    const line = text=>({text}), month = text=>({text,months:true});
     return [
-        ['Objectifs de l’année',(stats.yearGoals || []).filter(({group,goal})=>!group && goal.done && goal.trophy!==false).map(({goal})=>goal.text)],
-        ['Trois mois consécutifs réussis',stats.goal.achievements.filter(item=>!item.hidden).map(item=>item.title)],
-        ['Et aussi',wins.map(name=>own[name]).filter(Boolean)]
-    ].filter(([,list])=>list.length);
+        {kind:'missed',title:'Raté',list:yearCloses(stats) ? [...goals.filter(goal=>!goal.done).map(goal=>line(goal.text)),...stats.goal.missed.map(month)] : []},
+        {kind:'reached',title:'Accompli',list:[...goals.filter(goal=>goal.done && goal.trophy!==false).map(goal=>line(goal.text)),
+            ...stats.goal.achievements.filter(item=>!item.hidden).map(item=>month(item.title))]},
+        {kind:'extra',title:'Sans l’avoir prévu',list:wins.map(name=>own[name]).filter(Boolean).map(line)}
+    ].filter(({list})=>list.length);
 }
 
 // Without photos the show goes on.
@@ -97,9 +120,9 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
     }
     function addMonth(host){
         const record = addRecord(period);
-        // December used to leave its look back in the year: it comes home, see persist().
-        const former = december && history[year] || {};
         for(const [title,list] of monthChapters){
+            // December looks back on its whole year instead, see addYear().
+            if(december && list===back) continue;
             host.append(el('h3','work-wide',t(title)));
             list.forEach(([name,label,step],index)=>{
                 const wide = !step || step && index===list.length-1 && index%2===0;
@@ -113,7 +136,7 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
                     input.step = step;
                     input.inputMode = step===1?'numeric':'decimal';
                 } else input.maxLength = textLimit;
-                input.value = former[name] ?? record.draft[name] ?? '';
+                input.value = record.draft[name] ?? '';
                 input.placeholder = landmark(name,step);
                 record.inputs.push([name,step,input]);
                 field.append(input);
@@ -122,26 +145,39 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
         }
         return record;
     }
-    // What the application already knows was reached, then a line for everything else.
+    // One frame for the year: what the application already knows, a draft to sort one's thoughts,
+    // and a line for each thing reached without being a goal.
     function addYear(host){
         const record = addRecord(year);
         // A line emptied last time leaves no hole.
         const lines = wins.map(name=>record.draft[name]).filter(Boolean);
-        host.append(el('h3','work-wide',t('Ce que j’ai accompli')+' · '+year));
-        const known = accomplishments(annual().stats).flatMap(([,list])=>list);
-        if(known.length){
-            const list = el('ul','work-wide episode-reached');
-            for(const text of known){
+        host.append(el('h3','work-wide',t('Avec le recul')+' · '+year));
+        const frame = el('div','work-wide episode-year');
+        for(const {kind,title,list} of lookBack(annual().stats)){
+            const items = el('ul','episode-reached is-'+kind);
+            items.setAttribute('aria-label',t(title));
+            for(const {text} of list){
                 const item = el('li','');
-                const name = el('bdi','',text);
-                item.append(icon('check'),name);
-                list.append(item);
+                item.append(icon(kind==='missed' ? 'cross' : 'check'),el('bdi','',text));
+                items.append(item);
             }
-            host.append(list);
+            frame.append(items);
         }
+        // What the three former fields held opens the draft, then leaves its old place in persist().
+        const former = back.map(([name])=>record.draft[name] ?? own.draft[name]);
+        const thoughts = el('label','',t('Mon brouillon')), area = el('textarea','app-input');
+        area.name = year+'.draft';
+        area.rows = 7;
+        area.maxLength = draftLimit;
+        area.dir = 'auto';
+        area.value = [joinDraft(record.draft),...former].filter(Boolean).join('\n');
+        area.placeholder = t('Pourquoi c’est raté, ce dont je suis fier, ce que je veux dire…');
+        thoughts.append(area,el('small','',t('Pour toi seulement : il n’est jamais affiché.')));
+        record.area = area;
+        frame.append(thoughts);
         const box = el('div','work-wide episode-wins');
         box.setAttribute('role','group');
-        const label = el('span','',t('Et aussi, même tout petit'));
+        const label = el('span','',t('Accompli sans l’avoir prévu, même tout petit'));
         label.id = 'episodeWins';
         box.setAttribute('aria-labelledby',label.id);
         box.append(label);
@@ -166,7 +202,8 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
             box.append(input);
         }
         for(let count = -1;count<record.inputs.length;){ count = record.inputs.length; grow(); }
-        host.append(box);
+        frame.append(box);
+        host.append(frame);
     }
     function toggle(text,checked){
         const input = el('input','');
@@ -207,13 +244,19 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
     dismissOutside(dialog,()=>{ persist(); if(form.reportValidity()) dialog.close(); });
     let timer, pending = Promise.resolve(true), invalid = false;
     const full = ()=>{ const {maxLength,value} = document.activeElement; return maxLength>0 && value.length>=maxLength; };
+    const inOrder = values=>JSON.stringify(Object.entries(values).sort(([a],[b])=>a<b ? -1 : 1));
     function persist(){
         clearTimeout(timer);
         invalid = false;
         const changed = [];
         for(const record of records){
             const values = {...record.draft};
-            if(record!==own) for(const name of [...wins,...back.map(([name])=>name)]) delete values[name];
+            if(record!==own) for(const name of wins) delete values[name];
+            if(december) for(const [name] of back) delete values[name];
+            if(record.area){
+                for(const name of Object.keys(values)) if(isDraft(name)) delete values[name];
+                Object.assign(values,splitDraft(record.area.value.trim()));
+            }
             for(const [name,step,input] of record.inputs){
                 const refused = !input.validity.valid;
                 input.setAttribute('aria-invalid',String(refused));
@@ -227,7 +270,7 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
                 if(include.checked) delete values.includeNotes;
                 else values.includeNotes = false;
             }
-            if(JSON.stringify(values)!==JSON.stringify(record.draft)) changed.push([record,values,record.draft]);
+            if(inOrder(values)!==inOrder(record.draft)) changed.push([record,values,record.draft]);
         }
         if(invalid) status.textContent=t('Une valeur n’est pas valide : elle n’est pas enregistrée.');
         if(!changed.length) return pending;
@@ -244,7 +287,7 @@ export function prepareEpisode({period,read,save,annual,t,locale,hasNotes,goalUI
         if(event.target.type==='file') return;
         clearTimeout(timer);
         timer=setTimeout(persist,650);
-        if(full()) status.textContent=t('80 caractères au maximum');
+        if(full()) status.textContent=t('{n} caractères au maximum').replace('{n}',document.activeElement.maxLength);
     };
     form.onchange=persist;
     window.addEventListener('pagehide',persist);
@@ -594,7 +637,8 @@ export function renderYear({stats,data = {},history,moments,locale,t,finale,buil
         }
     }
     renderPhotos({photos:data.yearPhotos,build,title:t('L’année en photos'),label:monthName});
-    statistics(['goals']);
+    // Once the year closes its goals are told in the look back, ticked or not.
+    if(!yearCloses(stats)) statistics(['goals']);
 }
 
 export function renderNext({data,t,build}){

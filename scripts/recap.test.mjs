@@ -91,6 +91,18 @@ test('a goal of the month keeps its verdict for the show',()=>{
     assert.deepEqual(recap({habits:[],goals}).goal.rows.map(row=>[row.title,row.success]),[['Lire',true],['Courir',false],['Dormir',null]]);
 });
 
+test('a goal is missed after three unticked months in a row, unless it was held in the year',()=>{
+    const months=(title,results)=>results.map((success,index)=>[String(index+1).padStart(2,'0'),{id:title+index,title,success}]);
+    const periods=new Map();
+    for(const [month,entry] of [...months('Marche',[false,false,false]),...months('Lire',[false,false,null,false]),...months('Sport',[false,false,false])])
+        periods.set('2026-'+month,[...(periods.get('2026-'+month) || []),entry]);
+    const goals={periods,achievements:[{month:'2026-03',title:'Sport'}]};
+    const missed=options=>recap({habits:[],goals,today:'2026-12-31',...options}).goal.missed;
+    assert.deepEqual(missed({period:'2026'}),['Marche']);
+    assert.deepEqual(missed({period:'2026',today:'2026-02-10'}),[]);
+    assert.deepEqual(missed({period:'2027',today:'2027-01-10'}),[]);
+});
+
 test('unreviewed and future goals are excluded from assessed counts',()=>{
     const goals = {periods:new Map([['2026-03',[{success:true},{success:false},{success:null}]],['2026-04',[{success:true}]]]),
         achievements:[{month:'2026-03'},{month:'2026-04'}]};

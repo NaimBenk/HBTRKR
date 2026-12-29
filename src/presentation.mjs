@@ -1,7 +1,7 @@
 import { yearCount, yearRows } from './year-goals.mjs';
 import { flaggedNotes, orderedNotes } from './notebook.mjs';
 import { icon } from './icons.mjs';
-import { accomplishments, capital, prepareEpisode, yearEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
+import { capital, lookBack, prepareEpisode, yearEpisode, renderMonth, renderYear, renderNext } from './episode.mjs';
 
 function el(tag,cls,text){
     const node = document.createElement(tag);
@@ -117,20 +117,25 @@ function goalRows(body,rows,all){
     body.append(score,list);
 }
 
-// What was reached, with nothing left to do beside it.
-function reachedRows(body,rows,total){
-    body.classList.add('stage-goals','is-reached');
-    const score = el('div','stage-goals-score');
-    score.append(el('strong','',String(total)));
-    const list = el('ol','');
-    rows.forEach(({title,text},index)=>{
-        if(title!==rows[index-1]?.title) list.append(el('li','is-title',title));
-        const item = el('li','is-done'), name = el('span','',text);
+// The whole year on one page, a band per group: something to talk from, nothing to read out.
+function lookBackRows(body,rows,t){
+    body.classList.add('stage-look');
+    let list, last;
+    for(const {group,text,months} of rows){
+        if(group!==last){
+            const band = el('section','is-'+group.kind), head = el('header','');
+            head.append(el('strong','',String(group.list.length)),el('h3','',t(group.title)));
+            list = el('ul','');
+            band.append(head,list);
+            body.append(band);
+            last = group;
+        }
+        const item = el('li',''), name = el('span','',text);
         name.dir = 'auto';
-        item.append(name);
+        item.append(icon(group.kind==='missed' ? 'cross' : 'check'),name);
+        if(months) item.append(el('small','',t('3 mois')));
         list.append(item);
-    });
-    body.append(score,list);
+    }
 }
 
 // From the strongest to the weakest: the last lines are the ones to talk about.
@@ -456,10 +461,10 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             open(stats,source);
             const history = deck.history(), next = String(Number(stats.period)+1);
             renderYear({stats,data:deck.data,history,moments:yearMoments(stats.period,notes),locale:lang,t,finale,build,statistics});
-            const reached = accomplishments(stats,history[stats.period]).flatMap(([title,list])=>list.map(text=>({title:t(title),text})));
-            for(const page of share(reached,portrait ? 14 : 16)) reachedRows(build(t('Ce que j’ai accompli')),page,reached.length);
-            const rows = yearRows(deck.yearGoals?.() || {},next);
-            if(rows.length) goalPages(t('Objectifs')+' '+next,rows);
+            const rows = lookBack(stats,history[stats.period]).flatMap(group=>group.list.map(item=>({...item,group})));
+            for(const page of share(rows,portrait ? 22 : 26)) lookBackRows(build(t('Avec le recul')+' · '+stats.period),page,t);
+            const ahead = yearRows(deck.yearGoals?.() || {},next);
+            if(ahead.length) goalPages(t('Objectifs')+' '+next,ahead);
         }
         open(stats,host);
         if(deck.notesOnly) notePart();
@@ -501,6 +506,7 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             }
         }
         else if(body.classList.contains('stage-goals')) grow([body],portrait ? [34,30,27,24,21,18] : [38,34,30,27,24,21,18]);
+        else if(body.classList.contains('stage-look')) grow([body],[46,42,38,34,30,27,24,21,18,16]);
         else if(body.classList.contains('stage-ranks')) grow([body],[42,38,34,30,27,25,23,20,18]);
         else if(body.classList.contains('episode-words')) grow([body],[104,92,80,70,60,52,45,38,32]);
         else if(body.classList.contains('episode-next')) grow([body],[84,74,64,56,48,42,36,30,25]);

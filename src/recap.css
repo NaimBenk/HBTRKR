@@ -376,7 +376,12 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-dialog .episode-notes { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:1rem; font-size:.9rem; font-weight:650; }
 .episode-dialog .work-form { display:flex; flex-direction:column; max-height:calc(94dvh - 2.5rem); }
 .episode-dialog .work-fields { gap:.62rem .85rem; overflow-y:auto; padding:.25rem; margin:.6rem -.25rem; }
-/* The year: what is already known as reached, then one line per small victory */
+/* The year in one frame: what is already known, the private draft, then one line per small victory */
+.episode-year { display:grid; gap:.9rem; padding:.85rem; border-radius:1.1rem; border:1px solid var(--frost-edge); }
+.episode-dialog .episode-year textarea.app-input { min-height:13rem; max-height:24rem; field-sizing:content; resize:vertical; line-height:1.5; }
+.episode-year small { font-weight:500; color:var(--frost-muted); }
+.episode-year .episode-reached li { padding:.3rem .62rem; font-size:.76rem; }
+.episode-reached.is-missed li { color:var(--priority); background:var(--control); }
 .episode-reached { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; }
 .episode-reached li { display:flex; align-items:center; gap:.4rem; max-width:100%; padding:.4rem .75rem; border-radius:1.2rem; font-size:.82rem; font-weight:650; color:var(--success-ink); background:var(--success-bg); }
 .episode-reached bdi { min-width:0; overflow-wrap:anywhere; }
@@ -494,6 +499,24 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-cover.is-year.portrait h2 { font-size:210px; }
 .episode-cover.portrait .episode-days { margin-inline:-44px; padding-inline:44px; gap:4px; }
 
+/* The look back on a year: missed, reached, never planned */
+.stage-look { display:grid; align-content:center; gap:.9em; font-size:30px; }
+.stage-look section { display:grid; grid-template-columns:8.6em minmax(0,1fr); gap:1.1em; align-items:center; }
+.stage-look section + section { padding-top:.9em; border-top:1px solid var(--frost-edge); }
+.stage-look header { display:grid; gap:.25em; min-width:0; }
+.stage-look header strong { font-size:2.5em; line-height:1; font-weight:850; letter-spacing:-.04em; color:var(--success-ink); }
+.stage-look h3 { font-size:.8em; line-height:1.2; font-weight:700; color:var(--frost-muted); overflow-wrap:anywhere; }
+.stage-look ul { list-style:none; display:flex; flex-wrap:wrap; gap:.42em; min-width:0; }
+.stage-look li { display:flex; align-items:center; gap:.45em; max-width:100%; padding:.42em .85em; border-radius:1.6em; border:1px solid var(--success-edge); background:var(--success-bg); color:var(--success-ink); font-weight:650; line-height:1.25; }
+.stage-look li span { min-width:0; overflow-wrap:anywhere; }
+.stage-look li small { flex:none; font-size:.68em; font-weight:700; opacity:.75; }
+.stage-look li .line-icon { flex:none; width:.85em; height:.85em; stroke-width:3; }
+.stage-look .is-missed :is(header strong,.line-icon) { color:var(--priority); }
+.stage-look .is-missed li { color:inherit; background:var(--control); border-color:var(--frost-edge); }
+.portrait .stage-look section { grid-template-columns:minmax(0,1fr); gap:.6em; }
+.portrait .stage-look header { display:flex; align-items:baseline; gap:.4em; }
+.portrait .stage-look h3 { font-size:1em; }
+
 /* Yearly goals: the tasks' pills */
 .stage-goals { display:grid; grid-template-columns:230px minmax(0,1fr); gap:52px; align-items:center; font-size:30px; }
 .stage-goals-score { display:grid; gap:20px; }
@@ -609,7 +632,7 @@ button.recap-col:focus-visible { background:var(--control); }
   .stage-content > * { animation:stage-in .55s cubic-bezier(.16,.84,.24,1) calc(60ms + var(--n,0)*55ms) both; }
   .stage-content > :nth-child(2) { --n:1; } .stage-content > :nth-child(3) { --n:2; } .stage-content > :nth-child(4) { --n:3; }
   .stage-content > :nth-child(5) { --n:4; } .stage-content > :nth-child(6) { --n:5; } .stage-content > :nth-child(n+7) { --n:6; }
-  .stage-goals li { animation:stage-in .4s cubic-bezier(.16,.84,.24,1) .18s both; }
+  .stage-goals li,.stage-look section { animation:stage-in .4s cubic-bezier(.16,.84,.24,1) .18s both; }
   .recap-bar { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) calc(120ms + var(--delay,0ms)*1.6) both; }
   .episode-cover .episode-days { animation:none; }
   :is(.episode-months,.stage-month-bar) i { transform-origin:bottom; animation:stage-grow .7s cubic-bezier(.16,.84,.24,1) .26s both; }

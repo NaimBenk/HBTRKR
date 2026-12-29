@@ -56,7 +56,7 @@ export const runTransaction = async(db,work)=>work({get:async ref=>shot(ref),set
 
 const sample = readFileSync(new URL('preview-data.mjs',import.meta.url),'utf8');
 // A fresh page, as on a phone or a computer, with the errors it reports.
-async function page({phone=true,welcome=false,motion='no-preference',account=false,habit=''}={}){
+async function page({phone=true,welcome=false,motion='no-preference',account=false,habit='',day=''}={}){
     // One private context each: pages running side by side never share their storage.
     const {browserContextId} = await command('Target.createBrowserContext');
     const {targetId} = await command('Target.createTarget',{url:'about:blank',browserContextId});
@@ -89,6 +89,8 @@ async function page({phone=true,welcome=false,motion='no-preference',account=fal
     await send('Emulation.setTouchEmulationEnabled',{enabled:phone});
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
     await send('Page.addScriptToEvaluateOnNewDocument',{source:(welcome?'':"localStorage.setItem('hbtrk:welcome','1')")});
+    // Another day than today, for what only happens at some time of the year.
+    if(day) await send('Page.addScriptToEvaluateOnNewDocument',{source:"{ const Real=Date, shift=new Real('"+day+"T12:00')-Real.now(); globalThis.Date=class extends Real{ constructor(...parts){ parts.length ? super(...parts) : super(Real.now()+shift); } static now(){ return Real.now()+shift; } }; }"});
     if(account) await send('Fetch.enable',{patterns:[{urlPattern:'https://www.gstatic.com/firebasejs/*'}]});
     if(habit) await send('Fetch.enable',{patterns:[{urlPattern:'*/preview-data.mjs'}]});
     await send('Page.navigate',{url:'http://127.0.0.1:'+port+(account ? '/' : '/?preview=1')});
@@ -232,7 +234,7 @@ ui('the column holds on a short phone, undo and redo included',{},async({run,mod
     }
 });
 
-ui('the show tells habits, looks back and never lists a task',{},async({run,until})=>{
+ui('the show tells habits, looks back and never lists a task',{day:'2026-11-20'},async({run,until})=>{
     await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(400);
     assert.doesNotMatch(await run("return document.querySelector('#monthSummary').textContent"),/Tâche/);
     await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open]')");
@@ -252,6 +254,29 @@ ui('the show tells habits, looks back and never lists a task',{},async({run,unti
     const all = titles.join('\n');
     assert.match(all,/Me lever tôt[^]*Le téléphone/); assert.match(all,/Le mois en photos/); assert.match(all,/Synthèse/);
     assert.doesNotMatch(all,/Tâche|Régularité/);
+});
+
+ui('December looks back on the year in one frame, its draft is never shown',{day:'2026-12-29'},async({run,until})=>{
+    const open = async()=>{ await run("document.querySelector('#monthPrettyBtn').click()"); await until("document.querySelector('.episode-dialog[open] .episode-year')"); };
+    await run("document.querySelector('#menuRecap').click()"); await until('!'+shut); await wait(400);
+    await open();
+    assert.deepEqual(await run("return [...document.querySelector('.episode-dialog form').elements].map(x=>x.name).filter(name=>/worked|failed|lesson|draft/.test(name))"),['2026.draft']);
+    const draft = 'Le téléphone, tous les soirs. '.repeat(20)+'\n👨‍👩‍👦 fin';
+    await run("const {elements}=document.querySelector('.episode-dialog form'); elements['2026.draft'].value="+JSON.stringify(draft)+"; elements['2026.win1'].value='Réparer le vélo'; document.querySelector('.episode-dialog form').requestSubmit()");
+    await until("document.querySelector('.stage-sheet')");
+    const pages = [];
+    for(let more=true;more;){
+        pages.push(await run("return [document.querySelector('.stage-sheet').innerText,[...document.querySelectorAll('.stage-look section')].map(x=>x.className+' '+x.querySelectorAll('li').length)]"));
+        more = await run("const next=document.querySelector('.stage-next'); if(next.disabled) return false; next.click(); return true");
+    }
+    assert.doesNotMatch(pages.map(([text])=>text).join(),/téléphone|brouillon/i);
+    const [look,...others] = pages.filter(([,bands])=>bands.length);
+    assert.equal(others.length,0);
+    assert.deepEqual(look[1].map(band=>band.split(' ')[0]),['is-missed','is-reached','is-extra']);
+    assert.match(look[0],/Dormir 8 h[^]*Courir 10 km[^]*Réparer le vélo/);
+    await run("document.querySelector('.stage-sheet').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await wait(400);
+    await open();
+    assert.equal(await run("return document.querySelector('.episode-year textarea').value"),draft);
 });
 
 ui('the yearly report is the end of the December episode, with nothing to fill in again',{},async({run,until})=>{
