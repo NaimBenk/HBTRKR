@@ -157,6 +157,44 @@ export function bindWheel(root,select,{modes,t,phone,bindDial,centerToday,slideC
         rail.classList.toggle('is-set',place>=0);
         if(from>=0 && place>=0 && (from!==place || pressed)) slideBar(rail,from,place,true,live,'.2rem');
     }
+    // The bar can also be taken and dropped on another mode, as on every other switch.
+    let drag = null, dragged = false;
+    const drop = ()=>{ drag = null; rail.classList.remove('is-swipe-tracking'); };
+    rail.addEventListener('pointerdown',event=>{
+        if(!event.isPrimary || event.button!==0) return;
+        dragged = false;
+        if(railPlace>=0) drag = {id:event.pointerId,x:event.clientX,y:event.clientY,start:railPlace,moving:false};
+    });
+    rail.addEventListener('pointermove',event=>{
+        if(drag?.id!==event.pointerId) return;
+        const distance = event.clientY-drag.y, last = rail.children.length-1;
+        if(!drag.moving){
+            if(Math.abs(distance)<8 || Math.abs(distance)<=Math.abs(event.clientX-drag.x)*1.15) return;
+            drag.moving = true;
+            rail.setPointerCapture(event.pointerId);
+            rail.classList.add('is-swipe-tracking');
+        }
+        const step = last ? rail.children[1].offsetTop-rail.children[0].offsetTop : 1;
+        railPlace = Math.max(0,Math.min(last,drag.start+distance/step));
+        rail.style.setProperty('--mode-position',railPlace);
+    });
+    rail.addEventListener('pointerup',event=>{
+        if(drag?.id!==event.pointerId) return;
+        dragged = drag.moving;
+        drop();
+        if(!dragged) return;
+        const mode = rail.children[Math.round(railPlace)].dataset.mode;
+        if(mode===root.dataset.selectedMode) slideRail(mode);
+        else choose(mode);
+    });
+    rail.addEventListener('pointercancel',()=>{
+        const moving = drag?.moving;
+        drop();
+        if(moving) slideRail(root.dataset.selectedMode);
+    });
+    rail.addEventListener('click',event=>{
+        if(dragged && event.detail){ event.preventDefault(); event.stopPropagation(); }
+    },true);
     function paint(mode){
         const direction=distanceTo(mode);
         const changed = root.dataset.selectedMode !== mode;

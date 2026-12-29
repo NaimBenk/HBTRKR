@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs';
 import { askConfirm, dismissOutside, openPopup } from './dialog.mjs';
 import { equal } from './sync-model.mjs';
-import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts, isEmoji, marks } from './work.mjs';
+import { editOccurrences, validEntry, timeText, asMinutes, offsetDate, weekday, holidayPercent, payPercent, paySummary, occurs, layoutSlots, moveSlot, scheduleShifts, moveTask, isEmoji, marks } from './work.mjs';
 import { bindScheduleGestures, positionSlot } from './schedule-gestures.mjs';
 import { cascade, enter } from './motion.mjs';
 import { renderActions } from './selection.mjs';
@@ -46,7 +46,7 @@ const sortByTime = ([,a],[,b])=>a.date.localeCompare(b.date) || a.start-b.start;
 const termsOf = ({name,rate,premium,from,until,doubleHoliday=false,holidayPercent,hoursOnly=false})=>({name,rate,premium,from,until,doubleHoliday,hoursOnly,
     ...(doubleHoliday && holidayPercent ? {holidayPercent} : {})});
 
-export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,syncModeToggleVisual,prayers = () => []}){
+export function createWorkUI({t,locale,today,id,notify,read,write,preferences,savePreference,workScope,workFilter,sharePay,expandSchedule,placeWorkFilter,vertical,bindModeToggleSwipe,syncModeToggleVisual,prayers = () => [],tasks,onDate}){
     let selectedJob = '', showAll = false, plan = 0;
     const share = document.getElementById('menuReport');
     const records = type => Object.entries(read()).filter(([,entry])=>entry.type===type);
@@ -146,7 +146,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         return '';
     }
 
-    function editor(title,key,before,removable=true){
+    function editor(title,key,before,removable=true,store=value=>change(key,before,value)){
         const form = el('form','work-form');
         const head = el('header','work-row');
         const heading = el('h2','',t(title));
@@ -161,12 +161,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         async function commit(value){
             if(save.disabled) return;
             save.disabled = true;
-            const problem = await change(key,before,value);
+            const problem = await store(value);
             if(problem) message.textContent = problem;
             else dialog.close();
             save.disabled = false;
         }
-        if(before && removable){
+        if(removable==='hours') footer.append(action(t('Retirer l’heure'),()=>commit(null),'trash','app-button work-danger'));
+        else if(before && removable){
             const remove = action(t('Supprimer'),async ()=>{
                 if(await askConfirm({title:t('Supprimer cet élément ?'),action:t('Supprimer'),cancel:t('Annuler')})) commit(null);
             },'trash','app-button work-danger');
@@ -641,7 +642,25 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
     }
 
 
+    // The hours are those written in the task: they are changed there.
+    function editTask({task}){
+        const {field,fields,show} = editor('Modifier l’heure',task.id,task,'hours',time=>tasks.write(task,time));
+        fields.append(el('p','work-wide work-task-name',task.name));
+        const day = field('Date','date',task.date,{},true);
+        const start = field('Début','time',timeText(task.start));
+        const end = field('Fin','time',timeText(task.end));
+        show(()=>{
+            const time = {date:day.value,start:asMinutes(start.value),end:asMinutes(end.value)};
+            return time.start===time.end ? t('Vérifie les horaires et les valeurs.') : time;
+        });
+    }
+
     async function moveActivity(key,slot,from,to,start,end){
+        if(slot.type==='task'){
+            const time=moveTask(slot,from,to,start,end), problem=time && await tasks.write(slot.task,time);
+            if(problem) notify(problem,'error');
+            return;
+        }
         const [after,split]=moveSlot(slot,from,to,start,end);
         if(after===slot) return;
         const problem=await change(key,slot,after,split);
@@ -671,9 +690,13 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         });
         placeWorkFilter();
         const shifts=scheduleShifts(records('shift'),dates);
-        const dated=dates.some(key=>shifts.get(key).length);
+        const planned=tasks.read(dates);
+        section.planned=JSON.stringify([...planned]);
+        const now = today();
+        // Weeks repeat until something has a date, or until another week is shown.
+        const dated=!dates.includes(now) || dates.some(key=>shifts.get(key).length || planned.get(key).length);
         const columns = dates.map(key=>layoutSlots([
-            ...slots.filter(([,slot])=>occurs(slot,key)),...shifts.get(key)
+            ...slots.filter(([,slot])=>occurs(slot,key)),...shifts.get(key),...planned.get(key)
         ]));
         const wrap = el('div','schedule-scroll');
         clearSelection();
@@ -697,7 +720,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 }]
             ]);
             tools.setAttribute('aria-label',t('Actions sur la sélection')+' · '+selected.size);
-            for(const item of wrap.querySelectorAll('.schedule-slot:not(.schedule-shift)')){
+            for(const item of wrap.querySelectorAll('.schedule-slot:not(.schedule-shift,.schedule-task)')){
                 item.setAttribute('aria-pressed',String(selected.has(pickId(item.dataset.key,item.closest('.schedule-column').dataset.date))));
             }
         }
@@ -756,7 +779,6 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             wrap.classList.toggle('fade-right',wrap.scrollLeft+wrap.clientWidth<wrap.scrollWidth-1);
         };
         for(let h=0;h<24;h++) scale.append(el('span','',timeText(h*60)));
-        const now = today();
         // Said once: the name in the margin, one thread across the days, behind the activities.
         const threads = el('div','schedule-prayers');
         for(const {name,minutes} of prayers(dates.includes(now) ? now : dates[0])){
@@ -779,7 +801,9 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             return 'minmax('+width+',1fr)';
         }).join(' ');
         dates.forEach((key,i)=>{
-            const header = action(dateLabel(key,{weekday:week?'short':'long',day:dated?'numeric':undefined}),()=>{
+            const month = dated && key.slice(0,7)!==now.slice(0,7) && (!i || key.endsWith('-01')) ? 'short' : undefined;
+            const named = dateLabel(key,{weekday:week?'short':'long',day:dated?'numeric':undefined,month});
+            const header = action(named[0].toLocaleUpperCase()+named.slice(1),()=>{
                 state.date=key;
                 state.week=!week;
                 section.refresh();
@@ -799,9 +823,10 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             column.append(add);
             for(const {key:entry,slot,lane,lanes} of columns[i]){
                 const range = timeText(slot.start)+' – '+timeText(slot.end);
-                const shift=slot.type==='shift';
-                const item = action('',()=>shift ? editShift(slot.date,entry) : editSlot(key,entry),null,'schedule-slot');
-                item.dataset.key=entry;
+                const shift=slot.type==='shift', task=slot.type==='task';
+                const item = action('',()=>shift ? editShift(slot.date,entry) : task ? editTask(slot) : editSlot(key,entry),null,'schedule-slot');
+                item.dataset.key=task ? pickId(entry,key) : entry;
+                if(task) original.set(item.dataset.key,slot);
                 if(slot.plan!==undefined){
                     const edit=item.onclick;
                     item.onclick=event=>selected.size || event.shiftKey ? select(item,key) : edit();
@@ -810,16 +835,22 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                     };
                 }
                 if(shift) item.classList.add('schedule-shift');
+                else if(task){
+                    item.classList.add('schedule-task');
+                    item.dataset.status=slot.status;
+                }
                 else item.dataset.tone = slot.color;
                 positionSlot(item,slot.start,slot.end);
                 item.style.setProperty('--lane',lane);
                 item.style.setProperty('--lanes',lanes);
-                item.title = (shift ? t('Travail')+' · '+dateLabel(key)+' · ' : '')+slot.name+' · '+range;
+                item.title = (shift || task ? t(shift ? 'Travail' : 'Tâche')+' · '+dateLabel(key)+' · ' : '')+slot.name+' · '+range;
                 item.setAttribute('aria-label',item.title);
                 const label=el('strong','',slot.name);
-                if(shift) label.prepend(icon('clock'));
+                if(shift || task) label.prepend(icon(shift ? 'clock' : slot.status==='done' ? 'check' : 'list'));
                 item.append(label,el('small','',range));
                 if(!shift) for(const edge of ['start','end']){
+                    // Midnight is where the block is cut, not where the task starts or ends.
+                    if(task && slot[edge]%1440!==slot.task[edge]) continue;
                     const handle=el('span','slot-edge');
                     handle.dataset.edge=edge;
                     handle.setAttribute('aria-hidden','true');
@@ -842,11 +873,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
                 if(selected.size){ selected.clear();syncSelection(); }
                 else editSlot(key,id(),start,end);
             },
-            changeDay:week ? null : step=>{
-                state.date=offsetDate(date,step);
-                section.refresh();
-                enter(section.querySelector('.schedule-grid'),step);
-            }
+            changeDay:week ? null : step=>section.goTo(offsetDate(date,step))
         });
         frame.append(rail,wrap);
         if(columns.every(items=>!items.length)) section.append(el('p','schedule-hint tutorial-hint',t('Pour créer un créneau, touche une heure ou maintiens et fais glisser.')));
@@ -892,7 +919,7 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
         const section = el('section','work-panel '+mode);
         if(mode==='schedule' && preferences.scheduleExpanded) section.classList.add('expanded');
         const currentDay=today();
-        const state = {date:currentDay,week:true,today:currentDay};
+        const state = {date:mode==='schedule' ? date : currentDay,week:true,today:currentDay};
         section.centerToday = ()=>{
             state.date=today();
             section.refresh(true);
@@ -907,16 +934,31 @@ export function createWorkUI({t,locale,today,id,notify,read,write,preferences,sa
             const old = section.querySelector('.schedule-scroll');
             const position = old && !recenter && {top:old.scrollTop,left:old.scrollLeft,week:!!old.querySelector('.week')};
             section.replaceChildren();
-            if(mode==='schedule') renderSchedule(section,state,position);
-            else renderPay(section,date);
+            if(mode==='schedule'){
+                renderSchedule(section,state,position);
+                onDate(state.date,state.week);
+            } else renderPay(section,date);
             if(scope) scope.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
             if(dayIndex>=0) section.querySelectorAll('.schedule-date')[state.week?weekday(state.date):0]?.focus({preventScroll:true});
+        };
+        section.goTo = key=>{
+            const step=Math.sign(Date.parse(key)-Date.parse(state.date));
+            state.date=key;
+            section.refresh();
+            enter(section.querySelector('.schedule-grid'),step);
         };
         section.refresh();
         return section;
     }
+    const shownSchedule = ()=>document.querySelector('#dayPage:not(.hidden) .work-panel.schedule');
+    // A task was changed elsewhere: draw again only if the planning says something else.
+    function refreshTasks(){
+        const section=shownSchedule();
+        const dates=section && [...section.querySelectorAll('.schedule-column')].map(column=>column.dataset.date);
+        if(dates?.length && JSON.stringify([...tasks.read(dates)])!==section.planned) section.refresh();
+    }
     function centerToday(){
         document.querySelector('#dayPage .work-panel.schedule')?.centerToday();
     }
-    return {panel,refresh,manageJobs,managePlans,renderJobOrder,centerToday,updateTime,clearSelection};
+    return {panel,refresh,refreshTasks,goTo:key=>shownSchedule()?.goTo(key),manageJobs,managePlans,renderJobOrder,centerToday,updateTime,clearSelection};
 }

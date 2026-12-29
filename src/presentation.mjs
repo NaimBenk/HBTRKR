@@ -281,6 +281,8 @@ function notePages(section,build,locale){
 // Few words deserve a large type: take the biggest size every page of the section can hold.
 function grow(bodies,sizes){
     const fits = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1
+        // A row that is only given a share of the page lets its words run over the next one.
+        && [...body.querySelectorAll('.stage-rank,.stage-rank-head')].every(box=>box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1)
         && [...body.querySelectorAll('.episode-figure,.episode-figure > strong')].every(box=>box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+(box.matches('strong') ? 20 : 1));
     for(const size of sizes){
         for(const body of bodies) body.style.fontSize = size+'px';

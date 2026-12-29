@@ -4,7 +4,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,8 +54,9 @@ export const getDocFromServer = async ref=>shot(ref);
 export const onSnapshot = (ref,options,tell)=>{ queueMicrotask(()=>tell(shot(ref))); return ()=>{}; };
 export const runTransaction = async(db,work)=>work({get:async ref=>shot(ref),set:(ref,value)=>fake.files.set(ref,value),update:(ref,value)=>fake.files.set(ref,{...fake.files.get(ref),...value})});`;
 
+const sample = readFileSync(new URL('preview-data.mjs',import.meta.url),'utf8');
 // A fresh page, as on a phone or a computer, with the errors it reports.
-async function page({phone=true,welcome=false,motion='no-preference',account=false}={}){
+async function page({phone=true,welcome=false,motion='no-preference',account=false,habit=''}={}){
     // One private context each: pages running side by side never share their storage.
     const {browserContextId} = await command('Target.createBrowserContext');
     const {targetId} = await command('Target.createTarget',{url:'about:blank',browserContextId});
@@ -64,7 +65,7 @@ async function page({phone=true,welcome=false,motion='no-preference',account=fal
     socket.onmessage = ({data})=>{
         const {id,result,method,params} = JSON.parse(data);
         if(id){ waiting.get(id)(result); waiting.delete(id); }
-        if(method==='Fetch.requestPaused') send('Fetch.fulfillRequest',{requestId:params.requestId,responseCode:200,body:Buffer.from(cloud).toString('base64'),
+        if(method==='Fetch.requestPaused') send('Fetch.fulfillRequest',{requestId:params.requestId,responseCode:200,body:Buffer.from(habit ? sample.replaceAll('Hydratation',habit) : cloud).toString('base64'),
             responseHeaders:[{name:'Content-Type',value:'text/javascript'},{name:'Access-Control-Allow-Origin',value:'*'}]});
         if(method==='Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description);
         if(method==='Runtime.consoleAPICalled' && ['error','warning'].includes(params.type)) errors.push(params.args.map(part=>part.description || part.value).join(' '));
@@ -89,6 +90,7 @@ async function page({phone=true,welcome=false,motion='no-preference',account=fal
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:motion}]});
     await send('Page.addScriptToEvaluateOnNewDocument',{source:(welcome?'':"localStorage.setItem('hbtrk:welcome','1')")});
     if(account) await send('Fetch.enable',{patterns:[{urlPattern:'https://www.gstatic.com/firebasejs/*'}]});
+    if(habit) await send('Fetch.enable',{patterns:[{urlPattern:'*/preview-data.mjs'}]});
     await send('Page.navigate',{url:'http://127.0.0.1:'+port+(account ? '/' : '/?preview=1')});
     await until(account ? "document.querySelector('#authModal').classList.contains('flex')" : "document.querySelector('#menuRecap svg') && !document.documentElement.classList.contains('opening') && document.querySelector('.month-task-card,#dayHabitsList > *')");
     const touch = (type,...points)=>send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y])=>({x,y}))});
@@ -434,6 +436,57 @@ ui('a shift added in the pay page writes its task of the day, both leave with on
     await until(line);
     await run("document.querySelector('#undoButton').click()");
     await until('!'+line);
+});
+
+ui('the bar of the computer is dragged, the hours of a task live in the planning',{phone:false},async({run,until,send})=>{
+    const mouse = (type,[x,y])=>send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased' ? 0 : 1,clickCount:1});
+    const drag = async ([x,y],[a,b])=>{
+        await mouse('mousePressed',[x,y]);
+        for(let i=1;i<=6;i++){ await mouse('mouseMoved',[x+(a-x)*i/6,y+(b-y)*i/6]); await wait(16); }
+        await mouse('mouseReleased',[a,b]); await wait(100);
+    };
+    const middle = node=>run('const r='+node+'.getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2,r.top,r.bottom,r.width]');
+    const rail = name=>"document.querySelector('.mode-rail [data-mode="+name+"]')";
+    const go = async name=>{ await run(rail(name)+'.click()'); await until("document.documentElement.dataset.mode==='"+name+"'"); await run(settle); };
+    await go('habits');
+    await drag(await middle(rail('habits')),await middle(rail('tasks')));
+    await until("document.documentElement.dataset.mode==='tasks'"); await run(settle);
+    if(await run("return document.documentElement.dataset.view==='home'")){ await run("document.querySelector('#sideRail > .rail-switch').click()"); await until("document.querySelector('.mobile-task-row')"); }
+    await run("document.querySelector('#dayAdd').click(); document.querySelector('#textInputMultiline').value='Boulot 10h00 - 12h20\\nCourir 2h'; document.querySelector('#textInputConfirm').click()");
+    const row = "[...document.querySelectorAll('.mobile-task-row')].find(row=>row.textContent.includes('Boulot'))?.textContent.trim()";
+    await until(row);
+    await go('schedule');
+    const block = "document.querySelector('.schedule-task')", said = 'return '+block+"?.querySelector('small').textContent";
+    assert.equal(await run("return document.querySelectorAll('.schedule-task').length"),1);
+    assert.equal(await run(said),'10:00 – 12:20');
+    await run("const wrap=document.querySelector('.schedule-scroll'); wrap.scrollTop=wrap.querySelector('.schedule-column').offsetHeight/24*8.5");
+    const hour = await run("return document.querySelector('.schedule-column').offsetHeight/24");
+    let [x,y,,bottom] = await middle(block);
+    await drag([x,y],[x,y+hour]);
+    await until("document.querySelector('.schedule-task small').textContent==='11:00 – 13:20'");
+    [x,y,,bottom] = await middle(block);
+    await drag([x,bottom-3],[x,bottom-3+hour*2/3]);
+    await until("document.querySelector('.schedule-task small').textContent==='11:00 – 14:00'");
+    await go('tasks');
+    assert.equal(await run('return '+row),'Boulot 11h00 - 14h00');
+    await go('schedule');
+    await run(block+'.click()'); await until("document.querySelector('.work-dialog[open] .work-danger')");
+    await run("document.querySelector('.work-dialog .work-danger').click()"); await until('!'+block);
+    await run("document.querySelector('#nextDay').click()"); await until("!document.querySelector('.schedule-date[aria-current]')");
+    await run("document.querySelector('#todayBtn').click()"); await until("document.querySelector('.schedule-date[aria-current]')");
+    await go('tasks');
+    assert.equal(await run('return '+row),'Boulot');
+    await run("document.querySelector('#undoButton').click()"); await until(row+".includes('11h00 - 14h00')");
+});
+
+ui('a long name never runs over the next habit of the year',{phone:false,habit:'Boire deux litres par jour'},async({run,until})=>{
+    await run("document.documentElement.dataset.font='mono'; document.querySelector('#menuYearRecap').click()");
+    await until("!document.querySelector('#modalYear').classList.contains('hidden')"); await wait(300);
+    await run("document.querySelector('#yearPrettyBtn').click()"); await until("document.querySelector('.stage-sheet')");
+    for(let turn=0;turn<12 && !await run("return !!document.querySelector('.stage-ranks')");turn++){ await run("document.querySelector('#modalYear .stage-next').click()"); await run(settle); }
+    const rows = await run("return [...document.querySelectorAll('.stage-rank')].map(row=>{ const parts=[...row.querySelectorAll('*')].map(part=>part.getBoundingClientRect()); return [Math.min(...parts.map(r=>r.top)),Math.max(...parts.map(r=>r.bottom))]; })");
+    assert.ok(rows.length>1);
+    for(let i=1;i<rows.length;i++) assert.ok(rows[i][0]>=rows[i-1][1]-1,JSON.stringify(rows));
 });
 
 ui('a habit confirmed over another page leaves that page as it is',{},async({run,until,mode})=>{

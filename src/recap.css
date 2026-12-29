@@ -498,6 +498,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .stage-goals { display:grid; grid-template-columns:230px minmax(0,1fr); gap:52px; align-items:center; font-size:30px; }
 .stage-goals-score { display:grid; gap:20px; }
 .stage-goals-score strong { font-size:150px; line-height:1; font-weight:850; letter-spacing:-.06em; color:var(--accent); }
+:root[data-font=mono] :is(.stage-lead,.stage-goals-score,.episode-cover,.episode-figure) :is(strong,h2) { letter-spacing:-.025em; }
 .stage-goals-score small { font-size:.42em; color:var(--frost-muted); letter-spacing:-.03em; }
 .stage-goals ol { list-style:none; display:flex; flex-wrap:wrap; gap:.42em; min-width:0; }
 .stage-goals li { max-width:100%; padding:.42em .85em; border-radius:1.6em; border:1px solid var(--frost-edge); background:var(--control); font-weight:650; line-height:1.25; overflow-wrap:anywhere; }
@@ -588,6 +589,8 @@ button.recap-col:focus-visible { background:var(--control); }
 .portrait .stage-board .recap-tick { font-size:18px; }
 .portrait .stage-board .recap-tick.minor { display:none; }
 .portrait .stage-board .is-year .recap-tick { font-size:18px; }
+.portrait .stage-board .recap-plot.is-year:not(:dir(rtl)) { margin-bottom:54px; }
+.portrait .stage-board .is-year .recap-col:nth-child(even) .recap-tick:not(:dir(rtl)) { top:calc(100% + 1.85em); }
 .portrait .stage-board .is-year .recap-tick:dir(rtl) { font-size:0; }
 .portrait .stage-board .is-year .recap-tick:dir(rtl)::after { content:attr(data-month); font-size:18px; }
 .portrait .stage-board .recap-point { font-size:18px; }

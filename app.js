@@ -1,7 +1,8 @@
 import { storageBreakdown } from './src/firestore-storage.mjs';
-import { validWork, isWorkMode } from './src/work.mjs';
+import { validWork, isWorkMode, offsetDate, weekday } from './src/work.mjs';
 import { createWorkUI } from './src/work-ui.mjs';
-import { followShifts, markShifts, writeFormerShifts } from './src/work.mjs';
+import { followShifts, followShiftLine, markShifts, scheduleTasks, writeFormerShifts } from './src/work.mjs';
+import { writeTime } from './src/task-time.mjs';
 import { firstVisit, showWelcome } from './src/welcome.mjs';
 import { bindWheel, modeOrderControls, createDrum } from './src/mode-wheel.mjs';
 import { holidayName } from './src/holidays.mjs';
@@ -1775,6 +1776,7 @@ async function renameTask(task){
         delete task.parentId;
         for(const child of data.tasks) if(child.parentId===task.id) delete child.parentId;
     }
+    if(!isTitle && data.work) data.work = followShiftLine(data.work,task,originalName);
     if(isTitle) rerenderTaskViews(task.date);
     else syncRenderedTaskState(task);
     if(!await persistDebounced()) return false;
@@ -2617,6 +2619,7 @@ async function addCompactTask(dateKey){
 }
 
 function rerenderTaskViews(dateKey,animate=false){
+    if(mobileDayMode === 'schedule') workUI.refreshTasks();
     if(!dayPage.classList.contains('hidden') && mobileDayMode === 'tasks'){
         if((focusedDateKey || dateKey) === dateKey){
             const update = () => populateMobileTasks(dateKey,dayHabitsList);
@@ -3058,7 +3061,8 @@ function setNoteScope(scope){
 // The date is only a return address: these modes have no calendar of their own.
 function openPageFromCalendar(year,month,anchor,mode){
     const first = formatDateKey(new Date(year,month,1));
-    const key = [anchor,focusedDateKey,formatDateKey(new Date())].find(date=>date?.slice(0,7) === first.slice(0,7)) || first;
+    // The planning opens on the present; the arrows take it from there.
+    const key = mode === 'schedule' ? formatDateKey(new Date()) : [anchor,focusedDateKey,formatDateKey(new Date())].find(date=>date?.slice(0,7) === first.slice(0,7)) || first;
     mobileDayMode = mode;
     if(mode === 'notes') preferredNoteDay = null;
     closeDayColorPicker();
@@ -3177,7 +3181,7 @@ function placeControls(){
     const root = document.documentElement;
     root.dataset.view = day ? 'day' : 'home';
     root.dataset.mode = day ? mobileDayMode : expandedMonthMode;
-    const away = !day || dayPage.hasAttribute('data-permanent');
+    const away = !day || (dayPage.hasAttribute('data-permanent') && mobileDayMode !== 'schedule');
     const moves = phone && bottomStack.classList.contains('is-away') !== away && !root.classList.contains('opening') && initialSynced;
     bottomStack.classList.toggle('is-away',away);
     if(moves) dropStrip(bottomStack.querySelector('.day-nav-pill'),dayMode,!away);
@@ -3398,7 +3402,8 @@ function syncCurrentDayMarker(element, dateKey, todayKey = formatDateKey(new Dat
 function syncDayNavigationState(){
     if(!focusedDateKey) return;
     const todayButton = document.getElementById('todayBtn');
-    if(dayPage.dataset.permanent !== undefined){
+    const schedule = dayPage.dataset.contentMode === 'schedule';
+    if(dayPage.dataset.permanent !== undefined && !schedule){
         todayButton.onclick = null;
         todayButton.removeAttribute('aria-current');
         todayButton.removeAttribute('aria-label');
@@ -3408,7 +3413,8 @@ function syncDayNavigationState(){
     const yearMode = dayPage.dataset.contentMode === 'goals';
     const monthMode = yearMode || ['notes','badging'].includes(dayPage.dataset.contentMode);
     const size = yearMode ? 4 : monthMode ? 7 : 10;
-    const selected = focusedDateKey.slice(0,size) === today.slice(0,size);
+    const monday = key=>offsetDate(key,-weekday(key));
+    const selected = schedule && scheduleWeek ? monday(focusedDateKey) === monday(today) : focusedDateKey.slice(0,size) === today.slice(0,size);
     const date = parseDateKey(focusedDateKey);
     const resetLabel = t(yearMode ? 'Cette année' : monthMode ? 'Ce mois' : 'Aujourd’hui');
     const label = date.toLocaleDateString(locale(),yearMode ? {year:'numeric'} : monthMode ? {month:'long',year:'numeric'} : {dateStyle:'long'});
@@ -3423,7 +3429,7 @@ function syncDayNavigationState(){
     if(selected) todayButton.setAttribute('aria-current', monthMode ? 'time' : 'date');
     else todayButton.removeAttribute('aria-current');
     // Resolve on click, not when this page was first opened before midnight.
-    todayButton.onclick = () => {
+    todayButton.onclick = schedule ? centerToday : () => {
         if(monthMode) preferredNoteDay = null;
         showDayPage(formatDateKey(new Date()),false,true);
     };
@@ -4548,7 +4554,7 @@ if(mobileDayColor){
 }
 
 function navigateDay(step,replace=false,dial=null){
-    if(!focusedDateKey || dayPage.classList.contains('hidden') || dayPage.hasAttribute('data-permanent')) return;
+    if(!focusedDateKey || dayPage.classList.contains('hidden') || (dayPage.hasAttribute('data-permanent') && mobileDayMode !== 'schedule')) return;
     const next = parseDateKey(focusedDateKey);
     const yearly = mobileDayMode === 'goals';
     const monthly = yearly || ['notes','badging'].includes(mobileDayMode);
@@ -4556,9 +4562,10 @@ function navigateDay(step,replace=false,dial=null){
         const day = preferredNoteDay ?? next.getDate();
         next.setMonth(next.getMonth()+step*(yearly ? 12 : 1),1);
         next.setDate(Math.min(new Date(next.getFullYear(),next.getMonth()+1,0).getDate(),day));
-    } else next.setDate(next.getDate()+step);
+    } else next.setDate(next.getDate()+step*(dialUnit()==='week' ? 7 : 1));
     const key = formatDateKey(next);
     if(!isValidDateKey(key)) return;
+    if(mobileDayMode === 'schedule') return workUI.goTo(key);
     showDayPage(key,replace);
     if(!monthly) return; // Day changes also include Today and browser navigation.
     if(dial){
@@ -4566,7 +4573,7 @@ function navigateDay(step,replace=false,dial=null){
     } else slidePage(dayHabitsList,dayTitle,step);
 }
 
-const dialUnit = ()=>mobileDayMode==='goals' ? 'year' : ['notes','badging'].includes(mobileDayMode) ? 'month' : 'day';
+const dialUnit = ()=>mobileDayMode==='goals' ? 'year' : ['notes','badging'].includes(mobileDayMode) ? 'month' : mobileDayMode==='schedule' && scheduleWeek ? 'week' : 'day';
 function bindDateDial(button){
     // The slim strip is the mode wheel's twin: its drum always holds the label,
     // so touching it changes neither the type size nor the ticks around it.
@@ -4590,7 +4597,7 @@ function bindDateDial(button){
             const offset=1-i;
             if(unit==='year') date.setFullYear(date.getFullYear()+offset,0,1);
             else if(unit==='month') date.setMonth(date.getMonth()+offset,1);
-            else date.setDate(date.getDate()+offset);
+            else date.setDate(date.getDate()+offset*(unit==='week' ? 7 : 1));
             node.textContent=formatter.format(date);
         }
     }
@@ -4740,6 +4747,16 @@ new MutationObserver(syncDayProgress).observe(dayHabitsList,{
     subtree:true,childList:true,attributeFilter:['data-status']
 });
 
+function nameDayArrows(){
+    const names = {year:['Année précédente','Année suivante'],month:['Mois précédent','Mois suivant'],
+        week:['Semaine précédente','Semaine suivante'],day:['Jour précédent','Jour suivant']}[dialUnit()];
+    ['prevDay','nextDay'].forEach((id,index)=>{
+        const button = document.getElementById(id);
+        button.setAttribute('aria-label',t(names[index]));
+        button.onclick = () => navigateDay(index ? 1 : -1);
+    });
+}
+
 function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalendar = false){
     if(!initialSynced && !localPreviewMode){ showInitialSyncState(); return; }
     document.documentElement.classList.remove('opening');
@@ -4802,11 +4819,7 @@ function showDayPage(dateKey,replaceRoute = false,goToday = false,returnToCalend
     else if(mobileDayMode === 'tasks') populateMobileTasks(dateKey, dayHabitsList);
     else populateHabits(dateKey, dayHabitsList);
     syncDayNavigationState();
-    for(const step of [-1,1]){
-        const button = document.getElementById(step < 0 ? 'prevDay' : 'nextDay');
-        button.setAttribute('aria-label',t(goals ? (step < 0 ? 'Année précédente' : 'Année suivante') : monthly ? (step < 0 ? 'Mois précédent' : 'Mois suivant') : (step < 0 ? 'Jour précédent' : 'Jour suivant')));
-        button.onclick = () => navigateDay(step);
-    }
+    nameDayArrows();
     syncHomeModeControl();
     const changedDay = !monthly && !schedule && previousDay && previousDay!==dateKey;
     if(changedDay) document.getElementById('viewStatus').textContent = dayTitle.textContent.replace(/\s+/g,' ').trim();
@@ -5501,7 +5514,35 @@ async function addFormerShifts(){
     if(!await persistDebounced(SAVE_DELAY,{undoable:false})){ formerShiftsRefused = true; return; }
     for(const date of new Set(tasks.slice(former.length).map(task=>task.date))) rerenderTaskViews(date);
 }
+// The planning reads the hours written in the tasks, and changes them where they are written.
+const plannedTasks = {
+    read:dates=>scheduleTasks(data.tasks,data.work || {},dates),
+    // Without hours, the mention leaves the task. Returns what went wrong, if anything.
+    async write({id,name,date},time){
+        const task = initialSynced && data.tasks.find(item=>item.id === id);
+        if(!task || task.name !== name || task.date !== date) return t('Modification sur un autre appareil. Rouvre le formulaire.');
+        const next = writeTime(name,time), day = time?.date ?? date;
+        if(!next){ await deleteTaskDirect(task); return ''; }
+        if(findTaskNameConflict(next,day,day === date ? task.parentId : undefined,task)) return t('Cette tâche existe déjà dans cette liste.');
+        task.name = next;
+        if(day !== date){
+            for(const item of selectedTaskGroup(tasksForDate(date),new Set([id]))) Object.assign(item,{date:day,rolloverFromId:null,rolloverRootId:null});
+            delete task.parentId;
+            rerenderTaskViews(day);
+        }
+        rerenderTaskViews(date);
+        return await persistDebounced() ? '' : t('Impossible d’enregistrer. Rouvre le formulaire pour réessayer.');
+    }
+};
+let scheduleWeek = true;
 const workUI = createWorkUI({
+    tasks:plannedTasks,
+    onDate:(key,week)=>{
+        scheduleWeek = week;
+        focusedDateKey = key;
+        nameDayArrows();
+        syncDayNavigationState();
+    },
     syncModeToggleVisual,bindModeToggleSwipe,
     t,locale,today:()=>formatDateKey(new Date()),id:makeTaskId,notify:showToast,
     read:()=>data.work || {},

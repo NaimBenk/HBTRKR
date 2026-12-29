@@ -25,7 +25,9 @@
 [dir=rtl] #sideRail::before { transform-origin:100% 0; }
 #sideRail .app-header-brand { display:flex; align-items:center; gap:.5rem; min-height:2.6rem; padding-inline:.55rem; margin-bottom:.9rem; }
 #sideRail .sync-status-label { display:none; }
-.mode-rail { position:relative; display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:2.7rem; gap:.2rem; }
+.mode-rail { position:relative; display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:2.7rem; gap:.2rem; touch-action:pinch-zoom; user-select:none; -webkit-user-select:none; }
+.mode-rail button[aria-pressed=true] { cursor:grab; }
+.mode-rail.is-swipe-tracking,.mode-rail.is-swipe-tracking button { cursor:grabbing; }
 .mode-rail.is-set::before {
   content:""; position:absolute; top:0; inset-inline:0; height:2.7rem; border:1px solid var(--success-edge); border-radius:1.35rem; background:var(--success-bg);
   transform:translate3d(0,calc(var(--mode-position,0)*(100% + .2rem)),0);

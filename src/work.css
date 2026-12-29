@@ -249,7 +249,11 @@
 .schedule-slot > :is(strong,small) { position:relative; z-index:1; max-width:100%; overflow:hidden; text-shadow:0 1px 2px var(--panel); }
 .schedule-slot strong { white-space:pre-line; }
 .schedule-shift { --tone:var(--accent); cursor:pointer; }
-.schedule-shift .line-icon { display:inline; width:1em; height:1em; vertical-align:-.12em; margin-inline-end:.28em; }
+:is(.schedule-shift,.schedule-task) .line-icon { display:inline; width:1em; height:1em; vertical-align:-.12em; margin-inline-end:.28em; }
+.schedule-task { --tone:var(--accent); background:color-mix(in srgb,var(--tone) 9%,var(--panel)); border-inline-start-style:double; border-inline-start-width:5px; }
+.schedule-task[data-status=done] { opacity:.62; }
+.schedule-task[data-status=skipped] strong { text-decoration:line-through; }
+.work-task-name { margin:0; font-weight:700; white-space:pre-line; overflow-wrap:anywhere; }
 .schedule-slot small { font-size:.7rem; flex-shrink:8; }
 .schedule-slot.lifted { opacity:.5; cursor:grabbing; outline:2px solid var(--tone); }
 .slot-edge { position:absolute; inset-inline:0; height:min(28%,.65rem); z-index:2; cursor:ns-resize; }
@@ -371,7 +375,6 @@ body > .time-report { display:none; }
 #workScope { pointer-events:auto; min-width:0; }
 #workScope[hidden] { display:none; }
 #workScope .work-tabs { user-select:none; -webkit-user-select:none; }
-.schedule-date { text-transform:capitalize; }
 .schedule-hint { color:var(--frost-muted); text-align:center; font-size:.8rem; }
 .schedule-key {
   position:sticky; top:3rem; margin:.25rem; padding:.45rem; width:calc(100% - .5rem);
@@ -382,8 +385,8 @@ body > .time-report { display:none; }
 }
 .schedule-scroll { scroll-padding-block-start:3rem; }
 .schedule-slot:focus-visible,.schedule-date:focus-visible { outline-offset:-3px; }
-:root:not(.desktop-layout) #dayPage .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 19rem),55rem); }
-:root:not(.desktop-layout,.tutorial-off) #dayPage .schedule-hint + .schedule-frame .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 22.5rem),55rem); }
+:root:not(.desktop-layout) #dayPage .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 21.75rem),55rem); }
+:root:not(.desktop-layout,.tutorial-off) #dayPage .schedule-hint + .schedule-frame .schedule-scroll { max-height:clamp(13rem,calc(100dvh - 25.25rem),55rem); }
 .badging .empty-shift { font-size:.8rem; padding:.6rem 1rem; border-radius:.85rem; }
 @media(hover:hover) { .badging .empty-shift:enabled:hover { color:var(--frost-ink); } }
 .work-panel.badging { gap:.45rem; }
@@ -422,7 +425,7 @@ body > .time-report { display:none; }
 :root:not(.desktop-layout) .schedule.expanded .schedule-hint { display:none; }
 :root:not(.desktop-layout) .schedule.expanded .schedule-frame { --hour:2.8rem; }
 :root:not(.desktop-layout) .schedule.expanded .schedule-grid.week { --day-width:5.25rem; }
-:root:not(.desktop-layout) #dayPage .schedule.expanded .schedule-frame .schedule-scroll { max-height:calc(100dvh - 9.5rem); }
+:root:not(.desktop-layout) #dayPage .schedule.expanded .schedule-frame .schedule-scroll { max-height:calc(100dvh - 12.25rem); }
 :root:not(.desktop-layout) .schedule.expanded .schedule-slot { padding:.05rem .16rem; font-size:.68rem; border-radius:.3rem; }
 :root:not(.desktop-layout) .schedule.expanded .schedule-slot small { font-size:.61rem; }
 :root:not(.desktop-layout) .schedule-rail { width:var(--gutter); }

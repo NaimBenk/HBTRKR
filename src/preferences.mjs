@@ -345,6 +345,8 @@ const translations = new Map([
     ['+ Tâche','+ Task','+ مهمة','+ Tarea'],
     ['Aucune tâche prévue.','No tasks planned.','لا توجد مهام مخططة.','No hay tareas previstas.'],
     ['Aujourd’hui','Today','اليوم','Hoy'], ['Jour précédent','Previous day','اليوم السابق','Día anterior'],
+    ['Semaine précédente','Previous week','الأسبوع السابق','Semana anterior'], ['Semaine suivante','Next week','الأسبوع التالي','Semana siguiente'],
+    ['Modifier l’heure','Edit time','تعديل الوقت','Editar la hora'], ['Retirer l’heure','Remove time','إزالة الوقت','Quitar la hora'],
     ['Jour suivant','Next day','اليوم التالي','Día siguiente'],
     ['Renommer','Rename','إعادة التسمية','Renombrar'],
     ['Dupliquer au lendemain','Duplicate to next day','نسخ إلى اليوم التالي','Duplicar al día siguiente'],

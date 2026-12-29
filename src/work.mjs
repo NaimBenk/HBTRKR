@@ -1,4 +1,5 @@
 import { holidayName } from './holidays.mjs';
+import { readTime, writeTime } from './task-time.mjs';
 // Wall-clock minutes, local ISO dates and integer euro cents. A shift belongs
 // to the month it started in, even if it ends after midnight.
 export const isWorkMode = mode => mode === 'schedule' || mode === 'badging';
@@ -70,6 +71,15 @@ export function writeFormerShifts(tasks,work,{today,separator = 'h'}){
     return added.length ? [...tasks,...added] : tasks;
 }
 
+// Hours changed by hand in the line of a shift are the hours of the shift.
+export function followShiftLine(work,task,former){
+    const key = Object.keys(work).find(key=>shiftTaskId(key)===task.id), shift = work[key];
+    const time = readTime(task.name), old = readTime(former);
+    if(shift?.type!=='shift' || !time || time.single || (old && time.start===old.start && time.end===old.end)) return work;
+    const next = {...shift,start:time.start,end:time.end};
+    return validEntry(key,next) ? {...work,[key]:next} : work;
+}
+
 export function payParts({start,end,pause,terms}){
     const finish = end>start ? end : end+1440;
     if(terms.hoursOnly) return {regular:finish-start-pause,night:0};
@@ -108,12 +118,16 @@ export function occurs(slot,date){
 // Shifts are dated. Project them onto the visible days without saving a
 // second, weekly copy or including pay information in the grid.
 export function scheduleShifts(shifts,dates){
+    return project(shifts.map(([key,{date,start,end,terms}])=>[key,{type:'shift',date,name:terms.name,start,end}]),dates);
+}
+// After midnight, the rest goes to the next day.
+function project(entries,dates){
     const days=new Map(dates.map(date=>[date,[]]));
     const first=offsetDate(dates[0],-1);
-    for(const [key,shift] of shifts){
-        const {date,start,end,terms}=shift;
+    for(const [key,entry] of entries){
+        const {date,start,end}=entry;
         if(date<first || date>dates.at(-1)) continue;
-        const add=(day,start,end)=>days.get(day)?.push([key,{type:'shift',date,name:terms.name,start,end}]);
+        const add=(day,start,end)=>days.get(day)?.push([key,{...entry,start,end}]);
         if(end>start) add(date,start,end);
         else {
             add(date,start,1440);
@@ -121,6 +135,36 @@ export function scheduleShifts(shifts,dates){
         }
     }
     return days;
+}
+
+// A task that says its hours is in the planning too. The text of the task stays the only
+// record: nothing to copy, nothing that can disagree. A shift already shows for its own line.
+export function scheduleTasks(tasks,work,dates){
+    const first=offsetDate(dates[0],-1), entries=[];
+    const shifts=Object.entries(work).filter(([,item])=>item.type==='shift');
+    const lines=new Set(shifts.map(([key])=>shiftTaskId(key)));
+    const plain=text=>text.trim().toLowerCase().replace(/\s+/g,' ');
+    for(const task of tasks){
+        if(task.kind==='separator' || task.date<first || task.date>dates.at(-1) || lines.has(task.id)) continue;
+        const time=readTime(task.name);
+        if(!time) continue;
+        const {date,id}=task, {start,end}=time, name=writeTime(task.name,null) || task.name;
+        if(shifts.some(([,shift])=>shift.date===date && shift.start===start && shift.end===end && plain(shift.terms.name)===plain(name))) continue;
+        entries.push([id,{type:'task',date,name,start,end,status:task.status,task:{id,name:task.name,date,start,end}}]);
+    }
+    return project(entries,dates);
+}
+// Where a task goes once its block was moved or stretched. A block cut at midnight moves whole.
+export function moveTask({start,end,task},from,to,low,high){
+    if(high-low!==end-start){
+        const next={date:task.date,start:low===start ? task.start : low,end:high===end ? task.end : high%1440};
+        return next.start===next.end ? null : next;
+    }
+    const at=task.start+low-start, length=(task.end-task.start+1440)%1440;
+    const days=Math.round((Date.parse(to)-Date.parse(from))/86400000)+Math.floor(at/1440);
+    const begin=(at+1440)%1440;
+    if(!days && begin===task.start) return null;
+    return {date:offsetDate(task.date,days),start:begin,end:(begin+length)%1440};
 }
 
 // Reuse a lane as soon as its previous appointment ends. Each connected

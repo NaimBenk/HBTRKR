@@ -52,6 +52,7 @@ const SHELL = [
     './src/sync-client.mjs',
     './src/sync-errors.mjs',
     './src/sync-model.mjs',
+    './src/task-time.mjs',
     './src/task-tree.mjs',
     './src/welcome.mjs',
     './src/work-ui.mjs',

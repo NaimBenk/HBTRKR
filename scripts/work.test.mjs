@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks, followShifts, markShifts, writeFormerShifts } from '../src/work.mjs';
+import { editOccurrences, paySummary, payParts, occurs, validWork, offsetDate, timeText, asMinutes, layoutSlots, moveSlot, slotRange, scheduleShifts, marks, followShifts, followShiftLine, markShifts, moveTask, scheduleTasks, writeFormerShifts } from '../src/work.mjs';
 import { changesBetween, applyChanges, inverseChanges } from '../src/sync-model.mjs';
 
 const terms = {name:'A',rate:1800,premium:2400,from:1260,until:360};
@@ -276,4 +276,35 @@ test('a break is taken from the normal hours, the majored ones stay whole',()=>{
     assert.equal(payParts({...day,pause:0}).night,payParts(day).night);
     // Only a shift without enough normal hours gives up majored ones.
     assert.deepEqual(payParts({...day,start:1230,pause:45}),{regular:0,night:135});
+});
+
+test('a task that says its hours is in the planning, a block moved gives the task its new hours',()=>{
+    const terms={name:'Boulangerie',rate:1000,premium:1000,from:1260,until:360,doubleHoliday:false,hoursOnly:false};
+    const work={s1:{type:'shift',job:'j',terms,date:'2026-12-29',start:750,end:1200,pause:0}};
+    const task=(id,name,date='2026-12-29',more={})=>({id,name,date,kind:'task',status:'pending',...more});
+    const tasks=[task('a','travail 14h00 - 21h20'),task('b','Nuit 22h - 6h'),task('c','Courir 2h'),task('d','Matin 9h - 12h','2026-12-29',{kind:'separator'}),
+        task('shift-s1','Boulangerie : 12h30 - 20h00'),task('e','boulangerie 12h30 - 20h'),task('f','Dentiste 9h','2027-01-05')];
+    const days=scheduleTasks(tasks,work,['2026-12-29','2026-12-30']);
+    const seen=day=>days.get(day).map(([id,{name,start,end}])=>[id,name,start,end]);
+    assert.deepEqual(seen('2026-12-29'),[['a','travail',840,1280],['b','Nuit',1320,1440]]);
+    assert.deepEqual(seen('2026-12-30'),[['b','Nuit',0,360]]);
+    // The line of a deleted shift speaks for itself again.
+    assert.equal(scheduleTasks([tasks[4]],{},['2026-12-29']).get('2026-12-29').length,1);
+
+    const [[,whole],[,night]]=days.get('2026-12-29'), [[,morning]]=days.get('2026-12-30');
+    assert.deepEqual(moveTask(whole,'2026-12-29','2026-12-30',780,1220),{date:'2026-12-30',start:780,end:1220});
+    assert.deepEqual(moveTask(whole,'2026-12-29','2026-12-29',840,1440),{date:'2026-12-29',start:840,end:0});
+    assert.equal(moveTask(whole,'2026-12-29','2026-12-29',840,1280),null);
+    assert.deepEqual(moveTask(night,'2026-12-29','2026-12-29',1200,1320),{date:'2026-12-29',start:1200,end:240});
+    assert.deepEqual(moveTask(morning,'2026-12-30','2026-12-30',0,420),{date:'2026-12-29',start:1320,end:420});
+    assert.deepEqual(moveTask(morning,'2026-12-30','2026-12-30',180,540),{date:'2026-12-30',start:60,end:540});
+});
+
+test('new hours typed in the line of a shift are the hours of the shift',()=>{
+    const terms={name:'Boulangerie',rate:1000,premium:1000,from:1260,until:360,doubleHoliday:false,hoursOnly:false};
+    const work={s1:{type:'shift',job:'j',terms,date:'2026-12-29',start:750,end:1200,pause:30}}, former='Boulangerie : 12h30 - 20h00';
+    const line=name=>followShiftLine(work,{id:'shift-s1',name},former);
+    assert.deepEqual(line('Boulangerie : 12h30 - 21h15').s1,{...work.s1,end:1275});
+    for(const name of ['Boulot : 12h30 - 20h00','Boulangerie','Boulangerie 12h30','Boulangerie : 12h30 - 12h45']) assert.equal(line(name),work,name);
+    assert.equal(followShiftLine(work,{id:'other',name:'Travail 9h - 12h'},'Travail'),work);
 });
