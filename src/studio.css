@@ -238,6 +238,36 @@ nav button {
     border-radius: 1rem;
     box-shadow: 0 0 0 1px var(--frost-edge);
 }
+#templates {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+#templates button {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.4rem 0.4rem 0.55rem;
+    font-size: 0.8rem;
+}
+#templates canvas {
+    display: block;
+    width: 100%;
+    border-radius: 0.6rem;
+}
+dl {
+    margin: 0;
+    color: var(--frost-muted);
+    font-size: 0.82rem;
+    line-height: 1.55;
+}
+dt {
+    margin-top: 0.6rem;
+    color: var(--frost-ink);
+    font-weight: 700;
+}
+dd {
+    margin: 0.15rem 0 0;
+}
 p {
     line-height: 1.55;
 }
@@ -277,6 +307,13 @@ summary {
     }
     nav .segmented {
         flex-basis: 100%;
+    }
+    #templates {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: 9.5rem;
+        overflow-x: auto;
+        scrollbar-width: none;
     }
     #palettes {
         grid-template-columns: 1fr 1fr;

@@ -51,6 +51,8 @@
                     <button id="saveAll">Les deux scènes</button><button id="save">Exporter le PNG</button>
                 </nav>
                 <canvas id="screen" dir="ltr" width="1920" height="1080"></canvas>
+                <h3>Modèle</h3>
+                <div id="templates" role="group" aria-label="Modèle"></div>
                 <p>
                     Le graphique et la caméra sont des exemples. Leurs emplacements sont transparents dans les PNG.
                     Exporte chaque scène après avoir choisi le mois.
@@ -61,13 +63,8 @@
                         Ajoute le PNG en source <b>Image</b>, au-dessus des captures. Les dimensions ci-dessous
                         sont en pixels avec un ancrage en haut à gauche.
                     </p>
-                    <p>
-                        <b>Pleine caméra</b> — Caméra en 1920 × 1080, position (0, 0).<br />
-                        <b>HBTRK + caméra</b> — Présentation en 1472 × 828, position (40, 126). Caméra en 344 ×
-                        612, position (1536, 126). Recadre la caméra autour de ton visage avant de la
-                        redimensionner. Pour une source 1920 × 1080, retire 656 px de chaque côté, puis ajuste
-                        selon ton cadrage.
-                    </p>
+                    <p>Range les sources ainsi, de haut en bas : Image, Présentation, Caméra.</p>
+                    <dl id="places"></dl>
                 </details>
             </main>
         </div>

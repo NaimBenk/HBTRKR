@@ -48,6 +48,7 @@ const SHELL = [
     './src/selection.mjs',
     './src/studio.css',
     './src/studio.html',
+    './src/studio-templates.mjs',
     './src/studio.mjs',
     './src/sync-client.mjs',
     './src/sync-errors.mjs',

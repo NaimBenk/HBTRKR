@@ -479,6 +479,26 @@ ui('the bar of the computer is dragged, the hours of a task live in the planning
     await run("document.querySelector('#undoButton').click()"); await until(row+".includes('11h00 - 14h00')");
 });
 
+ui('every template of the studio leaves its two sources in sight and is found again',{phone:false},async({run,until,send})=>{
+    const open = async()=>{ await send('Page.navigate',{url:'http://127.0.0.1:'+port+'/src/studio.html?month=2026-09&turn='+Math.random()}); await until("document.querySelectorAll('#templates [aria-pressed]').length===5"); };
+    await open();
+    await run("HTMLAnchorElement.prototype.click=function(){ window.exported=this.href; }");
+    const {templates} = await import('../src/studio-templates.mjs');
+    for(const [id,{screen,camera}] of Object.entries(templates)){
+        await run("document.querySelector('#templates [data-value="+id+"]').click()");
+        for(const [scene,places] of [['duo',[screen,id==='float' ? [56,300,400,250] : camera]],['solo',[[600,200,700,400]]]]){
+            await run("document.querySelector('#"+scene+"').click(); window.exported=null; document.querySelector('#save').click()"); await until('window.exported');
+            // Words lie over the camera of « float »: only its face is tested. The middle of each source, and a point near each side, show what is under the picture.
+            const points = places.flatMap(([x,y,w,h])=>[[.5,.5],[.04,.5],[.96,.5],[.5,.04],[.5,.9]].map(([a,b])=>[x+w*a,y+h*b]));
+            const alpha = await run("const image=new Image(); image.src=exported; await image.decode(); const c=Object.assign(document.createElement('canvas'),{width:1920,height:1080}).getContext('2d'); c.drawImage(image,0,0); return "+JSON.stringify(points)+".map(([x,y])=>c.getImageData(x,y,1,1).data[3])");
+            assert.ok(alpha.every(value=>value<8),id+' '+scene+' '+alpha);
+        }
+        assert.ok((await run("return document.querySelector('#places').textContent")).includes('('+screen[0]+', '+screen[1]+')'),id);
+    }
+    await open();
+    assert.equal(await run("return document.querySelector('#templates [aria-pressed=true]').dataset.value"),'agenda');
+});
+
 ui('a long name never runs over the next habit of the year',{phone:false,habit:'Boire deux litres par jour'},async({run,until})=>{
     await run("document.documentElement.dataset.font='mono'; document.querySelector('#menuYearRecap').click()");
     await until("!document.querySelector('#modalYear').classList.contains('hidden')"); await wait(300);

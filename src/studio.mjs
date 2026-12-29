@@ -12,6 +12,7 @@ import { icon } from './icons.mjs';
 import { setMotionPreference } from './motion.mjs';
 import { stylePicker } from './picker.mjs';
 import { customSwatch, pickColor } from './color-picker.mjs';
+import { templates, cropOf, drawTemplate } from './studio-templates.mjs';
 
 const $ = (id) => document.getElementById(id),
     W = 1920,
@@ -33,6 +34,25 @@ const dict = {
     'HBTRK + caméra': ['HBTRK + camera', 'HBTRK + cámara', 'HBTRK + الكاميرا'],
     'Exporter le PNG': ['Export PNG', 'Exportar PNG', 'تصدير PNG'],
     'Placement dans OBS': ['OBS layout', 'Posición en OBS', 'المواضع في OBS'],
+    Modèle: ['Template', 'Modelo', 'القالب'],
+    Cadre: ['Frame', 'Marco', 'إطار'],
+    Duo: ['Duo', 'Dúo', 'ثنائي'],
+    'Plein cadre': ['Edge to edge', 'A sangre', 'ملء الإطار'],
+    Flottant: ['Floating', 'Flotante', 'عائم'],
+    Agenda: ['Agenda', 'Agenda', 'أجندة'],
+    Présentation: ['Presentation', 'Presentación', 'العرض'],
+    '{size}, position {at}': ['{size}, position {at}', '{size}, posición {at}', '{size} في {at}'],
+    'pour une source 1920 × 1080, retire {crop} px de chaque côté avant de la redimensionner': [
+        'for a 1920 × 1080 source, crop {crop} px on each side before resizing',
+        'para una fuente de 1920 × 1080, recorta {crop} px de cada lado antes de cambiar el tamaño',
+        'لمصدر 1920 × 1080 قصّ {crop} بكسل من كل جانب قبل تغيير الحجم',
+    ],
+    'garde le visage à gauche': ['keep your face on the left', 'deja la cara a la izquierda', 'أبقِ وجهك على اليسار'],
+    'Range les sources ainsi, de haut en bas : Image, Présentation, Caméra.': [
+        'Stack the sources from top to bottom: Image, Presentation, Camera.',
+        'Ordena las fuentes de arriba abajo: Imagen, Presentación, Cámara.',
+        'رتّب المصادر من الأعلى إلى الأسفل: الصورة، العرض، الكاميرا.',
+    ],
     Saison: ['Season', 'Temporada', 'الموسم'],
     'Ajoute le PNG en source': ['Add the PNG as an', 'Añade el PNG como fuente', 'أضف ملف PNG كمصدر'],
     Image: ['Image', 'Imagen', 'صورة'],
@@ -41,17 +61,6 @@ const dict = {
         ' por encima de las capturas. Las posiciones se miden en píxeles desde la esquina superior izquierda.',
         ' فوق اللقطات. المواضع بالبكسل من الزاوية العلوية اليسرى.',
     ],
-    '— Caméra en 1920 × 1080, position (0, 0).': [
-        '— Camera at 1920 × 1080, position (0, 0).',
-        '— Cámara de 1920 × 1080, posición (0, 0).',
-        '— الكاميرا 1920 × 1080 في (0, 0).',
-    ],
-    '— Présentation en 1472 × 828, position (40, 126). Caméra en 344 × 612, position (1536, 126). Recadre la caméra autour de ton visage avant de la redimensionner. Pour une source 1920 × 1080, retire 656 px de chaque côté, puis ajuste selon ton cadrage.':
-        [
-            '— Presentation at 1472 × 828, position (40, 126). Camera at 344 × 612, position (1536, 126). Crop before resizing. For 1920 × 1080, crop 656 px on each side and adjust around your face.',
-            '— Presentación de 1472 × 828 en (40, 126). Cámara de 344 × 612 en (1536, 126). Recorta antes de cambiar el tamaño. Para 1920 × 1080, quita 656 px de cada lado y ajusta el encuadre.',
-            '— العرض 1472 × 828 في (40, 126). الكاميرا 344 × 612 في (1536, 126). قصّ الصورة قبل تغيير حجمها. لدقة 1920 × 1080 قصّ 656 بكسل من كل جانب ثم اضبط الإطار.',
-        ],
     'Le graphique et la caméra sont des exemples. Leurs emplacements sont transparents dans les PNG. Exporte chaque scène après avoir choisi le mois.':
         [
             'The chart and camera are placeholders. Both areas are transparent in the PNG. Select a month, then export each scene.',
@@ -89,12 +98,7 @@ function language() {
     if ($('titleInput').value === original) $('titleInput').value = tr('Le récap');
     document.title = tr('Studio OBS');
     for (const [node, str] of texts)
-        node.data = str.replace(
-            str.trim(),
-            lang === 'ar'
-                ? tr(str.trim()).replace(/\d+ × \d+|\(\d+, \d+\)/g, (s) => '\u2066' + s + '\u2069')
-                : tr(str.trim()),
-        );
+        node.data = str.replace(str.trim(), tr(str.trim()));
     for (const [node, key] of labels) node.setAttribute('aria-label', tr(key));
     custom.title = tr('Couleur libre');
     custom.setAttribute('aria-label', custom.title);
@@ -114,6 +118,7 @@ function language() {
     options('palettes', paletteNames[settings.theme], settings.theme);
     for (let k of ['success', 'missed']) options(k, names, k);
     for (const refreshPicker of pickers) refreshPicker();
+    for (const button of $('templates').children) button.lastChild.data = tr(templates[button.dataset.value].name);
 }
 function updateStyle() {
     if (lastLayout !== $('language').value + '-' + $('font').value) {
@@ -124,13 +129,15 @@ function updateStyle() {
         face = document.fonts.load('700 36px ' + family, 'HBTRK ملخص').then(() => document.fonts.ready);
         face.then(render, render);
     }
-    v.direction = c.direction = lang === 'ar' ? 'rtl' : 'ltr';
 }
 const layer = document.createElement('canvas');
 layer.width = W;
 layer.height = H;
-const c = layer.getContext('2d'),
-    v = $('screen').getContext('2d');
+const layerPen = layer.getContext('2d'),
+    screenPen = $('screen').getContext('2d');
+// The two pens of the picture being drawn: what is exported, and the preview it is laid on.
+let c = layerPen,
+    v = screenPen;
 const names = { green: 'Vert', red: 'Rouge', blue: 'Bleu', purple: 'Violet', orange: 'Orange', gray: 'Gris' };
 const prefs = readPreferences(localStorage);
 setMotionPreference(prefs.motion);
@@ -144,7 +151,7 @@ const settings = {
     missed: prefs.missed,
 };
 const root = document.documentElement;
-let white, muted, dark, panel, edge, negative;
+let white, muted, dark, panel, edge, negative, onAccent;
 const probe = document.createElement('i');
 probe.hidden = true;
 document.body.append(probe);
@@ -244,6 +251,7 @@ function styleScene() {
     edge = getComputedStyle(probe).color;
     negative = read('negative');
     accent = free ? freeColor : read('accent');
+    onAccent = read('on-accent') || dark;
     custom.classList.toggle('is-used', free);
     custom.setAttribute('aria-pressed', String(free));
     custom.style.setProperty('--custom', freeColor);
@@ -256,8 +264,10 @@ function box(x, y, w, h, r, color) {
     c.fillStyle = color;
     c.fill();
 }
+// Beyond bold, some fonts have no Arabic letters and another one steps in.
+const heavy = (weight) => (lang === 'ar' ? Math.min(weight, 700) : weight);
 function txt(str, x, y, size, weight, color, max = 1800, align = 'left', spacing = 0) {
-    c.font = weight + ' ' + size + 'px ' + family;
+    c.font = heavy(weight) + ' ' + size + 'px ' + family;
     c.textAlign = align;
     c.textBaseline = 'middle';
     c.fillStyle = color;
@@ -284,19 +294,19 @@ function brand(x, y, size) {
     c.restore();
 }
 // A source shows through: a clean rounded opening and one hairline around it.
-function cut(x, y, w, h) {
+function cut(x, y, w, h, r = 20) {
     c.save();
     c.globalCompositeOperation = 'destination-out';
-    box(x, y, w, h, 20, '#000');
+    box(x, y, w, h, r, '#000');
     c.restore();
     c.beginPath();
-    c.roundRect(x - 0.5, y - 0.5, w + 1, h + 1, 20.5);
+    c.roundRect(x - 0.5, y - 0.5, w + 1, h + 1, r && r + 0.5);
     c.strokeStyle = edge;
     c.lineWidth = 1;
     c.stroke();
 }
 const width = (str, size, weight) => {
-    c.font = weight + ' ' + size + 'px ' + family;
+    c.font = heavy(weight) + ' ' + size + 'px ' + family;
     return c.measureText(str).width;
 };
 // The year as one line, filled up to the month on screen.
@@ -317,26 +327,108 @@ function timeline(n, y) {
         c.globalAlpha = 1;
     });
 }
+let template = 'frame';
+try {
+    const saved = localStorage.getItem('hbtrk:studio-template');
+    if (Object.hasOwn(templates, saved)) template = saved;
+} catch {}
 function render() {
     updateStyle();
     styleScene();
     lastForm = formState();
-    const n = +$('month').value,
-        year = $('year').value || new Date().getFullYear(),
-        month = months[n - 1],
-        season = +$('season').value,
-        title = $('titleInput').value.trim() || tr('Le récap'),
-        episode = (season ? tr('Saison') + ' ' + season + '  ·  ' : '') + tr('Épisode') + ' ' + n;
     // Same drawing at every size: only the grid of pixels changes.
     const size = +$('resolution').value;
     if (layer.width !== size) {
         layer.width = size;
         layer.height = (size * 9) / 16;
     }
+    c = layerPen;
+    v = screenPen;
+    paint(template, duo, size);
+    $('solo').setAttribute('aria-pressed', !duo);
+    $('duo').setAttribute('aria-pressed', duo);
+    preview(template, duo);
+    placement();
+    cancelAnimationFrame(thumbs);
+    thumbs = requestAnimationFrame(renderThumbs);
+}
+// Every template as it would be, with the title, the month and the colours of now.
+const small = document.createElement('canvas');
+small.width = 480;
+small.height = 270;
+let thumbs;
+for (const [id, { name }] of Object.entries(templates)) {
+    const button = document.createElement('button');
+    const picture = document.createElement('canvas');
+    picture.width = 480;
+    picture.height = 270;
+    picture.setAttribute('aria-hidden', 'true');
+    button.dataset.value = id;
+    button.append(picture, name);
+    button.onclick = () => {
+        template = id;
+        try { localStorage.setItem('hbtrk:studio-template', id); } catch {}
+        render();
+    };
+    $('templates').append(button);
+}
+function renderThumbs() {
+    c = small.getContext('2d');
+    for (const button of $('templates').children) {
+        const id = button.dataset.value;
+        button.setAttribute('aria-pressed', String(id === template));
+        v = button.firstChild.getContext('2d');
+        paint(id, duo, small.width);
+        preview(id, duo);
+    }
+    c = layerPen;
+    v = screenPen;
+}
+function placement() {
+    const { screen, camera, focus } = templates[template];
+    const place = ([x, y, w, h]) =>
+        tr('{size}, position {at}')
+            .replace('{size}', '\u2066' + w + ' × ' + h + '\u2069')
+            .replace('{at}', '\u2066(' + x + ', ' + y + ')\u2069');
+    const { side } = cropOf(camera);
+    const advice = focus ? tr('garde le visage à gauche')
+        : side ? tr('pour une source 1920 × 1080, retire {crop} px de chaque côté avant de la redimensionner').replace('{crop}', side) : '';
+    const rows = [
+        ['HBTRK + caméra', [['Présentation', place(screen)], ['Caméra', place(camera) + (advice ? ' ; ' + advice : '')]]],
+        ['Pleine caméra', [['Caméra', place([0, 0, W, H])]]],
+    ];
+    $('places').replaceChildren(...rows.flatMap(([scene, sources]) => {
+        const name = document.createElement('dt');
+        name.textContent = tr(scene);
+        return [name, ...sources.map(([source, text]) => {
+            const line = document.createElement('dd');
+            line.textContent = tr(source) + ' : ' + text + '.';
+            return line;
+        })];
+    }));
+}
+function paint(id, duo, size) {
+    const n = +$('month').value,
+        year = $('year').value || new Date().getFullYear(),
+        month = months[n - 1],
+        season = +$('season').value,
+        title = $('titleInput').value.trim() || tr('Le récap'),
+        episode = (season ? tr('Saison') + ' ' + season + '  ·  ' : '') + tr('Épisode') + ' ' + n;
     c.setTransform(size / W, 0, 0, size / W, 0, 0);
     c.direction = lang === 'ar' ? 'rtl' : 'ltr';
     c.clearRect(0, 0, W, H);
-    if (!duo) {
+    // The same light as the presentation it frames.
+    const light = () => {
+        const glow = c.createLinearGradient(0, 0, 1150, 620);
+        glow.addColorStop(0, accent + '17');
+        glow.addColorStop(1, accent + '00');
+        c.fillStyle = glow;
+        c.fillRect(0, 0, W, H);
+    };
+    if (id !== 'frame') {
+        drawTemplate(id, duo, { c, box, txt, brand, width, cut, light, colors: { white, muted, dark, edge, accent, onAccent } },
+            { n, title, month, year: String(year), episode, months, rtl: lang === 'ar' });
+    } else if (!duo) {
         // Lower third, inside the safe margins and as wide as its text.
         const line = month + ' ' + year + '  ·  ' + episode;
         const inner = Math.min(900, Math.max(width(title, 38, 750), width(line, 23, 500)));
@@ -368,12 +460,7 @@ function render() {
     } else {
         c.fillStyle = dark;
         c.fillRect(0, 0, W, H);
-        // The same light as the presentation it frames.
-        const light = c.createLinearGradient(0, 0, 1150, 620);
-        light.addColorStop(0, accent + '17');
-        light.addColorStop(1, accent + '00');
-        c.fillStyle = light;
-        c.fillRect(0, 0, W, H);
+        light();
         brand(42, 63, 40);
         txt(title, 100, 64, 38, 800, white, 1000, 'left', -0.6);
         txt(episode, 1880, 64, 25, 500, muted, 600, 'right');
@@ -388,14 +475,15 @@ function render() {
         txt(String(year), edgeX, 892, 28, 500, accent, 288, side);
         timeline(n, 1004);
     }
-    $('solo').setAttribute('aria-pressed', !duo);
-    $('duo').setAttribute('aria-pressed', duo);
-    preview();
 }
-function preview() {
+function preview(id, duo) {
+    const { screen, camera, focus = 0.5 } = templates[id];
+    v.setTransform(v.canvas.width / W, 0, 0, v.canvas.width / W, 0, 0);
+    v.direction = lang === 'ar' ? 'rtl' : 'ltr';
     v.fillStyle = '#252a34';
     v.fillRect(0, 0, W, H);
-    function demo(x, y, w, h, title) {
+    function demo([x, y, w, h], title, focus = 0.5) {
+        const middle = x + w * focus, body = Math.min(h * 0.36, w * 0.62);
         v.save();
         v.beginPath();
         v.rect(x, y, w, h);
@@ -407,19 +495,24 @@ function preview() {
         v.fillRect(x, y, w, h);
         v.fillStyle = '#ffffff25';
         v.beginPath();
-        v.arc(x + w / 2, y + h * 0.39, h * 0.145, 0, 2 * Math.PI);
+        v.arc(middle, y + h * 0.39, body * 0.4, 0, 2 * Math.PI);
         v.fill();
         v.beginPath();
-        v.arc(x + w / 2, y + h, h * 0.36, Math.PI, 0);
+        v.arc(middle, y + h, body, Math.PI, 0);
         v.fill();
         v.fillStyle = '#f0f3fa';
         v.font = '700 ' + (duo ? 24 : 36) + 'px ' + family;
         v.textAlign = 'center';
-        v.fillText(tr(title), x + w / 2, y + h * 0.81);
+        if (h > 300) v.fillText(tr(title), middle, y + h * 0.81);
         v.restore();
     }
     if (duo) {
-        demo(1536, 126, 344, 612, 'Caméra');
+        demo(camera, 'Caméra', focus);
+        // The report was drawn for one place and keeps its proportions in the others.
+        v.save();
+        v.translate(screen[0], screen[1]);
+        v.scale(screen[2] / 1472, screen[2] / 1472);
+        v.translate(-40, -126);
         v.fillStyle = dark;
         v.fillRect(40, 126, 1472, 828);
         const label = (s, x, y, sz, col) => {
@@ -461,8 +554,9 @@ function preview() {
             v.roundRect(526 + i * (878 / count), 824 - h, 660 / count, h + 7, 5);
             v.fill();
         }
-    } else demo(0, 0, W, H, 'Caméra');
-    v.drawImage(layer, 0, 0, W, H);
+        v.restore();
+    } else demo([0, 0, W, H], 'Caméra');
+    v.drawImage(c.canvas, 0, 0, W, H);
 }
 function choose(mode) {
     duo = mode;
