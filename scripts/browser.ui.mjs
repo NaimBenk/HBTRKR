@@ -294,7 +294,40 @@ ui('the yearly report is the end of the December episode, with nothing to fill i
     assert.equal(await run("return new Set([...document.querySelectorAll('.stage-ranks.is-year .stage-months')].map(row=>row.children.length)).size<2"),true);
 });
 
-ui('the installed application takes the colours of the theme, the pay slip hides the daily amounts',{},async({run,until,mode})=>{
+ui('a dragged task says where it lands, a step keeps the selection, picked is not done',{},async({run,touch,mode})=>{
+    await mode('tasks');
+    const rows = "[...document.querySelectorAll('#dayHabitsList [data-task-id]')]", face = "querySelector('button:not(.tree-toggle)')";
+    const at = (text,part=.5)=>run("const box="+rows+".find(row=>row.innerText.includes('"+text+"'))."+face+".getBoundingClientRect(); return [box.x+box.width/2,box.y+box.height*"+part+"]");
+    const parent = text=>run("const all="+rows+", id=all.find(row=>row.innerText.includes('"+text+"')).dataset.parentId; return all.find(row=>row.dataset.taskId===id)?."+face+".innerText.trim() || ''");
+    const drag = async(from,to,part,dx=0)=>{
+        await run(rows+".find(row=>row.innerText.includes('"+from+"')).scrollIntoView({block:'center',behavior:'instant'})"); await run(settle);
+        const [x,y] = await at(from);
+        await touch('touchStart',[x,y]); await wait(560);
+        // The bar of actions may have moved the list.
+        const [,end] = await at(to,part);
+        for(let step=1;step<6;step++){ await touch('touchMove',[x+dx*step/5,y+(end-y)*step/5]); await wait(30); }
+        await wait(80);
+        const said = await run("return document.querySelector('.task-drag-badge span').textContent");
+        await touch('touchEnd'); await wait(400); await run(settle);
+        assert.equal(await run("return document.querySelectorAll('.task-drag-badge,.drop-line,.is-drop-parent,.is-task-drag-source').length"),0);
+        return said;
+    };
+    // On the heart of a row that holds others: inside it. Straight down past a plain row: out, beside it.
+    assert.match(await drag('Envoyer le dossier','Relire le montage',.5),/^Dans · Relire/);
+    assert.match(await parent('Envoyer le dossier'),/Relire le montage/);
+    await drag('Envoyer le dossier','Appeler Mamie',.95);
+    assert.equal(await parent('Envoyer le dossier'),'');
+    assert.match(await drag('Envoyer le dossier','Appeler Mamie',.95,40),/Dans · Appeler Mamie/);
+    assert.match(await parent('Envoyer le dossier'),/Appeler Mamie/);
+    const pick = text=>run("const button="+rows+".find(row=>row.innerText.includes('"+text+"'))."+face+"; button.focus(); button.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',key:' ',shiftKey:true,bubbles:true}))");
+    await pick('Préparer');
+    for(let step=0;step<2;step++){ await run("document.querySelector('.selection-tools:not([hidden]) [data-action=down]').click()"); await run(settle); }
+    assert.equal(await run("return "+rows+".findIndex(row=>row.matches('.is-task-selected'))>1"),true);
+    assert.ok(await run("return document.querySelector('.selection-tools:not([hidden]) [data-action=check]')"));
+    assert.ok(await run("const css=node=>getComputedStyle(node), row=document.querySelector('.is-task-selected'); return css(row."+face+").backgroundColor!==css(document.querySelector('.mobile-task-button[data-status=done]')).backgroundColor"));
+});
+
+ui('the installed application takes the colours of the theme, the pay slip hides the daily amounts',{day:'2026-11-20'},async({run,until,mode})=>{
     const links = "return ['manifest','apple-touch-icon'].map(rel=>document.querySelector('link[rel='+rel+']').getAttribute('href'))";
     await until("document.querySelector('link[rel=manifest]').getAttribute('href').startsWith('/icons/theme/')");
     const [manifest,icon] = await run(links);
@@ -308,7 +341,7 @@ ui('the installed application takes the colours of the theme, the pay slip hides
     assert.doesNotMatch(await run("return document.querySelector('.time-report table').textContent"),/€|Montant/);
 });
 
-ui('the bar of a computer moves like the column of the phone, the shared pay slip says the breaks',{phone:false},async({run,until})=>{
+ui('the bar of a computer moves like the column of the phone, the shared pay slip says the breaks',{day:'2026-11-20',phone:false},async({run,until})=>{
     const go = async name=>{ await run("document.querySelector('.mode-rail [data-mode="+name+"]').click()"); await until("document.documentElement.dataset.mode==='"+name+"'"); };
     // Seen as it happens: what leaves is a picture that goes, what stays keeps its place in the end.
     await run("window.left=[]; new MutationObserver(list=>{ for(const {addedNodes} of list) for(const node of addedNodes) if(node.classList?.contains('is-leaving')) left.push([node.id,Math.round(node.getBoundingClientRect().right)]); }).observe(document.querySelector('#deskTools'),{childList:true,subtree:true})");

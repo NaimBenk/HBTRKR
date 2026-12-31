@@ -1,5 +1,6 @@
 import { treeRows, revealParent } from './disclosure.mjs';
 import { selectedTaskGroup, shortId, treeActions } from './task-tree.mjs';
+import { createDropGuide } from './drop.mjs';
 import { copyAction, renderActions, selectionActions, toggleSelection, selectionHead, allAction, returnFocus } from './selection.mjs';
 import { parseNotes, orderedNotes, noteDrop, noteStep, withoutNote } from './notebook.mjs';
 import { icon } from './icons.mjs';
@@ -215,14 +216,17 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         // A title is never flagged; in the goals, whatever holds others is one.
         const isTitle = note => note.kind === 'separator' || (goals && !goal.checkable(note,entries()));
 
-        async function save(next,id){
+        // A step up, down or sideways keeps the selection: it often calls for another.
+        let staying = false;
+        async function save(next,id,stay = false){
+            staying = stay;
             try {
                 if(!await write(month,next,id)) throw new Error();
-                clear();
+                if(!stay) clear();
                 return true;
             } catch(error){
                 notify(error instanceof RangeError ? error.message : t('Enregistrement impossible. Garde une copie du texte et réessaie.'),'error');
-            }
+            } finally { staying = false; }
         }
         async function remove(note){
             const rows = entries();
@@ -265,7 +269,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 actions.push(['check',done ? 'Décocher' : 'Cocher',()=>save(rows.map(item=>checkable.includes(item) ? {...item,done:!done} : item),note.id),!checkable.length,done]);
             }
             for(const [name,key,plan] of treeActions(direction=>noteStep(rows,ids,direction))){
-                actions.push([name,key,()=>save(plan.list,note.id),!plan]);
+                actions.push([name,key,()=>save(plan.list,note.id,true),!plan]);
             }
             if(single) actions.push(['flag',note.important ? 'Retirer le drapeau' : goals ? 'Marquer comme important' : 'Marquer la note',()=>flag(note),
                 isTitle(note),!!note.important],['trash','Supprimer',()=>remove(note),!single]);
@@ -350,7 +354,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
                 else edit(month,note);
             };
             copy.oncontextmenu = event => event.preventDefault();
-            gestures({row,copy,line,reveal,marks:goals ? goalMarks : noteMarks,list,ids,select,note,entries,
+            gestures({row,copy,line,reveal,list,ids,select,note,entries,t,
                 commit:plan => save(plan.list,note.id),
                 preview, swipe:async (action,dx)=>{
                     if(action === 'delete'){
@@ -371,7 +375,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
         let building;
         section.updateNotes = focusId => {
             building?.abort();
-            if(active === state) clear();
+            if(active === state && !staying) clear();
             const notes = entries();
             empty.hidden = !!notes.length;
             if(erase) erase.hidden = !notes.length;
@@ -413,10 +417,11 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
             };
             if(focusId !== undefined) animateOrder(list,render);
             else render();
+            if(staying && ids.size) paint();
             if(focusId !== undefined) requestAnimationFrame(()=>{
                 if(!section.isConnected || dialog.open || section.closest('.hidden')) return;
                 const target = Array.from(list.children).find(row => row.dataset.id === focusId)?.querySelector('.note-copy,.goal-copy') || document.getElementById(section.closest('.month-task-card') ? 'monthNoteAdd' : 'dayAdd');
-                target.focus({preventScroll:true});
+                if(!tools.contains(document.activeElement)) target.focus({preventScroll:true});
                 target.scrollIntoView({block:'nearest',behavior:'instant'});
             });
         };
@@ -426,9 +431,7 @@ export function createNotesUI({ read, write, t, label, notify, bindModeToggleSwi
     return {panel,add:month=>edit(month),clear,close(){ clear(); dialog.close(); dialog.replaceChildren(); }};
 }
 
-const noteMarks = ['note-before','note-after','note-indent','note-deep'];
-const goalMarks = ['task-drop-before','task-drop-after','task-drop-indent','task-drop-deep'];
-function gestures({row,copy,line,reveal,marks,list,ids,select,note,entries,commit,preview,swipe}){
+function gestures({row,copy,line,reveal,list,ids,select,note,entries,t,commit,preview,swipe}){
     let press, frame, timer, suppress = false;
     copy.addEventListener('click',event => {
         if(suppress && event.detail){ event.preventDefault(); event.stopImmediatePropagation(); }
@@ -437,29 +440,10 @@ function gestures({row,copy,line,reveal,marks,list,ids,select,note,entries,commi
         if(press?.selected && event.cancelable) event.preventDefault();
     },{passive:false});
     function locate(){
-        const {x,y} = press;
-        press.marker?.classList.remove(...marks);
-        const remaining = press.targets;
-        let target = remaining.find(item=>item.getBoundingClientRect().bottom > y) || remaining.at(-1);
-        if(!target) return;
-        const rect = target.getBoundingClientRect();
-        const rtl = document.documentElement.dir === 'rtl';
-        let before = y < rect.top + rect.height/2;
-        const distance = (x-press.x0)*(rtl ? -1 : 1);
-        const indent = distance >= 24;
-        if(indent && before && remaining.indexOf(target) > 0){
-            target = remaining[remaining.indexOf(target)-1];
-            before = false;
-        }
-        const plan = noteDrop(press.rows,ids,target.dataset.id,{before,indent,depth:distance >= 48 ? 2 : 1});
-        press.plan = plan;
-        if(!plan) return;
-        // A drop after a folded group points to its last (hidden) child.
-        const marker = remaining.find(entry => entry.dataset.id === plan.lineId) || target;
-        press.marker = marker;
-        marker.classList.add(marks[before ? 0 : 1]);
-        marker.classList.toggle(marks[2],plan.indent);
-        marker.classList.toggle(marks[3],plan.depth === 2);
+        const {x,x0,y,guide,targets:elements,left,moving,start} = press;
+        const place = guide.locate({elements,rows:left,moving,start,x,x0,y,step:28});
+        const plan = press.plan = noteDrop(press.rows,ids,place.anchor,place);
+        if(plan) guide.show({elements,rows:left,place,plan});
     }
     function paint(){
         if(!row.isConnected || !ids.size) return finish(false);
@@ -470,13 +454,14 @@ function gestures({row,copy,line,reveal,marks,list,ids,select,note,entries,commi
     }
     function finish(accept){
         if(!press) return;
-        const {id,plan,dx,dragging,swiping,marker,thresholdReady,action} = press;
+        const {id,plan,dx,dragging,swiping,guide,thresholdReady,action} = press;
         clearTimeout(timer);
         cancelAnimationFrame(frame);
         press = null;
         if(copy.hasPointerCapture(id)) copy.releasePointerCapture(id);
-        marker?.classList.remove(...marks);
-        row.classList.remove('is-moving','is-swiping','is-swipe-ready');
+        guide?.remove();
+        for(const item of list.children) item.classList.remove('is-task-drag-source');
+        row.classList.remove('is-swiping','is-swipe-ready');
         for(const key of ['swipeDirection','swipeSide','swipeVariant','swipeReady']) delete reveal.dataset[key];
         if(!(accept && thresholdReady && action === 'delete')) line.style.transform = '';
         if(!accept || !row.isConnected) return;
@@ -506,9 +491,14 @@ function gestures({row,copy,line,reveal,marks,list,ids,select,note,entries,commi
             if(!press.dragging){
                 press.dragging = true;
                 press.rows = entries();
-                const moving = new Set(selectedTaskGroup(press.rows,ids).map(item=>item.id));
+                press.moving = selectedTaskGroup(press.rows,ids);
+                const moving = new Set(press.moving.map(item=>item.id));
+                press.left = press.rows.filter(item=>!moving.has(item.id));
+                press.start = 0;
+                for(let item = press.moving[0];item?.parentId;item = press.rows.find(({id})=>id === item.parentId)) press.start++;
                 press.targets = Array.from(list.children).filter(el=>!el.hidden && !moving.has(el.dataset.id));
-                row.classList.add('is-moving');
+                for(const item of list.children) item.classList.toggle('is-task-drag-source',moving.has(item.dataset.id));
+                press.guide = createDropGuide(moving.size === 1 ? note.text.slice(0,80) || t('Séparation') : t('{n} éléments').replace('{n}',moving.size),t);
             }
             press.x = event.clientX;
             press.y = event.clientY;

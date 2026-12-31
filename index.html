@@ -667,9 +667,10 @@ button { transition-property: color, background-color, border-color, opacity, bo
 .is-task-selected button { touch-action:none; cursor:grab; }
 .is-task-selected .task-swipe-shell::after,
 .is-task-selected .mobile-task-main::after {
-  position:absolute; inset:0; border:2px solid var(--frost-focus); border-radius:inherit; content:""; pointer-events:none; z-index:2;
+  position:absolute; inset:0; border:2.5px solid var(--picked); border-radius:inherit; content:""; pointer-events:none; z-index:2;
 }
 .is-task-drag-source { opacity:.42; }
+:is(.is-task-selected,.is-habit-selected) button:active:not(:disabled) { transform:none; }
 .task-drop-before::after,
 .task-drop-after::after {
   position:absolute; inset-inline:0; height:3px; border-radius:3px; z-index:3; pointer-events:none; content:"";
@@ -677,21 +678,27 @@ button { transition-property: color, background-color, border-color, opacity, bo
 }
 .task-drop-before::after { top:0; }
 .task-drop-after::after { bottom:0; }
-.task-drop-indent::after { background:var(--success-edge); }
-.compact-task-row.task-drop-indent { --drop-offset:2.55rem; }
-.compact-task-row.task-drop-deep { --drop-offset:4.1rem; }
-.compact-task-row.task-drop-indent::after { inset-inline-start:var(--drop-offset); }
-.compact-task-row.is-subtask:is(.task-drop-before,.task-drop-after)::after { inset-inline-start:calc(var(--drop-offset,0rem) - var(--subtask-indent)); }
-.mobile-task-row.task-drop-before::after,
-.mobile-task-row.task-drop-after::after { inset-inline:10%; }
-.mobile-task-row.task-drop-indent::after { inset-inline-start:calc(10% + 2.4rem); }
-.mobile-task-row.task-drop-deep::after { inset-inline-start:calc(10% + 4.8rem); }
+.drop-line {
+  position:fixed; z-index:79; top:0; left:0; height:4px; border-radius:4px; pointer-events:none;
+  background:var(--picked); box-shadow:0 0 0 2px var(--bg);
+}
+.drop-line[hidden] { display:none; }
+.drop-line::before { content:""; position:absolute; inset-inline-start:-4px; top:-4px; width:12px; height:12px; border-radius:50%; background:inherit; }
+.drop-line[data-inside=true] { background:var(--accent); }
+/* The title, or the row, that would hold what is being dragged */
+.is-drop-parent button:not(.tree-toggle) { outline:2px dashed var(--accent); outline-offset:2px; }
+.is-drop-parent :is(.mobile-task-separator,.goal-copy,.note-copy) { border-radius:1.45rem; }
+.is-drop-parent :is(.task-swipe-shell,.mobile-task-main) { overflow:visible; }
 .task-drag-badge {
   position:fixed; z-index:80; top:0; left:0; pointer-events:none; max-width:min(70vw,18rem);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:.45rem .7rem;
   background:var(--panel); color:var(--frost-ink); border:1px solid var(--frost-focus); border-radius:.6rem;
   font-size:.8rem; font-weight:700; box-shadow:0 4px 18px #0007;
 }
+.task-drag-badge :is(b,span) { display:block; overflow:hidden; text-overflow:ellipsis; font-weight:inherit; }
+.task-drag-badge span { margin-top:.12rem; color:var(--frost-muted); }
+.task-drag-badge span:empty { display:none; }
+.task-drag-badge[data-inside=true] span { color:var(--accent); }
 .task-separator-main { grid-template-columns: minmax(0,1fr); align-items: center; }
 .mobile-task-separator { min-height: 2rem; padding: .45rem .8rem; }
 body.is-selecting .mobile-task-gesture-hint { display:none; }
@@ -771,6 +778,7 @@ body.is-selecting .mobile-task-gesture-hint { display:none; }
   <link rel="modulepreload" href="./src/preferences.mjs">
   <link rel="modulepreload" href="./src/notes-ui.mjs">
   <link rel="modulepreload" href="./src/disclosure.mjs">
+  <link rel="modulepreload" href="./src/drop.mjs">
   <link rel="modulepreload" href="./src/notebook.mjs">
   <link rel="modulepreload" href="./src/launch.mjs">
   <link rel="modulepreload" href="./src/device.mjs">

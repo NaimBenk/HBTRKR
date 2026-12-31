@@ -98,10 +98,6 @@
 }
 .desktop-layout .mobile-task-row:is(.tree-parent,.is-subtask.tree-parent) .tree-toggle { inset-inline-start:-2.3rem; width:2.2rem; }
 .desktop-layout .mobile-task-row.is-subtask.tree-parent .tree-toggle { inset-inline-start:calc(var(--subtask-indent) - 2.3rem); }
-.desktop-layout .mobile-task-row:is(.task-drop-before,.task-drop-after)::after { inset-inline:0; }
-.desktop-layout .mobile-task-row.task-drop-indent::after { inset-inline-start:2.4rem; }
-.desktop-layout .mobile-task-row.task-drop-deep::after { inset-inline-start:4.8rem; }
-.desktop-layout :is(.mobile-habit-row.is-habit-selected,.mobile-task-row.is-task-selected:not(.task-drop-before,.task-drop-after))::after { inset-inline-start:-1rem; }
 .desktop-layout :is(.mobile-task-gesture-hint,.mobile-habit-gesture-hint) { width:100%; margin-top:1.4rem; text-align:center; }
 .desktop-layout .month-notes:not(.goal-notes) { width:min(100%,42rem); }
 .desktop-layout .month-notes.goal-notes { width:100%; }

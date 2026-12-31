@@ -20,6 +20,7 @@ const SHELL = [
     './src/device.mjs',
     './src/dialog.mjs',
     './src/disclosure.mjs',
+    './src/drop.mjs',
     './src/episode.mjs',
     './src/firestore-storage.mjs',
     './src/frost.css',

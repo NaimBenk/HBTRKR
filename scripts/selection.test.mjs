@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { selectionActions, shiftSelection } from '../src/selection.mjs';
-import { groupTaskRows, planTreeStep } from '../src/task-tree.mjs';
+import { dropPlace, groupTaskRows, planTaskDrop, planTreeStep } from '../src/task-tree.mjs';
 
 const rows = ['a','b','c','d','e'].map(id=>({id,kind:'task',date:'2026-12-17'}));
 const ids = items => items.map(item=>item.id);
@@ -65,6 +65,29 @@ test('task toolbar carries children, including when a child is also selected',()
     assert.deepEqual(planTreeStep(tasks,selected,'up').order,['b','c','a','d','e']);
     const nested = planTreeStep(tasks,selected,'indent');
     assert.deepEqual(nested.moved.map(item=>item.parentId),['a','b']);
+});
+
+test('a drag keeps its level where it can, sideways changes it, the heart of a title takes it in',()=>{
+    const row=(id,parentId,kind='task')=>({id,name:id,kind,date:'2026-01-01',...(parentId ? {parentId} : {})});
+    const rows=[row('T',null,'separator'),row('a','T'),row('b','T'),row('c'),row('gap',null,'separator'),row('e',null,'separator')];
+    rows[4].name='';
+    const place=(more,moving=[row('x')])=>{ const {parentId,depth,out}=dropPlace(rows,moving,more); return [parentId,depth,out]; };
+    assert.deepEqual(place({above:'a',below:'b'}),['T',1,undefined]);
+    assert.deepEqual(place({above:'b',below:'c'}),[undefined,0,'T']);
+    assert.deepEqual(place({above:'b',below:'c',start:1}),['T',1,undefined]);
+    assert.deepEqual(place({above:'b',below:'c',shift:2}),['b',2,undefined]);
+    assert.deepEqual(place({above:'c',below:'gap',start:1}),[undefined,0,undefined]);
+    assert.deepEqual(place({above:'c',below:'gap',shift:1}),['c',1,undefined]);
+    assert.deepEqual(place({above:'gap',below:'e',shift:1}),[undefined,0,undefined]);
+    assert.deepEqual(place({above:'gap',below:'e',over:'e'}),['e',1,undefined]);
+    assert.deepEqual(place({above:'b',below:'c',over:'c'}),[undefined,0,'T']);
+    // A group keeps its own levels: it never goes deeper than two in all.
+    assert.deepEqual(place({above:'b',below:'c',shift:2},[row('x'),row('y','x')]),['T',1,undefined]);
+    assert.equal(dropPlace(rows,[row('x')],{above:'T',below:'a',over:'T'}).anchor,'b');
+    // A task of another day joins a title just as well.
+    const guest={...row('x'),date:'2026-01-02'}, spot=dropPlace(rows,[guest],{above:'b',below:'c',shift:1});
+    const plan=planTaskDrop([guest],new Set(['x']),spot.anchor,{...spot,destination:rows});
+    assert.deepEqual([plan.moved[0].parentId,plan.order.indexOf('x')],['T',3]);
 });
 
 test('task toolbar indents beneath the preceding root and outdents in place',()=>{

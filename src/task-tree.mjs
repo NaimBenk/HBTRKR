@@ -157,7 +157,8 @@ export function planTaskDrop(tasks, ids, anchorId, options = {}){
         task, parentId:movingIds.has(task.parentId) ? task.parentId : parentId
     }));
     if(parentId){
-        for(const {task,parentId} of moved) byId.set(task.id,{...task,parentId});
+        // Judged on the day of arrival: a parent holds only the rows of its own day.
+        for(const {task,parentId} of moved) byId.set(task.id,{...task,parentId,date:anchor.date});
         if(moved.some(({task}) => !taskParent(byId.get(task.id),byId))) return null;
     }
     const insertion = lineTask ? remaining.indexOf(lineTask) + (before ? 0 : 1) : 0;
@@ -166,6 +167,33 @@ export function planTaskDrop(tasks, ids, anchorId, options = {}){
         moved, lineId:lineTask?.id, before, indent:!!parentId,
         depth:parentId ? (byId.get(parentId)?.parentId ? 2 : 1) : 0
     };
+}
+
+// Where a drag points, in the words of planTaskDrop(). Between two rows, the level of the dragged one
+// is kept as far as its new neighbours allow, and moving sideways changes it. On the heart of a title,
+// or of a row that already holds others, it goes inside, at the end.
+export function dropPlace(rows, moving, {above, below, over, start = 0, shift = 0}){
+    const byId = new Map(rows.map(row=>[row.id,row]));
+    const lineage = id=>{ const list = []; for(let row = byId.get(id);row;row = byId.get(row.parentId)) list.unshift(row.id); return list; };
+    const flat = row=>isSpacer(row) || row.kind==='reflection';
+    const inside = new Map(moving.map(row=>[row.id,row]));
+    const height = Math.max(0,...moving.map(row=>{ let depth = 0; while((row = inside.get(row.parentId))) depth++; return depth; }));
+    const deepest = moving.some(flat) ? 0 : maxDepth-height;
+    const holds = id=>byId.get(id).kind==='separator' ? !flat(byId.get(id)) : rows.some(row=>row.parentId===id);
+    if(over && holds(over) && lineage(over).length<=deepest){
+        const last = rows.findLast(row=>row.parentId===over);
+        return {anchor:last?.id ?? over,before:false,parentId:over,depth:lineage(over).length,into:true};
+    }
+    if(!above) return {anchor:below,before:true,depth:0,min:0,max:0};
+    const line = lineage(above);
+    const max = Math.min(deepest,flat(byId.get(above)) ? 0 : line.length);
+    const min = Math.min(max,below ? lineage(below).length-1 : 0);
+    // Only a move sideways turns a plain row into a parent.
+    const kept = Math.min(start,holds(above) ? line.length : line.length-1);
+    const depth = Math.max(min,Math.min(max,kept+shift));
+    // At the margin, the group just left behind, if any.
+    const out = !depth && (line.length>1 || holds(line[0])) ? line[0] : undefined;
+    return {anchor:above,before:false,parentId:line[depth-1],depth,min,max,out};
 }
 
 export function planTreeStep(rows, ids, direction, drop = planTaskDrop){

@@ -433,11 +433,11 @@ body.is-selecting #dayHabitsList { padding-bottom:calc(12.5rem + env(safe-area-i
   .compact-calendar-wrap :is(.is-task-selected,.is-habit-selected) button { touch-action:none; }
   .compact-calendar-wrap .compact-day { padding:.48rem; }
 }
-.is-habit-selected .habit-toggle-button { outline:2px solid var(--frost-focus); outline-offset:-2px; touch-action:none; cursor:grab; }
+.is-habit-selected .habit-toggle-button { outline:2.5px solid var(--picked); outline-offset:-2.5px; touch-action:none; cursor:grab; }
 body.is-selecting .mobile-habit-gesture-hint { display:none; }
 [data-habit-row].task-drop-before::after, [data-habit-row].task-drop-after::after { inset-inline:8%; }
 .selection-tools button[aria-pressed=true] { color:var(--accent); background:var(--success-bg); }
-.selection-tools button[aria-pressed=true] svg { fill:currentColor; }
+.selection-tools :is([data-action=flag],[data-action=star])[aria-pressed=true] svg { fill:currentColor; }
 @media(hover:hover) { .selection-tools [data-action=trash]:not(:disabled):hover { background:var(--missed-bg); } }
 @media(orientation:landscape) and (max-height:520px) and (min-width:540px){
   .mobile-day-mode { position:relative; }
@@ -477,7 +477,6 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 .notes-list { list-style:none; }
 .goal-notes .notes-list { display:flex; flex-direction:column; gap:.75rem; }
 .goal-notes .mobile-task-row { display:flex; flex-direction:column; align-items:center; width:100%; }
-.goal-notes .mobile-task-row.is-moving { opacity:.42; }
 /* A title already says what belongs to it: its goals keep the full width. */
 :root .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:80%; margin-inline:auto; }
 :root.desktop-layout .goal-notes .mobile-task-row.is-subtask .mobile-task-main { width:100%; }
@@ -495,20 +494,9 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
 :is(.note-row,.story-copy):not([data-kind=reflection]) + :is(.note-row,.story-copy)[data-kind=reflection] {
   margin-block-start:1.1rem;
 }
-.note-row.is-selected { background:var(--success-bg); box-shadow:inset 3px 0 var(--accent); }
-[dir=rtl] .note-row.is-selected { box-shadow:inset -3px 0 var(--accent); }
-.note-row.is-moving { opacity:.45; }
+.note-row.is-selected { background:var(--control); border-radius:.85rem; box-shadow:inset 0 0 0 2.5px var(--picked); }
 .note-row.is-child, .story-copy.is-child { margin-inline-start:clamp(1.85rem,7vw,3rem); }
 .note-row.is-child::before { content:""; position:absolute; inset-inline-start:-1rem; top:.85rem; width:.65rem; height:.85rem; border-inline-start:1.5px solid var(--frost-muted); border-bottom:1.5px solid var(--frost-muted); border-end-start-radius:6px; }
-.note-before .note-line::before, .note-after .note-line::after {
-  content:""; position:absolute; left:0; right:0; top:-1px; height:3px; z-index:1; background:var(--accent); border-radius:1rem;
-}
-.note-indent { --drop-offset:clamp(3.35rem,9vw,3.8rem); }
-.note-deep { --drop-offset:clamp(5.5rem,15vw,6.4rem); }
-.note-after .note-line::after {
-  top:auto; bottom:-1px;
-  inset-inline-start:calc(var(--drop-offset,0rem) - var(--row-offset,0rem) - var(--toggle-offset,0rem));
-}
 .note-line { position:relative; display:flex; gap:.15rem; align-items:start; }
 .note-copy, .story-copy { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:1rem; }
 .note-copy { flex:1; min-width:0; padding:.85rem .55rem; min-height:3.25rem; text-align:start; display:flex; align-items:baseline; gap:.5rem; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; scroll-margin-block:9rem 12rem; }
@@ -561,23 +549,20 @@ body.is-selecting .mobile-habit-gesture-hint { display:none; }
   padding:.65rem 1rem; border-radius:1.35rem; box-shadow:0 6px 20px var(--shadow);
   background:var(--frost-base); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
 }
-.mobile-habit-row.is-habit-selected::after,
-.mobile-task-row.is-task-selected:not(.task-drop-before,.task-drop-after)::after {
-  content:""; position:absolute; inset-inline-start:4%; top:50%; translate:0 -50%;
-  width:.4rem; height:.4rem; border-radius:50%; background:var(--accent); pointer-events:none;
-}
-:is(.compact-task-row.is-task-selected,.compact-habit-row.is-habit-selected) button { background:var(--success-bg); }
+/* Picked is not done: a ring in the colour of the text, whatever the status keeps as its fill,
+   while the rows left out step back. */
+:root { --picked:var(--frost-ink); }
+body.is-selecting:not(.is-dropping) :is([data-task-id],[data-habit-row],.note-row,.goal-notes .mobile-task-row):not(.is-task-selected,.is-habit-selected,.is-selected) { opacity:.55; }
 :where(:root[data-motion=full]) {
   #appTitle .brand-mark { transform-box:fill-box; transform-origin:center; }
   #dayAdd,#mobileDayColor { transition:scale .18s ease, color .2s, background-color .2s, transform .2s; }
-  .mobile-habit-row.is-habit-selected::after, .mobile-task-row.is-task-selected::after,
   .selection-tools [data-action=flag][aria-pressed=true] svg { animation:mark-in .2s ease-out; }
   .selection-tools > button { animation:action-in .2s cubic-bezier(.22,.82,.22,1) backwards; }
   .selection-tools > button:nth-child(2) { animation-delay:15ms; }
   .selection-tools > button:nth-child(3) { animation-delay:30ms; }
   .selection-tools > button:nth-child(n+4) { animation-delay:45ms; }
   .month-task-card.is-expanded:not(.is-local-refresh) .month-title-row { animation:action-in .26s ease-out; }
-  .note-row:not(.is-moving) { transition:background-color .17s, opacity .15s, box-shadow .2s; }
+  .note-row { transition:background-color .17s, opacity .15s, box-shadow .2s; }
   .mobile-mode-toggle:not(.is-swipe-tracking) .mobile-mode-option { transition:color .18s, transform .18s; }
 }
 @keyframes action-in { from { opacity:0; translate:0 .28rem; } }
@@ -1207,7 +1192,6 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 .mobile-task-row[data-depth="2"] { --subtask-indent:4.8rem; }
 .mobile-task-row.is-subtask .tree-toggle { inset-inline-start:10%; width:var(--subtask-indent); }
 .is-subtask.tree-parent::before,.note-row.tree-parent::before { display:none; }
-.mobile-task-row.is-task-selected.tree-parent::after { display:none; }
 .compact-task-row.tree-parent { padding-inline-start:1.65rem; }
 .compact-task-row.is-subtask { --subtask-indent:2.55rem; }
 .compact-task-row[data-depth="2"] { --subtask-indent:4.1rem; }
@@ -1222,11 +1206,11 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 .compact-task-row.is-subtask[data-depth="0"] .tree-toggle { inset-inline-start:0; }
 .compact-task-row .tree-toggle { width:1.6rem; height:1.9rem; }
 .compact-task-row .tree-toggle .line-icon { width:.95rem; height:.95rem; }
-.note-row.tree-parent:not(.is-child) { --toggle-offset:1.8rem; padding-inline-start:var(--toggle-offset); }
+.note-row.tree-parent:not(.is-child) { padding-inline-start:1.8rem; }
 .note-row .tree-toggle { top:1.65rem; width:2.25rem; }
-.note-row.is-child { --row-offset:clamp(3.35rem,9vw,3.8rem); margin-inline-start:var(--row-offset); }
+.note-row.is-child { margin-inline-start:clamp(3.35rem,9vw,3.8rem); }
 .note-row.is-child .tree-toggle { inset-inline-start:-1.8rem; }
-.note-row[data-depth="2"] { --row-offset:clamp(5.5rem,15vw,6.4rem); }
+.note-row.is-child[data-depth="2"] { margin-inline-start:clamp(5.5rem,15vw,6.4rem); }
 .story-copy.is-grandchild { margin-inline-start:clamp(3.7rem,14vw,6rem); }
 @media(max-width:425px) {
   .mobile-task-row .tree-toggle { inset-inline-start:-.4rem; width:calc(10% + .35rem); }
@@ -1260,7 +1244,7 @@ body.is-selecting #toastStack { bottom:calc(9rem + env(safe-area-inset-bottom));
 .mobile-task-row:is(.tree-parent,.is-subtask.tree-parent) .tree-toggle {
   inset-inline-start:calc(10% - min(10%,2.5rem)); width:min(10%,2.5rem);
 }
-#dayPage .note-row.tree-parent:not(.is-child) { --toggle-offset:0px; }
+#dayPage .note-row.tree-parent:not(.is-child) { padding-inline-start:0; }
 #dayPage .note-row.tree-parent .tree-toggle { inset-inline-start:-2.2rem; }
 @media(max-width:600px){
   #dayPage .month-notes:not(.goal-notes) .notes-list:has(.tree-parent) { margin-inline:1.8rem; }

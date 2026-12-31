@@ -19,6 +19,7 @@ import { stylePicker } from './src/picker.mjs';
 import { SyncClient } from './src/sync-client.mjs';
 import { SYNC_DOCUMENT, supportsDocument, habitId, commitBatch, initializeDocument, equal } from './src/sync-model.mjs';
 import { syncErrorMessage, retryDelay } from './src/sync-errors.mjs';
+import { createDropGuide } from './src/drop.mjs';
 import { duplicateTaskGroup, groupTaskRows, parseTaskLines, planTaskDrop, planTreeStep, repairTaskParents, restoreNestedParents, selectedTaskGroup, shortId, taskParent, treeActions } from './src/task-tree.mjs';
 import { forgetHabit, normalizeMonthlyGoals, unstarFrom } from './src/monthly-goals.mjs';
 import { customSwatch, pickColor } from './src/color-picker.mjs';
@@ -1883,7 +1884,7 @@ function refreshTaskSelection(){
         // A title selected with its group can still be renamed.
         if(!single && selectionHead(tasks,ids)) actions[0] = editing;
         if(tasks.length > 1) actions.push(allAction(tasks,ids,next=>{ taskSelection.ids = next; refreshTaskSelection(); }));
-        if(!single){
+        {
             const checkable = tasks.filter(task=>ids.has(task.id) && task.kind === 'task');
             const done = checkable.length > 0 && checkable.every(task=>task.status === TASK_STATUS.DONE);
             actions.push(['check',done ? 'Décocher' : 'Cocher',()=>{
@@ -1899,7 +1900,8 @@ function refreshTaskSelection(){
         }
         for(const [name,label,plan] of treeActions(direction=>planTreeStep(tasks,ids,direction))){
             actions.push([name,label,()=>{
-                commitTaskDrop(date,{...plan,date},true);
+                // The selection stays: one step often calls for another.
+                commitTaskDrop(date,{...plan,date},false);
                 for(const row of renderedTaskRows(first.id)) feedback(row.querySelector('button'));
             },!plan]);
         }
@@ -1939,14 +1941,12 @@ function beginTaskDrag(row, task, startX){
     const ids = new Set(moving.map(item => item.id));
     const list = row.parentElement;
     const rows = new Map(Array.from(list.querySelectorAll('[data-task-id]'), item => [item.dataset.taskId, item]));
-    const badge = document.createElement('div');
-    badge.className = 'task-drag-badge';
-    badge.setAttribute('aria-hidden', 'true');
-    badge.textContent = moving.length === 1 ? (task.name || 'Séparation') : `${moving.length} éléments`;
-    document.body.append(badge);
+    const guide = createDropGuide(moving.length === 1 ? (task.name || t('Séparation')) : t('{n} éléments').replace('{n}',moving.length),t);
     for(const id of ids) rows.get(id)?.classList.add('is-task-drag-source');
     const calendar = list.closest('.compact-calendar-wrap');
-    taskDrag = { row, list, tasks, ids, rows, badge, badgeWidth:badge.offsetWidth, startX, frame:0,
+    let start = 0;
+    for(let item = moving[0];item?.parentId;item = tasks.find(({id})=>id === item.parentId)) start++;
+    taskDrag = { row, list, tasks, moving, start, ids, rows, guide, startX, frame:0,
         pointerFrame:0, calendar, date:task.date, destinations:new Map() };
 }
 
@@ -1967,59 +1967,40 @@ function positionTaskDrag(x, y){
     if(!drag.row.isConnected){ endTaskDrag(); return; }
     drag.x = x;
     drag.y = y;
-    drag.badge.style.transform = `translate3d(${Math.min(x + 12, window.innerWidth - drag.badgeWidth - 8)}px,${Math.max(0, y - 42)}px,0)`;
-    drag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent', 'task-drop-deep');
+    drag.guide.clear();
     drag.day?.classList.remove('is-task-drop-day');
-    drag.line = null;
     drag.day = null;
     drag.plan = null;
     if(!drag.frame) drag.frame = requestAnimationFrame(scrollDuringTaskDrag);
 
     const day = drag.calendar && document.elementFromPoint(x, y)?.closest('.compact-day[data-date-key]');
-    if(drag.calendar && (!day || !drag.calendar.contains(day))) return;
+    // From one column to another, only the way made inside the column counts.
+    const column = day ? day.getBoundingClientRect().left-drag.list.closest('.compact-day').getBoundingClientRect().left : 0;
+    const place = (elements,rows)=>drag.guide.locate({elements,rows,moving:drag.moving,start:drag.start,x,x0:drag.startX+column,y,step:day ? 18 : 28});
+    // Outside the lists, the badge still follows the finger.
+    if(drag.calendar && (!day || !drag.calendar.contains(day))) return void place([],[]);
     const date = day?.dataset.dateKey || drag.date;
     const crossDay = date !== drag.date;
     const list = day ? day.querySelector('.compact-task-list') : drag.list;
-    if(!list) return;
+    if(!list) return void place([],[]);
     if(!day){
         const bounds = list.getBoundingClientRect();
-        if(x < bounds.left - 10 || x > bounds.right + 10 || y < bounds.top - 12 || y > bounds.bottom + 12) return;
+        if(x < bounds.left - 10 || x > bounds.right + 10 || y < bounds.top - 12 || y > bounds.bottom + 12) return void place([],[]);
     }
 
-    const rows = crossDay ? Array.from(list.children) : drag.rows.values();
-    let anchor = null;
-    let before = true;
-    for(const row of rows){
-        if(row.hidden || drag.ids.has(row.dataset.taskId)) continue;
-        const bounds = row.getBoundingClientRect();
-        if(!anchor) anchor = row;
-        if(y < bounds.top + bounds.height / 2) break;
-        anchor = row;
-        before = false;
-    }
-    const distance = (x - drag.startX) * (document.documentElement.dir === 'rtl' ? -1 : 1);
-    const step = day ? 16 : 24;
-    const indent = !crossDay && !before && distance >= step;
+    const elements = [...(crossDay ? list.querySelectorAll('[data-task-id]') : drag.rows.values())].filter(row=>!row.hidden && !drag.ids.has(row.dataset.taskId));
     if(crossDay && !drag.destinations.has(date)) drag.destinations.set(date, tasksForDate(date));
-    const plan = planTaskDrop(drag.tasks, taskSelection.ids, anchor?.dataset.taskId, {
-        before, indent, depth:distance >= 2*step ? 2 : 1, destination:crossDay ? drag.destinations.get(date) : null
-    });
+    const destination = crossDay ? drag.destinations.get(date) : null;
+    const left = destination || drag.tasks.filter(task=>!drag.ids.has(task.id));
+    const spot = place(elements,left);
+    const plan = planTaskDrop(drag.tasks, taskSelection.ids, spot.anchor, {...spot, destination});
     if(!plan) return;
     drag.plan = { ...plan, date };
     if(crossDay){
         drag.day = day;
         day.classList.add('is-task-drop-day');
     }
-    drag.line = crossDay ? rows.find(row => row.dataset.taskId === plan.lineId) : drag.rows.get(plan.lineId);
-    while(drag.line?.hidden){
-        const parent = drag.line.dataset.parentId;
-        drag.line = crossDay ? rows.find(row=>row.dataset.taskId === parent) : drag.rows.get(parent);
-    }
-    if(drag.line){
-        drag.line.classList.add(plan.before ? 'task-drop-before' : 'task-drop-after');
-        drag.line.classList.toggle('task-drop-indent',plan.indent);
-        drag.line.classList.toggle('task-drop-deep',plan.depth === 2);
-    }
+    drag.guide.show({elements,rows:left,place:spot,plan});
 }
 
 function scrollDuringTaskDrag(){
@@ -2046,10 +2027,9 @@ function endTaskDrag(){
     if(!taskDrag) return;
     cancelAnimationFrame(taskDrag.frame);
     cancelAnimationFrame(taskDrag.pointerFrame);
-    taskDrag.line?.classList.remove('task-drop-before', 'task-drop-after', 'task-drop-indent', 'task-drop-deep');
     taskDrag.day?.classList.remove('is-task-drop-day');
     taskDrag.rows.forEach(row => row.classList.remove('is-task-drag-source'));
-    taskDrag.badge.remove();
+    taskDrag.guide.remove();
     taskDrag = null;
 }
 
@@ -2118,7 +2098,7 @@ function clearHabitSelection(){
     }
 }
 
-function toggleHabitSelection(habit,date,range = false,all = false){
+function toggleHabitSelection(habit,date,range = false,chosen = null){
     if(habitSelection?.date !== date){
         clearHabitSelection();
         habitSelection = {date,ids:new Set(),anchor:null};
@@ -2126,8 +2106,8 @@ function toggleHabitSelection(habit,date,range = false,all = false){
     const month = date.slice(0,7);
     const featured = goalUI.featured(month);
     const rows = activeHabitRows(date,featured);
-    const ids = habitSelection.ids = all ? new Set(rows.map(item=>item.id))
-        : toggleSelection(rows,habitSelection.ids,habit.id,range ? habitSelection.anchor : null);
+    const ids = habitSelection.ids = chosen
+        || toggleSelection(rows,habitSelection.ids,habit.id,range ? habitSelection.anchor : null);
     habitSelection.anchor = habit.id;
     if(!ids.size) return clearHabitSelection();
     const selected = rows.filter(item => ids.has(item.id));
@@ -2153,7 +2133,7 @@ function toggleHabitSelection(habit,date,range = false,all = false){
     };
     const actions = [copyAction(selected.map(item=>item.name).join('\n'),t,showToast)];
     actions.unshift(['edit','Renommer l’habitude',withSingle(item => renameHabit(item,refresh,date)),!single]);
-    if(rows.length > 1) actions.push(allAction(rows,ids,()=>toggleHabitSelection(habit,date,false,true)));
+    if(rows.length > 1) actions.push(allAction(rows,ids,chosen=>toggleHabitSelection(habit,date,false,chosen)));
     const starred = selected.every(item=>featured.has(item.id));
     actions.push(['star',starred ? 'Retirer des objectifs' : 'Objectif du mois',()=>{
         clearHabitSelection();
@@ -2167,11 +2147,10 @@ function toggleHabitSelection(habit,date,range = false,all = false){
     for(const direction of ['up','down']){
         const next = selected.every(item=>featured.has(item.id) === featured.has(habit.id)) && shiftSelection(peers,ids,direction);
         actions.push([direction,direction === 'up' ? 'Monter' : 'Descendre',()=>{
-            clearHabitSelection();
-            if(applyHabitOrder(next.map(item=>item.name))){
-                persistDebounced();
-                orderVisibleHabits();
-            }
+            if(!applyHabitOrder(next.map(item=>item.name))) return;
+            persistDebounced();
+            orderVisibleHabits();
+            toggleHabitSelection(habit,date,false,new Set(ids));
         },!next]);
     }
     actions.push(['trash','Supprimer à partir de cette date',async ()=>{
@@ -2326,10 +2305,12 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
     let pointerState = null;
     let holdTimer = null;
     let detachWindowListeners = () => {};
-    const preventTouchScrollWhileDragging = event => {
+    // Listening from the start: added once the row is held, the browser may already own the gesture
+    // and scroll the page instead of moving the row.
+    surface.addEventListener('touchmove',event => {
         // A scroll already under way can no longer be stopped: Chrome reports the attempt.
         if(pointerState?.selecting && event.cancelable) event.preventDefault();
-    };
+    },{ passive:false });
     const resetSwipe = () => {
         surface.style.transform = '';
         surface.style.opacity = '';
@@ -2345,7 +2326,6 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         holdTimer = null;
         detachWindowListeners();
         detachWindowListeners = () => {};
-        surface.removeEventListener('touchmove', preventTouchScrollWhileDragging);
         pointerState = null;
     };
     const startSelection = () => {
@@ -2354,7 +2334,6 @@ function bindTaskPointerGestures({ row, activationElement:surface, revealElement
         if(!isTaskInSelection(task)) toggleTaskSelection(task,!!taskSelection);
         pointerState.selecting = true;
         suppressTaskClick(row);
-        surface.addEventListener('touchmove', preventTouchScrollWhileDragging, { passive:false });
         vibrate(12);
     };
 
