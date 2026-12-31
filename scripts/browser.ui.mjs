@@ -262,18 +262,23 @@ ui('December looks back on the year in one frame, its draft is never shown',{day
     await open();
     assert.deepEqual(await run("return [...document.querySelector('.episode-dialog form').elements].map(x=>x.name).filter(name=>/worked|failed|lesson|draft/.test(name))"),['2026.draft']);
     const draft = 'Le téléphone, tous les soirs. '.repeat(20)+'\n👨‍👩‍👦 fin';
-    await run("const {elements}=document.querySelector('.episode-dialog form'); elements['2026.draft'].value="+JSON.stringify(draft)+"; elements['2026.win1'].value='Réparer le vélo'; document.querySelector('.episode-dialog form').requestSubmit()");
+    await run("const {elements}=document.querySelector('.episode-dialog form'); elements['2026.draft'].value="+JSON.stringify(draft)+"; for(let at=1;at<15;at++){ const line=elements['2026.win'+at]; line.value=at>1 ? 'Une réussite racontée sur toute la longueur permise par le champ '+at : 'Réparer le vélo'; line.dispatchEvent(new Event('input')); } document.querySelector('.episode-dialog form').requestSubmit()");
     await until("document.querySelector('.stage-sheet')");
     const pages = [];
     for(let more=true;more;){
-        pages.push(await run("return [document.querySelector('.stage-sheet').innerText,[...document.querySelectorAll('.stage-look section')].map(x=>x.className+' '+x.querySelectorAll('li').length)]"));
+        pages.push(await run("return [document.querySelector('.stage-sheet').innerText,[...document.querySelectorAll('.stage-look section')].map(x=>x.className+' '+x.querySelectorAll('li').length),(({scrollHeight,clientHeight})=>scrollHeight-clientHeight)(document.querySelector('.stage-content')),document.querySelector('.stage-sheet h2').textContent]"));
         more = await run("const next=document.querySelector('.stage-next'); if(next.disabled) return false; next.click(); return true");
     }
     assert.doesNotMatch(pages.map(([text])=>text).join(),/téléphone|brouillon/i);
-    const [look,...others] = pages.filter(([,bands])=>bands.length);
-    assert.equal(others.length,0);
-    assert.deepEqual(look[1].map(band=>band.split(' ')[0]),['is-missed','is-reached','is-extra']);
-    assert.match(look[0],/Dormir 8 h[^]*Courir 10 km[^]*Réparer le vélo/);
+    // The goals of the year, reached then missed, have their page; what was never planned has the next one.
+    const look = pages.filter(([,bands])=>bands.length);
+    assert.deepEqual(look[0][1].map(band=>band.split(' ')[0]),['is-reached','is-missed']);
+    // Long lines take more pages, never the place of the footer.
+    assert.ok(look.length>2 && look.slice(1).every(([,bands])=>bands.length===1 && bands[0].startsWith('is-extra')));
+    assert.equal(look.slice(1).reduce((sum,[,[band]])=>sum+Number(band.split(' ')[1]),0),14);
+    for(const [,,over,title] of look) assert.ok(over<=2,title+' overflows by '+over);
+    assert.match(look[0][0],/Objectifs 2026[^]*Courir 10 km[^]*Dormir 8 h/);
+    assert.match(look[1][0],/Réparer le vélo/);
     await run("document.querySelector('.stage-sheet').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"); await wait(400);
     await open();
     assert.equal(await run("return document.querySelector('.episode-year textarea').value"),draft);

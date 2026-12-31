@@ -500,7 +500,7 @@ button.recap-col:focus-visible { background:var(--control); }
 .episode-cover.portrait .episode-days { margin-inline:-44px; padding-inline:44px; gap:4px; }
 
 /* The look back on a year: missed, reached, never planned */
-.stage-look { display:grid; align-content:center; gap:.9em; font-size:30px; }
+.stage-look { display:grid; align-content:safe center; gap:.9em; font-size:30px; }
 .stage-look section { display:grid; grid-template-columns:8.6em minmax(0,1fr); gap:1.1em; align-items:center; }
 .stage-look section + section { padding-top:.9em; border-top:1px solid var(--frost-edge); }
 .stage-look header { display:grid; gap:.25em; min-width:0; }

@@ -509,6 +509,7 @@ const translations = new Map([
     ['Grande','Large','كبير','Grande'], ['Maxi','Largest','الأكبر','Máximo'],
     ['Reprise : l’habitude manquée est validée dès la fois suivante.','Recovery: the missed habit is checked the very next time.','العودة: تُنجز العادة الفائتة في المرة التالية مباشرة.','Recuperación: el hábito fallado se valida la vez siguiente.'],
     ['Accompli','Accomplished','أنجزته','Logrado'],
+    ['Non accompli','Not accomplished','لم أنجزه','No logrado'],
     ['Sans l’avoir prévu','Without planning it','دون تخطيط','Sin haberlo previsto'],
     ['Accompli sans l’avoir prévu, même tout petit','Accomplished without planning it, however small','أنجزته دون تخطيط، مهما كان صغيرًا','Logrado sin haberlo previsto, por pequeño que sea'],
     ['3 mois','3 months','3 أشهر','3 meses'],

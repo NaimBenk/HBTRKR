@@ -61,7 +61,7 @@ function el(tag,cls,text){
     return node;
 }
 
-// The year at a glance: what was missed, what was reached, then what was never a goal. The goals of
+// The year at a glance: what was reached, what was missed, then what was never a goal. The goals of
 // the year count once, those of the month after three identical months in a row. Nothing is missed
 // before December. What was taken off the achievements stays off here too.
 export const yearCloses = stats=>!stats.future && stats.end.slice(5,7)==='12';
@@ -69,9 +69,9 @@ export function lookBack(stats,own = {}){
     const goals = (stats.yearGoals || []).filter(({group})=>!group).map(({goal})=>goal);
     const line = text=>({text}), month = text=>({text,months:true});
     return [
-        {kind:'missed',title:'Raté',list:yearCloses(stats) ? [...goals.filter(goal=>!goal.done).map(goal=>line(goal.text)),...stats.goal.missed.map(month)] : []},
         {kind:'reached',title:'Accompli',list:[...goals.filter(goal=>goal.done && goal.trophy!==false).map(goal=>line(goal.text)),
             ...stats.goal.achievements.filter(item=>!item.hidden).map(item=>month(item.title))]},
+        {kind:'missed',title:'Non accompli',list:yearCloses(stats) ? [...goals.filter(goal=>!goal.done).map(goal=>line(goal.text)),...stats.goal.missed.map(month)] : []},
         {kind:'extra',title:'Sans l’avoir prévu',list:wins.map(name=>own[name]).filter(Boolean).map(line)}
     ].filter(({list})=>list.length);
 }

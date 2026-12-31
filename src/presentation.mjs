@@ -14,10 +14,8 @@ const pct = n=> n == null ? '—' : n+'%';
 const ltr = text=>'\u2066'+text+'\u2069';
 const two = n=>String(n).padStart(2,'0');
 // Spread the rows evenly: a last page never holds a single leftover line.
-const share = (rows,size)=>{
-    const pages = Math.ceil(rows.length/size);
-    return Array.from({length:pages},(_,i)=>rows.slice(Math.round(i*rows.length/pages),Math.round((i+1)*rows.length/pages)));
-};
+const cut = (rows,pages)=>Array.from({length:pages},(_,i)=>rows.slice(Math.round(i*rows.length/pages),Math.round((i+1)*rows.length/pages)));
+const share = (rows,size)=>cut(rows,Math.ceil(rows.length/size));
 
 // Prefer a paragraph, sentence or word boundary. Retain all characters, including
 // line breaks, and never split a grapheme in a long, unbroken word.
@@ -117,7 +115,7 @@ function goalRows(body,rows,all){
     body.append(score,list);
 }
 
-// The whole year on one page, a band per group: something to talk from, nothing to read out.
+// A band per group: something to talk from, nothing to read out.
 function lookBackRows(body,rows,t){
     body.classList.add('stage-look');
     let list, last;
@@ -283,15 +281,30 @@ function notePages(section,build,locale){
     for(const body of bodies) sections.set(body,bodies);
 }
 
+// The type sizes of each kind of page, from the largest down.
+const scales = {
+    'stage-copy':[56,50,45,41,37],
+    'stage-goals':[38,34,30,27,24,21],
+    'stage-look':[46,42,38,34,30,27,24],
+    'stage-ranks':[42,38,34,30,27,25,23,20,18],
+    'episode-words':[104,92,80,70,60,52,45,38,32],
+    'episode-next':[84,74,64,56,48,42,36,30,25],
+    'episode-figures':[72,64,56,48,42,36,30],
+    'episode-back':[92,82,72,64,56,48,42,36,30],
+    'episode-moments':[40,36,32,28,25,22,19],
+    'episode-moods':[46,42,38,34,30,27,24,21]
+};
+const sizesOf = body=>scales[Object.keys(scales).find(kind=>body.classList.contains(kind))];
+
 // Few words deserve a large type: take the biggest size every page of the section can hold.
+const holds = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1
+    // A row that is only given a share of the page lets its words run over the next one.
+    && [...body.querySelectorAll('.stage-rank,.stage-rank-head')].every(box=>box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1)
+    && [...body.querySelectorAll('.episode-figure,.episode-figure > strong')].every(box=>box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+(box.matches('strong') ? 20 : 1));
 function grow(bodies,sizes){
-    const fits = body=>body.scrollHeight<=body.clientHeight+1 && body.scrollWidth<=body.clientWidth+1
-        // A row that is only given a share of the page lets its words run over the next one.
-        && [...body.querySelectorAll('.stage-rank,.stage-rank-head')].every(box=>box.scrollHeight<=box.clientHeight+1 && box.scrollWidth<=box.clientWidth+1)
-        && [...body.querySelectorAll('.episode-figure,.episode-figure > strong')].every(box=>box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=box.clientHeight+(box.matches('strong') ? 20 : 1));
     for(const size of sizes){
         for(const body of bodies) body.style.fontSize = size+'px';
-        if(bodies.every(fits)) return;
+        if(bodies.every(holds)) return;
     }
     for(const body of bodies) body.style.fontSize = '';
 }
@@ -430,10 +443,26 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             pages.push(page);
             return content;
         }
-        function goalPages(title,rows){
-            const size = portrait ? 14 : 16;
-            for(const page of share(rows,size)) goalRows(build(title),page,rows);
+        // As few pages as the length of the lines allows, at a size still read from afar.
+        function fitted(title,rows,fill){
+            if(!rows.length) return;
+            const compose = (body,part)=>{
+                body.replaceChildren();
+                fill(body,part);
+                body.style.fontSize = sizesOf(body).at(-1)+'px';
+                return holds(body);
+            };
+            const first = build(title);
+            let count = 1;
+            while(count<rows.length && !cut(rows,count).every(part=>compose(first,part))) count++;
+            const bodies = cut(rows,count).map((part,index)=>{
+                const body = index ? build(title) : first;
+                compose(body,part);
+                return body;
+            });
+            for(const body of bodies) sections.set(body,bodies);
         }
+        const goalPages = (title,rows)=>fitted(title,rows,(body,part)=>goalRows(body,part,rows));
         // December shows both: the year always names itself.
         const titled = name=>t(name)+(part.stats.annual ? ' '+part.stats.period : '');
         function statistics(views){
@@ -461,8 +490,11 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
             open(stats,source);
             const history = deck.history(), next = String(Number(stats.period)+1);
             renderYear({stats,data:deck.data,history,moments:yearMoments(stats.period,notes),locale:lang,t,finale,build,statistics});
+            // The goals first, reached or not, then what nobody had planned.
             const rows = lookBack(stats,history[stats.period]).flatMap(group=>group.list.map(item=>({...item,group})));
-            for(const page of share(rows,portrait ? 22 : 26)) lookBackRows(build(t('Avec le recul')+' · '+stats.period),page,t);
+            const look = (body,part)=>lookBackRows(body,part,t);
+            fitted(t('Objectifs')+' '+stats.period,rows.filter(({group})=>group.kind!=='extra'),look);
+            fitted(t('Avec le recul')+' · '+stats.period,rows.filter(({group})=>group.kind==='extra'),look);
             const ahead = yearRows(deck.yearGoals?.() || {},next);
             if(ahead.length) goalPages(t('Objectifs')+' '+next,ahead);
         }
@@ -494,26 +526,16 @@ export function createPresentation({root,host,tabs,t,locale,mark,exit}){
     function size(page){
         if(page.dataset.sized) return;
         page.dataset.sized = 'true';
-        const body = page.querySelector('.stage-content'), section = sections.get(body);
-        if(section){
-            // Compared side by side, then only the page on screen stays.
-            const sheets = section.map(body=>body.parentElement);
-            for(const sheet of sheets) if(sheet!==page) host.append(sheet);
-            grow(section,[56,50,45,41,37]);
-            for(const sheet of sheets){
-                sheet.dataset.sized = 'true';
-                if(sheet!==page) sheet.remove();
-            }
+        const body = page.querySelector('.stage-content'), sizes = sizesOf(body);
+        if(!sizes) return;
+        // Compared side by side, then only the page on screen stays.
+        const section = sections.get(body) || [body], sheets = section.map(body=>body.parentElement);
+        for(const sheet of sheets) if(sheet!==page) host.append(sheet);
+        grow(section,sizes);
+        for(const sheet of sheets){
+            sheet.dataset.sized = 'true';
+            if(sheet!==page) sheet.remove();
         }
-        else if(body.classList.contains('stage-goals')) grow([body],portrait ? [34,30,27,24,21,18] : [38,34,30,27,24,21,18]);
-        else if(body.classList.contains('stage-look')) grow([body],[46,42,38,34,30,27,24,21,18,16]);
-        else if(body.classList.contains('stage-ranks')) grow([body],[42,38,34,30,27,25,23,20,18]);
-        else if(body.classList.contains('episode-words')) grow([body],[104,92,80,70,60,52,45,38,32]);
-        else if(body.classList.contains('episode-next')) grow([body],[84,74,64,56,48,42,36,30,25]);
-        else if(body.classList.contains('episode-figures')) grow([body],[72,64,56,48,42,36,30]);
-        else if(body.classList.contains('episode-back')) grow([body],[92,82,72,64,56,48,42,36,30]);
-        else if(body.classList.contains('episode-moments')) grow([body],[40,36,32,28,25,22,19]);
-        else if(body.classList.contains('episode-moods')) grow([body],[46,42,38,34,30,27,24,21]);
     }
 
     new ResizeObserver(()=>{

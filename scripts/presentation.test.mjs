@@ -51,7 +51,7 @@ test('the year gathers its goals, the monthly ones settled three times and what 
     const shape=(...input)=>lookBack(...input).map(({kind,list})=>[kind,...list.map(({text,months})=>text+(months ? ' ×3' : ''))]);
     const reached=['reached','Courir','Lecture ×3'];
     assert.deepEqual(shape(stats,{win1:'Réparer le vélo',win3:'Appeler Mamie',word:'Élan',q1:'Sport',draft1:'Secret'}),
-        [['missed','Dormir','Marche ×3'],reached,['extra','Réparer le vélo','Appeler Mamie']]);
+        [reached,['missed','Dormir','Marche ×3'],['extra','Réparer le vélo','Appeler Mamie']]);
     // Nothing is lost while there is still time.
     assert.deepEqual(shape({...stats,end:'2026-06-10'}),[reached]);
     assert.deepEqual(shape({...stats,future:true,yearGoals:[goal('Dormir',false)],goal:{achievements:[],missed:[]}}),[]);
